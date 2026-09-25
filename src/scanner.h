@@ -7,6 +7,7 @@
 #ifndef _SCANNER_H
 #define _SCANNER_H
 #include "dstring.h"
+#include <ctype.h>
 typedef enum
 {
     TYPE_IDENTIFIER,
@@ -59,6 +60,15 @@ typedef enum
     KEYWORD_MATCH,
     KEYWORD_TYPE
 }Keyword;
+
+typedef enum
+{
+    START,
+    
+    //Identifier
+    STATE_IDENTIFIER
+}State;
+
 
 typedef union
 {
