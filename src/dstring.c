@@ -122,3 +122,14 @@ int cpy_const_dstring(const dstring_t* src_ptr, dstring_t* dest_ptr)
     dest_ptr->cur = src_ptr->cur;
     return 0;
 }
+
+int cmp_dstring_str(const dstring_t* dstr_ptr, const char* str)
+{
+    if(dstr_ptr == NULL || dstr_ptr->string == NULL || str == NULL)
+    {
+        fprintf(stderr, "NULL passed int %s\n", __FUNCTION__);
+        exit(INTERN_ERR);
+    }
+
+   return strcmp((const char*)dstr_ptr->string, str);
+}
