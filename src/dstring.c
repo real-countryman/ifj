@@ -99,28 +99,26 @@ int cpy_const_dstring(const dstring_t* src_ptr, dstring_t* dest_ptr)
         exit(INTERN_ERR);
     } 
     
+    if(dest_ptr == src_ptr)
+    {
+        return 0;
+    }
+
     const char* str1 = src_ptr->string;
 
-    if(src_ptr->cur > dest_ptr->capacity)
+    while(src_ptr->cur + 1 > dest_ptr->capacity)
     {
         char* realloc_ptr = realloc(dest_ptr->string, dest_ptr->capacity*2);
         if(realloc_ptr == NULL)
         {
-            fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
+            fprintf(stderr, "Reallocation failed at %s\n", __FUNCTION__);
             exit(INTERN_ERR);
         }
         dest_ptr->string = realloc_ptr;
         dest_ptr->capacity = dest_ptr->capacity*2;
     }
     
-    char* val = strcpy(dest_ptr->string, str1);
-    if(val != dest_ptr->string)
-    {
-        fprintf(stderr, "Failed string copy at %s\n", __FUNCTION__);
-        return -1;
-    }
-    else
-    {
-        return 0;
-    }
+    strcpy(dest_ptr->string, str1);
+    dest_ptr->cur = src_ptr->cur;
+    return 0;
 }

@@ -54,5 +54,11 @@ void append_char_dstring(dstring_t* dstr_ptr, char added_char);
  */
 int cmp_const_dstring(const dstring_t* dstr_ptr_1, const dstring_t* dstr_ptr_2);
 
+/**
+ * @brief Copies one dynamic string to other
+ * @param src_ptr String to be copied
+ * @param dest_ptr String to be copied to
+ * @return 0 on success, INTERN_ERR on failure
+ */
 int cpy_const_dstring(const dstring_t* src_ptr, dstring_t* dest_ptr);
 #endif
