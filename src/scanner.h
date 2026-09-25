@@ -75,7 +75,7 @@ typedef union
 typedef struct
 {
     TokenType type;
-    Attribute att;
+    Attribute* att;     //Possible multiple attributes -> pointer to attribute
 }token_t;
 
 /**
