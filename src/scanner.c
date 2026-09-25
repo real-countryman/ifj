@@ -21,13 +21,12 @@ int get_next_token(token_t* token_ptr)
 
     static dstring_t dynamic_string;
     static bool dstring_initialized = false;
-    clear_dstring(&dynamic_string);
     if(dstring_initialized == false)
     {
         if(init_dstring(&dynamic_string) == INTERN_ERR)return SCANNER_ERR;
         dstring_initialized = true;
     }
-
+    clear_dstring(&dynamic_string);
     while(1)
     {
         int loaded_char = getchar();
