@@ -23,7 +23,7 @@ int get_next_token(token_t* token_ptr)
     static bool dstring_initialized = false;
     if(dstring_initialized == false)
     {
-        if(init_dstring(&dynamic_string) == INTERN_ERR)return SCANNER_ERR;
+        if(init_dstring(&dynamic_string) == INTERN_ERR)return INTERN_ERR;
         dstring_initialized = true;
     }
     clear_dstring(&dynamic_string);
@@ -49,6 +49,7 @@ int get_next_token(token_t* token_ptr)
                     current_state = STATE_IDENTIFIER;
                     continue;
                 }
+                else return SCANNER_ERR;
                 break;
             case STATE_IDENTIFIER:
                 if(isalpha(loaded_char) || isdigit(loaded_char) || loaded_char == '_')
