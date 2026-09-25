@@ -6,7 +6,7 @@
 
 #ifndef _SCANNER_H
 #define _SCANNER_H
-
+#include "dstring.h"
 typedef enum
 {
     TYPE_IDENTIFIER,
@@ -16,9 +16,7 @@ typedef enum
     TYPE_STRING,
     TYPE_MULTILINE_STRING,
     TYPE_UNIT,
-    TYPE_LINE_COMMENT,
-    TYPE_BLOCK_COMMENT,
-
+    TYPE_EOF,
     //Operators
     TYPE_PLUS,
     TYPE_MINUS,
@@ -62,20 +60,18 @@ typedef enum
     KEYWORD_TYPE
 }Keyword;
 
-//Only 1 attribute per token -> union type
 typedef union
 {
-    char* string; //MAKE IT DYNAMIC IN THE FUTURE! (nafukovaci pole)
+    dstring_t string;
     int integer;
     double decimal;
     Keyword keyword;
 }Attribute;
 
-
 typedef struct
 {
     TokenType type;
-    Attribute* att;     //Possible multiple attributes -> pointer to attribute
+    Attribute att;     
 }token_t;
 
 /**
