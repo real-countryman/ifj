@@ -18,9 +18,9 @@ clean:
 	rm -rf build
 
 format:
-	clang-format --style=file -i $(SRC)
+	clang-format --style=llvm -i $(SRC)
 
 format-check:
-	clang-format --style=file --dry-run --Werror $(SRC)
+	clang-format --style=llvm --dry-run --Werror $(SRC)
 
 
