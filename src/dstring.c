@@ -74,22 +74,27 @@ void append_char_dstring(dstring_t* dstr_ptr, char added_char)
 
 int cmp_const_dstring(const dstring_t* dstr_ptr_1, const dstring_t* dstr_ptr_2)
 {
-    if(dstr_ptr_1 == NULL || dstr_ptr_2 == NULL)
+    if(dstr_ptr_1 == NULL || dstr_ptr_2 == NULL || dstr_ptr_1->string == NULL || dstr_ptr_2->string == NULL)
     {
         fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
         exit(INTERN_ERR);
     }
-    const char* dstr_const_ptr_1 = (const char*)dstr_ptr_1->string;
-    const char* dstr_const_ptr_2 = (const char*)dstr_ptr_2->string;
-    int matches = strcmp(dstr_const_ptr_1, dstr_const_ptr_2);
-    if(matches == 0)
+
+    if(dstr_ptr_1->cur == dstr_ptr_2->cur)
     {
-        return 0;
+        int ret_val = strncmp(dstr_ptr_1->string, dstr_ptr_2->string, dstr_ptr_1->cur);
+        if(ret_val == 0)
+        {
+            return 0;
+        }
+        else
+        {
+            return -1;
+        }
     }
-    else
-    {
-        return matches;
-    }
+    
+    return -1;
+
 }
 int cpy_const_dstring(const dstring_t* src_ptr, dstring_t* dest_ptr)
 {

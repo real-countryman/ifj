@@ -56,7 +56,6 @@ int cmp_const_dstring(const dstring_t* dstr_ptr_1, const dstring_t* dstr_ptr_2);
 
 int cmp_dstring_str(const dstring_t* dstr_ptr, const char* str);
 
-
 /**
  * @brief Copies one dynamic string to other
  * @param src_ptr String to be copied

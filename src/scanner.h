@@ -15,9 +15,11 @@ typedef enum
     TYPE_INT,
     TYPE_DOUBLE,
     TYPE_STRING,
-    TYPE_MULTILINE_STRING,
     TYPE_UNIT,
     TYPE_EOF,
+    TYPE_LF,
+    TYPE_SEPERATOR,
+
     //Operators
     TYPE_PLUS,
     TYPE_MINUS,
@@ -66,7 +68,22 @@ typedef enum
     START,
     
     //Identifier
-    STATE_IDENTIFIER
+    STATE_IDENTIFIER,
+    
+
+    //Number literals
+    NUM_ZERO,
+    DOT,
+    NUM_INT,
+    INT_LIT,
+    UNDERSCORE_INT,
+    EXPONENTIAL,
+    EXPONENT,
+    AFTER_EXP_NUM,
+    DOUBLE_LIT,
+    DOUBLE_SUFIX,
+    UNDERSCORE_EXP,
+    UNDERSCORE_AFTER_EXP
 }State;
 
 
