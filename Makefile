@@ -1,7 +1,7 @@
 CC = gcc
 CFLAGS = -g -std=c11 -pedantic -Wall -Wextra -Werror
 TARGET = ./build/main
-SRC = $(wildcard src/*/*.c)
+SRC = $(wildcard src/*/*/*.c src/*/*/*.h)
 
 .PHONY: all run clean format format-check
 
@@ -18,9 +18,9 @@ clean:
 	rm -rf build
 
 format:
-	clang-format --style=file -i src/*.c tests/*.c
+	clang-format --style=file -i $(SRC)
 
 format-check:
-	clang-format --style=file --dry-run --Werror src/*.c tests/*.c
+	clang-format --style=file --dry-run --Werror $(SRC)
 
 
