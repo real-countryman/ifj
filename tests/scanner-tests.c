@@ -30,7 +30,6 @@ test_implemented_features ()
 {
   set_scanner_input ("identifikator 123 4.56e-2");
   token_t t;
-  init_dstring (&t.att.string);
   int res;
 
   res = get_next_token (&t);

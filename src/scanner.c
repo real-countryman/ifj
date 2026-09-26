@@ -12,7 +12,9 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-int get_next_token (token_t *token_ptr)
+
+int
+get_next_token (token_t *token_ptr)
 {
   if (token_ptr == NULL)
     {
@@ -88,6 +90,9 @@ int get_next_token (token_t *token_ptr)
             {
               if (loaded_char != EOF)
                 ungetc (loaded_char, stdin);
+
+              if (init_dstring (&token_ptr->att.string) != 0)
+                return INTERN_ERR;
 
               if (cpy_const_dstring (&dynamic_string, &token_ptr->att.string)
                   != 0)
@@ -178,7 +183,7 @@ int get_next_token (token_t *token_ptr)
               return SCANNER_ERR;
             }
         case DOT:
-          if (isdigit(loaded_char))
+          if (isdigit (loaded_char))
             {
               append_char_dstring (&dynamic_string, loaded_char);
               current_state = EXPONENTIAL;
@@ -256,11 +261,11 @@ int get_next_token (token_t *token_ptr)
               current_state = SIGN_EXP;
               continue;
             }
-            else if(loaded_char == 'd' || loaded_char == 'D')
+          else if (loaded_char == 'd' || loaded_char == 'D')
             {
-            append_char_dstring (&dynamic_string, loaded_char);
-                current_state = DOUBLE_SUFIX;
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = DOUBLE_SUFIX;
+              continue;
             }
           else
             {
@@ -340,7 +345,8 @@ int get_next_token (token_t *token_ptr)
               errno = 0;
               token_ptr->att.decimal
                   = strtod (dynamic_string.string, &end_ptr);
-              if (errno == ERANGE || end_ptr == dynamic_string.string || *end_ptr != '\0')
+              if (errno == ERANGE || end_ptr == dynamic_string.string
+                  || *end_ptr != '\0')
                 {
                   return SCANNER_ERR;
                 }
