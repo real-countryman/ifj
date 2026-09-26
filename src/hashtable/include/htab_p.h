@@ -22,7 +22,7 @@ struct htab
 {
   size_t bucket_cnt;   // capacity
   size_t stored_cnt;   // cur stored elements
-  htab_item_t *item[]; // items of the table
+  htab_item_t *item[]; // pointers to different data types of the table
 };
 
 size_t htab_hash_function (htab_key_t key);
