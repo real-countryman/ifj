@@ -8,11 +8,11 @@
 #include "scanner.h"
 #include "error.h"
 #include <ctype.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-int
-get_next_token (token_t *token_ptr)
+int get_next_token (token_t *token_ptr)
 {
   if (token_ptr == NULL)
     {
@@ -89,7 +89,8 @@ get_next_token (token_t *token_ptr)
               if (loaded_char != EOF)
                 ungetc (loaded_char, stdin);
 
-              if (cpy_const_dstring (&dynamic_string, &token_ptr->att.string) != 0)
+              if (cpy_const_dstring (&dynamic_string, &token_ptr->att.string)
+                  != 0)
                 return INTERN_ERR;
 
               token_ptr->type = TYPE_IDENTIFIER;
@@ -129,7 +130,6 @@ get_next_token (token_t *token_ptr)
             }
           else if (loaded_char == '_')
             {
-              append_char_dstring (&dynamic_string, loaded_char);
               current_state = UNDERSCORE_INT;
               continue;
             }
@@ -145,118 +145,207 @@ get_next_token (token_t *token_ptr)
               current_state = EXPONENT;
               continue;
             }
-          else if (isalpha (loaded_char) && loaded_char != 'e' && loaded_char != 'E')
+          else if (isalpha (loaded_char) && loaded_char != 'e'
+                   && loaded_char != 'E')
             {
               return SCANNER_ERR;
             }
           else
             {
-              if (loaded_char != EOF) ungetc (loaded_char, stdin);
+              if (loaded_char != EOF)
+                ungetc (loaded_char, stdin);
               token_ptr->type = TYPE_INT;
-              // TODO Must convert int in characters to int
+              errno = 0;
+              char *end_ptr;
+              token_ptr->att.integer
+                  = strtol (dynamic_string.string, &end_ptr, 10);
+              if (errno == ERANGE || end_ptr == dynamic_string.string
+                  || *end_ptr != '\0')
+                {
+                  return SCANNER_ERR;
+                }
               return EXIT_SUCCESS;
             }
         case UNDERSCORE_INT:
-            if(isdigit(loaded_char))
+          if (isdigit (loaded_char))
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = NUM_INT;
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = NUM_INT;
+              continue;
             }
-            else
+          else
             {
-                return SCANNER_ERR;
+              return SCANNER_ERR;
             }
         case DOT:
-            if(isdigit(loaded_char))
+          if (isdigit(loaded_char))
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = EXPONENTIAL;
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = EXPONENTIAL;
+              continue;
             }
-            else
+          else
             {
-                return SCANNER_ERR;
+              return SCANNER_ERR;
             }
         case EXPONENTIAL:
-            if(isdigit(loaded_char))
+          if (isdigit (loaded_char))
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              continue;
             }
-            else if(loaded_char == 'e' || loaded_char == 'E')
+          else if (loaded_char == 'e' || loaded_char == 'E')
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = EXPONENT;
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = EXPONENT;
+              continue;
             }
-            else if(loaded_char == 'd' || loaded_char == 'D')
+          else if (loaded_char == 'd' || loaded_char == 'D')
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = DOUBLE_SUFIX;
-                continue;
+              current_state = DOUBLE_SUFIX;
+              continue;
             }
-            else if(loaded_char == '_')
+          else if (loaded_char == '_')
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = UNDERSCORE_EXP;
-                continue;
+              current_state = UNDERSCORE_EXP;
+              continue;
             }
-            else if(isalpha(loaded_char) && loaded_char != 'e' && loaded_char != 'E' && loaded_char == 'd' && loaded_char == 'D')
+          else if (isalpha (loaded_char) && loaded_char != 'e'
+                   && loaded_char != 'E' && loaded_char != 'd'
+                   && loaded_char != 'D')
             {
-                return SCANNER_ERR;
+              return SCANNER_ERR;
             }
-            else
+          else
             {
-            if (loaded_char != EOF) ungetc (loaded_char, stdin);
+              if (loaded_char != EOF)
+                ungetc (loaded_char, stdin);
               token_ptr->type = TYPE_DOUBLE;
-              // TODO Must convert double in characters to double
+              char *end_ptr;
+              errno = 0;
+              token_ptr->att.decimal
+                  = strtod (dynamic_string.string, &end_ptr);
+              if (errno == ERANGE || end_ptr == dynamic_string.string
+                  || *end_ptr != '\0')
+                {
+                  return SCANNER_ERR;
+                }
               return EXIT_SUCCESS;
             }
-            case EXPONENT:
-            if(isdigit(loaded_char))
+        case UNDERSCORE_EXP:
+          if (isdigit (loaded_char))
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = AFTER_EXP_NUM;
-                continue;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = EXPONENTIAL;
+              continue;
             }
-            else if(loaded_char == '+' || loaded_char == '-')
+          else
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = SIGN_EXP;
-                continue;
+              return SCANNER_ERR;
             }
-            else
+        case EXPONENT:
+          if (isdigit (loaded_char))
             {
-                return SCANNER_ERR;
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = AFTER_EXP_NUM;
+              continue;
             }
-            case SIGN_EXP:
-            if(isdigit(loaded_char))
+          else if (loaded_char == '+' || loaded_char == '-')
             {
-                append_char_dstring(&dynamic_string, loaded_char);
-                current_state = AFTER_EXP_NUM;
-                continue; 
-            }
-            else
-            {
-                return SCANNER_ERR;
-            }
-            case AFTER_EXP_NUM:
-            if(isdigit(loaded_char))
-            {
-                append_char_dstring(&dynamic_string, loaded_char);
-                continue; 
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = SIGN_EXP;
+              continue;
             }
             else if(loaded_char == 'd' || loaded_char == 'D')
             {
-                append_char_dstring(&dynamic_string, loaded_char);
+            append_char_dstring (&dynamic_string, loaded_char);
                 current_state = DOUBLE_SUFIX;
                 continue;
             }
-            else if(isalpha(loaded_char) && loaded_char == 'd' && loaded_char == 'D')
+          else
             {
-                return SCANNER_ERR;
+              return SCANNER_ERR;
+            }
+        case SIGN_EXP:
+          if (isdigit (loaded_char))
+            {
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = AFTER_EXP_NUM;
+              continue;
+            }
+          else
+            {
+              return SCANNER_ERR;
             }
 
+        case AFTER_EXP_NUM:
+          if (isdigit (loaded_char))
+            {
+              append_char_dstring (&dynamic_string, loaded_char);
+              continue;
+            }
+          else if (loaded_char == 'd' || loaded_char == 'D')
+            {
+              current_state = DOUBLE_SUFIX;
+              continue;
+            }
+          else if (isalpha (loaded_char) && loaded_char != 'd'
+                   && loaded_char != 'D')
+            {
+              return SCANNER_ERR;
+            }
+          else if (loaded_char == '_')
+            {
+              current_state = UNDERSCORE_AFTER_EXP;
+              continue;
+            }
+          else
+            {
+              if (loaded_char != EOF)
+                ungetc (loaded_char, stdin);
+              token_ptr->type = TYPE_DOUBLE;
+              char *end_ptr;
+              errno = 0;
+              token_ptr->att.decimal
+                  = strtod (dynamic_string.string, &end_ptr);
+              if (errno == ERANGE || end_ptr == dynamic_string.string
+                  || *end_ptr != '\0')
+                {
+                  return SCANNER_ERR;
+                }
+              return EXIT_SUCCESS;
+            }
+        case UNDERSCORE_AFTER_EXP:
+          if (isdigit (loaded_char))
+            {
+              append_char_dstring (&dynamic_string, loaded_char);
+              current_state = AFTER_EXP_NUM;
+              continue;
+            }
+          else
+            {
+              return SCANNER_ERR;
+            }
+        case DOUBLE_SUFIX:
+          if (isalpha (loaded_char) || loaded_char == '_')
+            {
+              return SCANNER_ERR;
+            }
+          else
+            {
+              if (loaded_char != EOF)
+                ungetc (loaded_char, stdin);
+              token_ptr->type = TYPE_DOUBLE;
+              char *end_ptr;
+              errno = 0;
+              token_ptr->att.decimal
+                  = strtod (dynamic_string.string, &end_ptr);
+              if (errno == ERANGE || end_ptr == dynamic_string.string || *end_ptr != '\0')
+                {
+                  return SCANNER_ERR;
+                }
+              return EXIT_SUCCESS;
+            }
         }
     }
+}

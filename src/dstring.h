@@ -54,6 +54,12 @@ void append_char_dstring(dstring_t* dstr_ptr, char added_char);
  */
 int cmp_const_dstring(const dstring_t* dstr_ptr_1, const dstring_t* dstr_ptr_2);
 
+/**
+ * @brief Compares dstring with a string
+ * @param dstr_ptr Pointer to dynamic string 
+ * @param str String
+ * @return int TODO
+ */
 int cmp_dstring_str(const dstring_t* dstr_ptr, const char* str);
 
 /**

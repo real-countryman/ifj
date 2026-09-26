@@ -7,7 +7,6 @@
 #ifndef _SCANNER_H
 #define _SCANNER_H
 #include "dstring.h"
-#include <ctype.h>
 typedef enum
 {
     TYPE_IDENTIFIER,
@@ -75,12 +74,11 @@ typedef enum
     NUM_ZERO,
     DOT,
     NUM_INT,
-    INT_LIT,
     UNDERSCORE_INT,
     EXPONENTIAL,
     EXPONENT,
     AFTER_EXP_NUM,
-    DOUBLE_LIT,
+    SIGN_EXP,
     DOUBLE_SUFIX,
     UNDERSCORE_EXP,
     UNDERSCORE_AFTER_EXP

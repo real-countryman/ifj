@@ -1,8 +1,7 @@
 #include "dstring.h"
 #include <error.h>
 #include <stdlib.h>
-int
-init_dstring (dstring_t *dstr_ptr)
+int init_dstring (dstring_t *dstr_ptr)
 {
   if (dstr_ptr == NULL)
     {
@@ -22,8 +21,7 @@ init_dstring (dstring_t *dstr_ptr)
   return EXIT_SUCCESS;
 }
 
-void
-free_dstring (dstring_t *dstr_ptr)
+void free_dstring (dstring_t *dstr_ptr)
 {
   if (dstr_ptr == NULL)
     {
@@ -37,8 +35,7 @@ free_dstring (dstring_t *dstr_ptr)
   dstr_ptr->cur = 0;
 }
 
-void
-clear_dstring (dstring_t *dstr_ptr)
+void clear_dstring (dstring_t *dstr_ptr)
 {
   if (dstr_ptr == NULL)
     {
@@ -50,8 +47,7 @@ clear_dstring (dstring_t *dstr_ptr)
   dstr_ptr->cur = 0;
 }
 
-void
-append_char_dstring (dstring_t *dstr_ptr, char added_char)
+void append_char_dstring (dstring_t *dstr_ptr, char added_char)
 {
   if (dstr_ptr == NULL)
     {
@@ -61,8 +57,7 @@ append_char_dstring (dstring_t *dstr_ptr, char added_char)
 
   if ((dstr_ptr->cur + 2) > dstr_ptr->capacity)
     {
-      char *realloc_ptr
-          = realloc ((void *)dstr_ptr->string, dstr_ptr->capacity * 2);
+      char *realloc_ptr = realloc ((void *)dstr_ptr->string, dstr_ptr->capacity * 2);
       if (realloc_ptr == NULL)
         {
           fprintf (stderr, "Failed reallocation in %s\n", __FUNCTION__);
@@ -77,11 +72,9 @@ append_char_dstring (dstring_t *dstr_ptr, char added_char)
   dstr_ptr->cur++;
 }
 
-int
-cmp_const_dstring (const dstring_t *dstr_ptr_1, const dstring_t *dstr_ptr_2)
+int cmp_const_dstring (const dstring_t *dstr_ptr_1, const dstring_t *dstr_ptr_2)
 {
-  if (dstr_ptr_1 == NULL || dstr_ptr_2 == NULL || dstr_ptr_1->string == NULL
-      || dstr_ptr_2->string == NULL)
+  if (dstr_ptr_1 == NULL || dstr_ptr_2 == NULL || dstr_ptr_1->string == NULL || dstr_ptr_2->string == NULL)
     {
       fprintf (stderr, "Passed NULL into %s\n", __FUNCTION__);
       exit (INTERN_ERR);
@@ -89,8 +82,7 @@ cmp_const_dstring (const dstring_t *dstr_ptr_1, const dstring_t *dstr_ptr_2)
 
   if (dstr_ptr_1->cur == dstr_ptr_2->cur)
     {
-      int ret_val
-          = strncmp (dstr_ptr_1->string, dstr_ptr_2->string, dstr_ptr_1->cur);
+      int ret_val = strncmp (dstr_ptr_1->string, dstr_ptr_2->string, dstr_ptr_1->cur);
       if (ret_val == 0)
         {
           return 0;
@@ -103,8 +95,7 @@ cmp_const_dstring (const dstring_t *dstr_ptr_1, const dstring_t *dstr_ptr_2)
 
   return -1;
 }
-int
-cpy_const_dstring (const dstring_t *src_ptr, dstring_t *dest_ptr)
+int cpy_const_dstring (const dstring_t *src_ptr, dstring_t *dest_ptr)
 {
   if (src_ptr == NULL || dest_ptr == NULL)
     {
@@ -136,8 +127,7 @@ cpy_const_dstring (const dstring_t *src_ptr, dstring_t *dest_ptr)
   return 0;
 }
 
-int
-cmp_dstring_str (const dstring_t *dstr_ptr, const char *str)
+int cmp_dstring_str (const dstring_t *dstr_ptr, const char *str)
 {
   if (dstr_ptr == NULL || dstr_ptr->string == NULL || str == NULL)
     {
