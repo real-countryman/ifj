@@ -31,7 +31,7 @@ typedef struct htab_pair // key value pair
  * @param size Maximum number of elements
  * @return htab_t* Returns a pointer to the table
  */
-htab_t *htab_init (size_t size);
+htab_t *htab_init(size_t size);
 
 /**
  * @brief Inserts data into hash table
@@ -41,13 +41,14 @@ htab_t *htab_init (size_t size);
  * @param val_size_bytes Size of data type in bytes
  * @return bool True - success, False - unsuccessful
  */
-bool htab_insert (htab_t tab, htab_value_ptr_t value, size_t val_size_bytes);
+bool htab_insert(htab_t *tab, htab_pair_t key_val,
+                 size_t val_size_bytes);
 
-htab_pair_t htab_find (htab_t tab, htab_key_t key);
+htab_pair_t htab_find(htab_t tab, htab_key_t key);
 
-bool htab_delete (htab_t tab, htab_key_t key);
+bool htab_delete(htab_t tab, htab_key_t key);
 
-void htab_clear (htab_t tab);
+void htab_clear(htab_t tab);
 
 /**
  * @brief Destructor of hash table
@@ -55,6 +56,6 @@ void htab_clear (htab_t tab);
  * @param tab Table to destroy
  * @return void
  */
-void htab_destroy (htab_t tab);
+void htab_destroy(htab_t tab);
 
 #endif
