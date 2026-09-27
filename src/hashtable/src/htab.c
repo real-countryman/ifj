@@ -30,8 +30,7 @@ htab_t *htab_init(size_t size) {
   return tab;
 }
 
-bool htab_insert(htab_t *tab, htab_pair_t key_val,
-                 size_t val_size_bytes) {
+bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
   htab_key_t key = key_val.key;
   htab_value_ptr_t value = key_val.value;
 
@@ -39,29 +38,47 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val,
   size_t idx = hash % tab->bucket_cnt;
 
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
-    htab_item_t *cur_item  = tab->item[idx];
+    htab_item_t *cur_item = tab->item[idx];
     if (cur_item == NULL) { // there is no item initialized
-      SAFE_CALLOC(cur_item, 1, val_size_bytes);
+      SAFE_CALLOC(cur_item, 1, sizeof(htab_item_t));
+      SAFE_CALLOC(cur_item->key_val.value, 1, val_size_bytes);
+
       cur_item->key_val.key = key;
-      cur_item->key_val.value = value;
+      memcpy(cur_item->key_val.value, value, val_size_bytes);
+
+      cur_item->STATE = OCCUPIED;
+      tab->item[idx] = cur_item;
 
       tab->stored_cnt++;
-      cur_item->STATE = OCCUPIED;
       return true;
     }
 
     if (cur_item->STATE == DELETED) { // there is a deleted item
       cur_item->key_val.key = key;
-      cur_item->key_val.value = value;
 
+      void *new_value;
+      SAFE_REALLOC(new_value, cur_item->key_val.value, val_size_bytes);
+
+      cur_item->key_val.value = new_value;
+      memcpy(cur_item->key_val.value, value, val_size_bytes);
+
+      cur_item->STATE = OCCUPIED;
+
+      tab->item[idx] = cur_item;
       tab->stored_cnt++;
       return true;
     }
 
     if (cur_item->STATE == OCCUPIED) { // there is an item
-      if (strcmp(cur_item->key_val.key, key) == 0) { // same key -> rewrite value
-        cur_item->key_val.value = value;
+      if (strcmp(cur_item->key_val.key, key) ==
+          0) { // same key -> rewrite value
+        void *new_value;
+        SAFE_REALLOC(new_value, cur_item->key_val.value, val_size_bytes);
 
+        cur_item->key_val.value = new_value;
+        memcpy(cur_item->key_val.value, value, val_size_bytes);
+
+        tab->item[idx] = cur_item;
         return true;
       }
 
