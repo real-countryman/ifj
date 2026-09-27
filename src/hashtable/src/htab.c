@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 // source: IJC
-size_t htab_hash_function(htab_key_t *str) {
+size_t htab_hash_function(htab_key_t str) {
   uint32_t h = 0; // musí mít 32 bitů
   const unsigned char *p;
   for (p = (const unsigned char *)str; *p != '\0'; p++)
@@ -46,7 +46,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val,
       cur_item->key_val.value = value;
 
       tab->stored_cnt++;
-      cur_item->STATE == OCCUPIED;
+      cur_item->STATE = OCCUPIED;
       return true;
     }
 
