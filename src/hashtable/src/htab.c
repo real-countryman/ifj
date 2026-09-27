@@ -70,3 +70,33 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val,
 
   return false;
 }
+
+htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
+  if (tab == NULL || tab->bucket_cnt == 0 || tab->stored_cnt == 0) {
+    return NULL;
+  }
+
+  size_t hash = htab_hash_function(key);
+  size_t idx = hash % tab->bucket_cnt;
+
+  for (size_t i = 0; i < tab->bucket_cnt; i++) {
+    htab_item_t *cur_item = tab->item[idx];
+    if (cur_item == NULL) {
+      return NULL;
+    }
+
+    if (cur_item->STATE == DELETED || cur_item->STATE == EMPTY) {
+      return NULL;
+    }
+
+    if (cur_item->STATE == OCCUPIED) {
+      if (strcmp(cur_item->key_val.key, key) == 0) {
+        return &cur_item->key_val;
+      }
+
+      idx = (idx + 1) % tab->bucket_cnt;
+    }
+  }
+
+  return NULL;
+}
