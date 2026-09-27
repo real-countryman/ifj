@@ -55,6 +55,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
       memcpy(cur_item->key_val.value, value, val_size_bytes);
 
       cur_item->STATE = OCCUPIED;
+      cur_item->val_size_bytes = val_size_bytes;
       tab->item[idx] = cur_item;
 
       tab->stored_cnt++;
@@ -71,6 +72,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
       memcpy(cur_item->key_val.value, value, val_size_bytes);
 
       cur_item->STATE = OCCUPIED;
+      cur_item->val_size_bytes = val_size_bytes;
 
       tab->item[idx] = cur_item;
       tab->stored_cnt++;
@@ -85,6 +87,9 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
 
         cur_item->key_val.value = new_value;
         memcpy(cur_item->key_val.value, value, val_size_bytes);
+
+        // state is the same OCCUPIED
+        cur_item->val_size_bytes = val_size_bytes;
 
         tab->item[idx] = cur_item;
         return true;
