@@ -35,7 +35,7 @@ htab_t *htab_init(size_t size) {
 }
 
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
-  if (tab == NULL || tab->bucket_cnt == 0 || tab->stored_cnt == 0) {
+  if (tab == NULL || tab->bucket_cnt == 0) {
     return false;
   }
 
@@ -181,7 +181,7 @@ void htab_destroy(htab_t *tab) {
   }
 
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
-    htab_item_t *cur_item = tab->item;
+    htab_item_t *cur_item = tab->item[i];
 
     if (cur_item == NULL) {
       continue; // nothing to free
@@ -192,4 +192,5 @@ void htab_destroy(htab_t *tab) {
       free(cur_item);
     }
   }
+  free(tab);
 }
