@@ -41,8 +41,7 @@ htab_t *htab_init(size_t size);
  * @param val_size_bytes Size of data type in bytes
  * @return bool True - success, False - unsuccessful
  */
-bool htab_insert(htab_t *tab, htab_pair_t key_val,
-                 size_t val_size_bytes);
+bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
 
 htab_pair_t *htab_find(htab_t *tab, htab_key_t key);
 
