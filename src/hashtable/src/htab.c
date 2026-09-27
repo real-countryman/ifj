@@ -46,6 +46,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val,
       cur_item->key_val.value = value;
 
       tab->stored_cnt++;
+      cur_item->STATE == OCCUPIED;
       return true;
     }
 
