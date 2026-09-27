@@ -21,7 +21,7 @@ htab_t *htab_init(size_t size) {
   if (size <= 0) {
     return NULL;
   }
-  
+
   size_t bucket_cnt = 2 * size;
 
   while (!is_prime(bucket_cnt)) {
@@ -129,4 +129,42 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
   }
 
   return NULL;
+}
+
+bool htab_delete(htab_t *tab, htab_key_t key) {
+  if (tab == NULL || tab->bucket_cnt == 0 || tab->stored_cnt == 0) {
+    return false;
+  }
+
+  size_t hash = htab_hash_function(key);
+  size_t idx = hash % tab->bucket_cnt;
+
+  for (size_t i = 0; i < tab->bucket_cnt; i++) {
+    htab_item_t *cur_item = tab->item[idx];
+    if (cur_item == NULL) {
+      return false;
+    }
+
+    if (cur_item->STATE == EMPTY) {
+      return false;
+    }
+
+    if (cur_item->STATE == DELETED) {
+      idx = (idx + 1) % tab->bucket_cnt;
+    }
+
+    if (cur_item->STATE == OCCUPIED) {
+      if (strcmp(cur_item->key_val.key, key) == 0) {
+        cur_item->STATE = DELETED;
+
+        tab->item[idx] = cur_item;
+        tab->stored_cnt--;
+        return true;
+      }
+
+      idx = (idx + 1) % tab->bucket_cnt;
+    }
+  }
+
+  return false;
 }
