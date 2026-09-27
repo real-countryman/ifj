@@ -18,7 +18,7 @@ typedef enum
     TYPE_EOF,
     TYPE_LF,
     TYPE_SEPERATOR,
-
+    TYPE_INDENT,
     //Operators
     TYPE_PLUS,
     TYPE_MINUS,
@@ -87,7 +87,7 @@ typedef enum
 
 typedef union
 {
-    dstring_t string;
+    char* string;
     int integer;
     double decimal;
     Keyword keyword;
