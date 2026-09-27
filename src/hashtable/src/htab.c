@@ -18,6 +18,10 @@ size_t htab_hash_function(htab_key_t str) {
 }
 
 htab_t *htab_init(size_t size) {
+  if (size <= 0) {
+    return NULL;
+  }
+  
   size_t bucket_cnt = 2 * size;
 
   while (!is_prime(bucket_cnt)) {
