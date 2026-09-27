@@ -10,7 +10,6 @@ typedef enum state_flag { EMPTY, DELETED, OCCUPIED } H_ITEM_STATE;
 typedef struct htab_item {
   H_ITEM_STATE STATE;
   htab_pair_t key_val;
-  size_t val_size_bytes;
 } htab_item_t;
 
 struct htab {

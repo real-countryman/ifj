@@ -55,7 +55,6 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
       memcpy(cur_item->key_val.value, value, val_size_bytes);
 
       cur_item->STATE = OCCUPIED;
-      cur_item->val_size_bytes = val_size_bytes;
       tab->item[idx] = cur_item;
 
       tab->stored_cnt++;
@@ -72,7 +71,6 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
       memcpy(cur_item->key_val.value, value, val_size_bytes);
 
       cur_item->STATE = OCCUPIED;
-      cur_item->val_size_bytes = val_size_bytes;
 
       tab->item[idx] = cur_item;
       tab->stored_cnt++;
@@ -89,7 +87,6 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
         memcpy(cur_item->key_val.value, value, val_size_bytes);
 
         // state is the same OCCUPIED
-        cur_item->val_size_bytes = val_size_bytes;
 
         tab->item[idx] = cur_item;
         return true;
@@ -172,4 +169,27 @@ bool htab_delete(htab_t *tab, htab_key_t key) {
   }
 
   return false;
+}
+
+void htab_destroy(htab_t *tab) {
+  if (tab == NULL) {
+    return;
+  }
+
+  if (tab->stored_cnt == 0) {
+    return;
+  }
+
+  for (size_t i = 0; i < tab->bucket_cnt; i++) {
+    htab_item_t *cur_item = tab->item;
+
+    if (cur_item == NULL) {
+      continue; // nothing to free
+    }
+
+    if (cur_item->STATE != EMPTY) {
+      free(cur_item->key_val.value);
+      free(cur_item);
+    }
+  }
 }

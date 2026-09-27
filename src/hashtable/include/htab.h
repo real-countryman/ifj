@@ -47,14 +47,12 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key);
 
 bool htab_delete(htab_t *tab, htab_key_t key);
 
-void htab_clear(htab_t tab);
-
 /**
  * @brief Destructor of hash table
  *
  * @param tab Table to destroy
  * @return void
  */
-void htab_destroy(htab_t tab);
+void htab_destroy(htab_t *tab);
 
 #endif
