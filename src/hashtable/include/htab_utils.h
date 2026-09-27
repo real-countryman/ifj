@@ -28,10 +28,10 @@ bool is_prime(size_t n);
     }                                                                          \
   } while (0)
 
-#define SAFE_REALLOC(new_ptr, old_ptr, size)                                                \
+#define SAFE_REALLOC(new_ptr, old_ptr, size)                                   \
   do {                                                                         \
-    (new_ptr) = realloc((old_ptr), (size));                                              \
-    if ((new_ptr) == NULL) {                                                       \
+    (new_ptr) = realloc((old_ptr), (size));                                    \
+    if ((new_ptr) == NULL) {                                                   \
       fprintf(stderr, "realloc falied\n");                                     \
       exit(INTERN_ERR);                                                        \
     }                                                                          \

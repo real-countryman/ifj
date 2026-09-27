@@ -103,7 +103,11 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
       return NULL;
     }
 
-    if (cur_item->STATE == DELETED || cur_item->STATE == EMPTY) {
+    if (cur_item->STATE == DELETED) {
+      idx = (idx + 1) % tab->bucket_cnt;
+    }
+
+    if (cur_item->STATE == EMPTY) {
       return NULL;
     }
 
