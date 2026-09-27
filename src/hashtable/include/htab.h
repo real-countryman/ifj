@@ -44,7 +44,7 @@ htab_t *htab_init(size_t size);
 bool htab_insert(htab_t *tab, htab_pair_t key_val,
                  size_t val_size_bytes);
 
-htab_pair_t htab_find(htab_t tab, htab_key_t key);
+htab_pair_t htab_find(htab_t *tab, htab_key_t key);
 
 bool htab_delete(htab_t tab, htab_key_t key);
 
