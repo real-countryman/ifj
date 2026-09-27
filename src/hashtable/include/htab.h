@@ -19,13 +19,6 @@ typedef struct htab_pair // key value pair
 } htab_pair_t;
 
 /**
- * @brief Hash function of a hash table
- *
- * @param key Key value
- * @return size_t Hash table index
- */
-
-/**
  * @brief Initializer of hash table
  *
  * @param size Maximum number of elements
@@ -43,8 +36,23 @@ htab_t *htab_init(size_t size);
  */
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
 
+/**
+ * @brief Finds a value in a table by key
+ *
+ * @param tab Hash table
+ * @param key Used for finding the value from key:value pair.
+ * @return htab_pair_t* Returns a pointer to key:value pair.
+ */
 htab_pair_t *htab_find(htab_t *tab, htab_key_t key);
 
+/**
+ * @brief Deletes an element inside the table
+ *
+ * @param tab Hash table
+ * @param key Used for finding the value to delete.
+ * @return true Successfully deleted the value.
+ * @return false Couldn't delete the value. Key not found.
+ */
 bool htab_delete(htab_t *tab, htab_key_t key);
 
 /**

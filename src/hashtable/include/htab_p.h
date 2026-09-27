@@ -18,6 +18,12 @@ struct htab {
   htab_item_t *item[]; // pointers to different data types of the table
 };
 
+/**
+ * @brief Hash function of a hash table
+ *
+ * @param key Key value
+ * @return size_t Hash table index
+ */
 size_t htab_hash_function(htab_key_t key);
 
 #endif
