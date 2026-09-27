@@ -31,6 +31,10 @@ htab_t *htab_init(size_t size) {
 }
 
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
+  if (tab == NULL || tab->bucket_cnt == 0 || tab->stored_cnt == 0) {
+    return false;
+  }
+
   htab_key_t key = key_val.key;
   htab_value_ptr_t value = key_val.value;
 
