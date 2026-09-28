@@ -118,7 +118,7 @@ int get_next_token(token_t *token_ptr) {
         return SCANNER_ERR;
       }
 
-      // String
+      // Identifier
     case STATE_IDENTIFIER:
       // If loaded symbol is another valid identifier symbol
       if (isalpha(loaded_symbol) || isdigit(loaded_symbol) ||
@@ -356,6 +356,8 @@ int get_next_token(token_t *token_ptr) {
         }
         return EXIT_SUCCESS;
       }
+
+      //String
       // Received 1st quotes
     case FIRST_QUOTES:
       if (loaded_symbol == '"') {
