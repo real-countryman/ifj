@@ -4,10 +4,9 @@
  * @author Michal Holeša
  */
 
-#include "../src/dstring.c"
-#include "../src/error.h"
-#include "../src/scanner.c"
-#include "../src/scanner.h"
+#include "../../src/error.h"
+#include "../../src/scanner.h"
+#include "../../src/dstring.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +25,77 @@ set_scanner_input (const char *input)
 }
 
 void
+test_multiline_strings ()
+{
+  set_scanner_input ("\"\"\"Riadok1\nRiadok2\tTab\"\"\"");
+  token_t t;
+  int res = get_next_token (&t);
+
+  assert (res == EXIT_SUCCESS);
+  assert (t.type == TYPE_STRING);
+  assert (strcmp (t.att.string, "Riadok1\nRiadok2\tTab") == 0);
+  free (t.att.string);
+
+  printf ("TEST multiline_strings passed\n");
+}
+
+void
+test_escape_sequences ()
+{
+  set_scanner_input ("\"Ahoj\\nSvet\\t\\\\\"");
+  token_t t;
+  int res = get_next_token (&t);
+
+  assert (res == EXIT_SUCCESS);
+  assert (t.type == TYPE_STRING);
+  assert (strcmp (t.att.string, "Ahoj\nSvet\t\\") == 0);
+  free (t.att.string);
+
+  printf ("TEST escape_sequences passed\n");
+}
+
+void
+test_numbers_with_underscores_and_suffixes ()
+{
+  set_scanner_input ("1_000_000 3.14_15e-2D");
+  token_t t;
+  int res;
+
+  res = get_next_token (&t);
+  assert (res == EXIT_SUCCESS);
+  assert (t.type == TYPE_INT);
+  assert (t.att.integer == 1000000);
+
+  res = get_next_token (&t);
+  assert (res == EXIT_SUCCESS);
+  assert (t.type == TYPE_DOUBLE);
+  assert (t.att.decimal > 0.0314 && t.att.decimal < 0.0315);
+
+  printf ("TEST numbers_with_underscores_and_suffixes passed\n");
+}
+
+void
+test_keywords_and_spaces ()
+{
+  set_scanner_input ("   def \t while  \n return");
+  token_t t;
+
+  assert (get_next_token (&t) == EXIT_SUCCESS);
+  assert (t.type == TYPE_KEYWORD);
+  assert (t.att.keyword == KEYWORD_DEF);
+
+  assert (get_next_token (&t) == EXIT_SUCCESS);
+  assert (t.type == TYPE_KEYWORD);
+  assert (t.att.keyword == KEYWORD_WHILE);
+
+  assert (get_next_token (&t) == EXIT_SUCCESS);
+  assert (t.type == TYPE_KEYWORD);
+  assert (t.att.keyword == KEYWORD_RETURN);
+
+  printf ("TEST keywords_and_spaces passed\n");
+}
+
+void
 test_implemented_features ()
 {
   set_scanner_input ("identifikator 123 4.56e-2");
@@ -35,7 +105,8 @@ test_implemented_features ()
   res = get_next_token (&t);
   assert (res == EXIT_SUCCESS);
   assert (t.type == TYPE_IDENTIFIER);
-  assert (strcmp (t.att.string.string, "identifikator") == 0);
+  assert (strcmp (t.att.string, "identifikator") == 0);
+  free (t.att.string);
 
   res = get_next_token (&t);
   assert (res == EXIT_SUCCESS);
@@ -65,7 +136,8 @@ test_variable ()
   res = get_next_token (&t);
   assert (res == EXIT_SUCCESS);
   assert (t.type == TYPE_IDENTIFIER);
-  assert (strcmp (t.att.string.string, "x") == 0);
+  assert (strcmp (t.att.string, "x") == 0);
+  free (t.att.string);
 
   res = get_next_token (&t);
   assert (res == EXIT_SUCCESS);
@@ -94,7 +166,8 @@ test_literals ()
   res = get_next_token (&t);
   assert (res == EXIT_SUCCESS);
   assert (t.type == TYPE_STRING);
-  assert (strcmp (t.att.string.string, "ahoj") == 0);
+  assert (strcmp (t.att.string, "ahoj") == 0);
+  free (t.att.string);
 
   printf ("TEST literals passed\n");
 }
@@ -155,6 +228,12 @@ main ()
   test_implemented_features ();
   test_invalid_double ();
   test_valid_double ();
+
+  test_multiline_strings ();
+  test_escape_sequences ();
+  test_numbers_with_underscores_and_suffixes ();
+  test_keywords_and_spaces ();
+
   // test_variable ();
   // test_literals ();
   // test_operators_unit ();
