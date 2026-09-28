@@ -7,103 +7,94 @@
 #ifndef _SCANNER_H
 #define _SCANNER_H
 #include "dstring.h"
-typedef enum
-{
-    TYPE_IDENTIFIER,
-    TYPE_KEYWORD,
-    TYPE_INT,
-    TYPE_DOUBLE,
-    TYPE_STRING,
-    TYPE_UNIT,
-    TYPE_EOF,
-    TYPE_LF,
-    TYPE_SEPERATOR,
-    TYPE_INDENT,
-    //Operators
-    TYPE_PLUS,
-    TYPE_MINUS,
-    TYPE_MUL,
-    TYPE_DIV,
-    TYPE_LT,
-    TYPE_LEQ,
-    TYPE_GT,
-    TYPE_GEQ,
-    TYPE_EQ,
-    TYPE_NEQ,
-    TYPE_ASSIGN,
-    TYPE_LPAREN,
-    TYPE_RPAREN
+#include "hashtable/include/htab.h"
 
-}TokenType;
+typedef enum {
+  TYPE_IDENTIFIER,
+  TYPE_KEYWORD,
+  TYPE_INT,
+  TYPE_DOUBLE,
+  TYPE_STRING,
+  TYPE_UNIT,
+  TYPE_EOF,
+  TYPE_LF,
+  TYPE_SEPERATOR,
+  TYPE_INDENT,
+  // Operators
+  TYPE_PLUS,
+  TYPE_MINUS,
+  TYPE_MUL,
+  TYPE_DIV,
+  TYPE_LT,
+  TYPE_LEQ,
+  TYPE_GT,
+  TYPE_GEQ,
+  TYPE_EQ,
+  TYPE_NEQ,
+  TYPE_ASSIGN,
+  TYPE_LPAREN,
+  TYPE_RPAREN
 
-typedef enum
-{
-    KEYWORD_DEF,
-    KEYWORD_DO,
-    KEYWORD_DOUBLE,
-    KEYWORD_ELSE,
-    KEYWORD_IF,
-    KEYWORD_IMPORT,
-    KEYWORD_INT,
-    KEYWORD_RETURN,
-    KEYWORD_STRING,
-    KEYWORD_THEN,
-    KEYWORD_UNIT,
-    KEYWORD_VAL,
-    KEYWORD_VAR,
-    KEYWORD_WHILE,
-    KEYWORD_BOOLEAN,
-    KEYWORD_CASE,
-    KEYWORD_CLASS,
-    KEYWORD_EXTENSION,
-    KEYWORD_FOR,
-    KEYWORD_LIST,
-    KEYWORD_MATCH,
-    KEYWORD_TYPE
-}Keyword;
+} TokenType;
 
-typedef enum
-{
-    START,
-    
-    //Identifier
-    STATE_IDENTIFIER,
-    
+typedef enum {
+  KEYWORD_DEF,
+  KEYWORD_DO,
+  KEYWORD_DOUBLE,
+  KEYWORD_ELSE,
+  KEYWORD_IF,
+  KEYWORD_IMPORT,
+  KEYWORD_INT,
+  KEYWORD_RETURN,
+  KEYWORD_STRING,
+  KEYWORD_THEN,
+  KEYWORD_UNIT,
+  KEYWORD_VAL,
+  KEYWORD_VAR,
+  KEYWORD_WHILE,
+} Keyword;
 
-    //Number literals
-    NUM_ZERO,
-    DOT,
-    NUM_INT,
-    UNDERSCORE_INT,
-    EXPONENTIAL,
-    EXPONENT,
-    AFTER_EXP_NUM,
-    SIGN_EXP,
-    DOUBLE_SUFIX,
-    UNDERSCORE_EXP,
-    UNDERSCORE_AFTER_EXP
-}State;
+typedef enum {
+  START,
 
+  // Identifier
+  STATE_IDENTIFIER,
+  // Number literals
+  NUM_ZERO,
+  DOT,
+  NUM_INT,
+  UNDERSCORE_INT,
+  EXPONENTIAL,
+  EXPONENT,
+  AFTER_EXP_NUM,
+  SIGN_EXP,
+  DOUBLE_SUFIX,
+  UNDERSCORE_EXP,
+  UNDERSCORE_AFTER_EXP
+} State;
 
-typedef union
-{
-    char* string;
-    int integer;
-    double decimal;
-    Keyword keyword;
-}Attribute;
+#define KEYWORD_CNT 14
+#define KEYWORD_SIZE 4
 
-typedef struct
-{
-    TokenType type;
-    Attribute att;     
-}token_t;
+typedef union {
+  char *string;
+  int integer;
+  double decimal;
+  Keyword keyword;
+} Attribute;
+
+typedef struct {
+  TokenType type;
+  Attribute att;
+} token_t;
+
+int init_ht_keyword(htab_t *htab_ptr);
 
 /**
  * @brief Main scanning function
  * @param token_ptr Writes output to this adress
  * @return 0 on success, SCANNER_ERR on failure
  */
-int get_next_token(token_t* token_ptr);
+int get_next_token(token_t *token_ptr);
 
 #endif

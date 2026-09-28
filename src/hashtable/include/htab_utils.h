@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "./../error.h"
+#include "../../error.h"
 
 bool is_prime(size_t n);
 
