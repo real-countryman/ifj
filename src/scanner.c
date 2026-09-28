@@ -67,16 +67,21 @@ int get_next_token(token_t *token_ptr) {
     dstring_initialized = true;
   }
 
+  // Must clear between calls
   clear_dstring(&dynamic_string);
 
+  // Beginning state
   State current_state = START;
 
   while (1) {
+  //Load a symbol from stream
     int loaded_symbol = getchar();
+   
+  //Change state according to current state + loaded symbol
     switch (current_state) {
 
     case START:
-      // Skip spaces
+      // Skip spaces - start
       if (isspace(loaded_symbol) != 0) {
         continue;
         // EOF token
@@ -89,7 +94,7 @@ int get_next_token(token_t *token_ptr) {
         current_state = STATE_IDENTIFIER;
         continue;
       }
-      // Number
+      // Digit - start
       else if (loaded_symbol == '0') {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = NUM_ZERO;
@@ -103,16 +108,17 @@ int get_next_token(token_t *token_ptr) {
         current_state = DOT;
         continue;
       }
-      // String
+      // String - start
       else if (loaded_symbol == '"') {
         current_state = FIRST_QUOTES;
         continue;
       }
-      // Error
+      // Error - start
       else {
         return SCANNER_ERR;
       }
 
+      //String
     case STATE_IDENTIFIER:
       // If loaded symbol is another valid identifier symbol
       if (isalpha(loaded_symbol) || isdigit(loaded_symbol) ||
@@ -143,30 +149,44 @@ int get_next_token(token_t *token_ptr) {
 
         return EXIT_SUCCESS;
       }
-    case NUM_ZERO:
+      //Digits
+    
+      //First loaded symbol was a zero
+      case NUM_ZERO:
+
+      //Loaded a dot
       if (loaded_symbol == '.') {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = DOT;
         continue;
+      //Exponent
       } else if (loaded_symbol == 'e' || loaded_symbol == 'E') {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = EXPONENT;
         continue;
+      //Return error for invalid symbols
       } else if (isdigit(loaded_symbol) || isalpha(loaded_symbol) ||
                  loaded_symbol == '_') {
         return SCANNER_ERR;
-      } else {
+      } 
+      //Takes operators into account
+      else  
+      {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
         token_ptr->att.integer = 0;
         token_ptr->type = TYPE_INT;
         return EXIT_SUCCESS;
       }
+      //Integer body 
     case NUM_INT:
+
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
         continue;
-      } else if (loaded_symbol == '_') {
+      } 
+        //Dont append - because of later conversion
+        else if (loaded_symbol == '_') {
         current_state = UNDERSCORE_INT;
         continue;
       } else if (loaded_symbol == '.') {
@@ -177,10 +197,14 @@ int get_next_token(token_t *token_ptr) {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = EXPONENT;
         continue;
-      } else if (isalpha(loaded_symbol) && loaded_symbol != 'e' &&
+      }
+      // Invalid symbols 
+      else if (isalpha(loaded_symbol) && loaded_symbol != 'e' &&
                  loaded_symbol != 'E') {
         return SCANNER_ERR;
-      } else {
+      }
+      //Takes operators into account
+      else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_INT;
@@ -193,6 +217,7 @@ int get_next_token(token_t *token_ptr) {
         }
         return EXIT_SUCCESS;
       }
+      // Only accepts numbers, for example 2_2 but 2__2 is invalid
     case UNDERSCORE_INT:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -201,6 +226,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      // Only accepts digit symbols, for example .2 3.14 but 2.e is invalid
     case DOT:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -209,6 +235,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      // Decimal part of number
     case EXPONENTIAL:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -227,7 +254,9 @@ int get_next_token(token_t *token_ptr) {
                  loaded_symbol != 'E' && loaded_symbol != 'd' &&
                  loaded_symbol != 'D') {
         return SCANNER_ERR;
-      } else {
+      } 
+      //Takes operators in account
+      else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_DOUBLE;
@@ -240,6 +269,7 @@ int get_next_token(token_t *token_ptr) {
         }
         return EXIT_SUCCESS;
       }
+      //Receiving an underscore during decimal part
     case UNDERSCORE_EXP:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -248,6 +278,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      //Receiving e or E in decimal part of number
     case EXPONENT:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -263,6 +294,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      //After exponent, only digits allowed after sign
     case SIGN_EXP:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -271,7 +303,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
-
+      //State after receiving e or E in decimal part
     case AFTER_EXP_NUM:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -298,6 +330,7 @@ int get_next_token(token_t *token_ptr) {
         }
         return EXIT_SUCCESS;
       }
+      //Underscore after EXPONENT (e or E)
     case UNDERSCORE_AFTER_EXP:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -306,6 +339,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      //Final state - double number ending with d or D, not appending due to conversion
     case DOUBLE_SUFIX:
       if (isalpha(loaded_symbol) || loaded_symbol == '_') {
         return SCANNER_ERR;
@@ -322,101 +356,89 @@ int get_next_token(token_t *token_ptr) {
         }
         return EXIT_SUCCESS;
       }
+      //Received 1st quotes
     case FIRST_QUOTES:
-    if(loaded_symbol == '"')
-    {
-      current_state = SECOND_QUOTES;
-      continue;
-    }
+      if (loaded_symbol == '"') {
+        current_state = SECOND_QUOTES;
+        continue;
+      }
 
-    else if(loaded_symbol != '"' && loaded_symbol != '\\' &&
-          loaded_symbol != '\n' && loaded_symbol != '\r' &&
-          loaded_symbol != EOF && loaded_symbol >= ASCII_MIN_PRINTABLE)
-    {
-      append_char_dstring(&dynamic_string, loaded_symbol);
-      current_state = IN_STRING;
-      continue;
-    }
-    else if(loaded_symbol == '\\')
-    {
-      current_state = ESCAPE;
-      continue;
-    }
-    else
-    {
-      return SCANNER_ERR;
-    }
-    
+      else if (loaded_symbol != '"' && loaded_symbol != '\\' &&
+               loaded_symbol != '\n' && loaded_symbol != '\r' &&
+               loaded_symbol != EOF && loaded_symbol >= ASCII_MIN_PRINTABLE) {
+        append_char_dstring(&dynamic_string, loaded_symbol);
+        current_state = IN_STRING;
+        continue;
+      } else if (loaded_symbol == '\\') {
+        current_state = ESCAPE;
+        continue;
+      } else {
+        return SCANNER_ERR;
+      }
+      //Received 2nd quotes
     case SECOND_QUOTES:
-    if(loaded_symbol == '"')
-    {
-      current_state = IN_MULTILINE_STRING;
-      continue;
-    }
-    else if(loaded_symbol == EOF || isspace(loaded_symbol))
-    {
-      if(loaded_symbol != EOF) ungetc(loaded_symbol, stdin);
-      token_ptr->type = TYPE_STRING;
-      token_ptr->att.string = strdup(dynamic_string.string);
-        if (token_ptr->att.string == NULL) return INTERN_ERR;
-        return EXIT_SUCCESS;
-    }
-    else
-    {
-      return SCANNER_ERR;
-    }
-    case IN_MULTILINE_STRING:
-    if (loaded_symbol != '"' && loaded_symbol != EOF && (loaded_symbol >= 32 || loaded_symbol == '\n' || loaded_symbol == '\t'))
-    {
-      append_char_dstring(&dynamic_string, (char)loaded_symbol);
-      continue;
-    }
-    else if(loaded_symbol == '"')
-    {
-      current_state = FIRST_QUOTES_END;
-      continue;
-    } 
-    else
-    {
-      return SCANNER_ERR;
-    }
-    case FIRST_QUOTES_END:
-    if(loaded_symbol == '"')
-    {
-      current_state = SECOND_QUOTES_END;
-      continue;
-    }
-    else if(loaded_symbol != '"' && loaded_symbol != EOF && (loaded_symbol >= 32 || loaded_symbol == '\n' || loaded_symbol == '\t'))
-    {
-      current_state = IN_MULTILINE_STRING;
-      continue;
-    }
-    else
-    {
-      return SCANNER_ERR;
-    }
-    case SECOND_QUOTES_END:
-    if(loaded_symbol == '"')
-    {
-      current_state = MULTILINE_STRING_FINAL;
-      continue;
-    }
-    else
-    {
-      return SCANNER_ERR;
-    }
-    case MULTILINE_STRING_FINAL:
-       if(loaded_symbol == EOF || isspace(loaded_symbol)){
-        if(loaded_symbol != EOF) ungetc(loaded_symbol, stdin);
+      if (loaded_symbol == '"') {
+        current_state = IN_MULTILINE_STRING;
+        continue;
+      } else if (loaded_symbol == EOF || isspace(loaded_symbol)) {
+        if (loaded_symbol != EOF)
+          ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_STRING;
         token_ptr->att.string = strdup(dynamic_string.string);
-        if (token_ptr->att.string == NULL) return INTERN_ERR;
+        if (token_ptr->att.string == NULL)
+          return INTERN_ERR;
         return EXIT_SUCCESS;
-       }
-       else
-       {
+      } else {
         return SCANNER_ERR;
-       }
+      }
+      //When inside a multiline string body state
+    case IN_MULTILINE_STRING:
+      if (loaded_symbol != '"' && loaded_symbol != EOF &&
+          (loaded_symbol >= 32 || loaded_symbol == '\n' ||
+           loaded_symbol == '\t')) {
+        append_char_dstring(&dynamic_string, (char)loaded_symbol);
+        continue;
+      } else if (loaded_symbol == '"') {
+        current_state = FIRST_QUOTES_END;
+        continue;
+      } else {
+        return SCANNER_ERR;
+      }
+      //Received 1st end quotes
+    case FIRST_QUOTES_END:
+      if (loaded_symbol == '"') {
+        current_state = SECOND_QUOTES_END;
+        continue;
+      } else if (loaded_symbol != '"' && loaded_symbol != EOF &&
+                 (loaded_symbol >= 32 || loaded_symbol == '\n' ||
+                  loaded_symbol == '\t')) {
+        current_state = IN_MULTILINE_STRING;
+        continue;
+      } else {
+        return SCANNER_ERR;
+      }
+      //Received 2nd end quotes
+    case SECOND_QUOTES_END:
+      if (loaded_symbol == '"') {
+        current_state = MULTILINE_STRING_FINAL;
+        continue;
+      } else {
+        return SCANNER_ERR;
+      }
+      //Final state for multiline string
+    case MULTILINE_STRING_FINAL:
+      if (loaded_symbol == EOF || isspace(loaded_symbol)) {
+        if (loaded_symbol != EOF)
+          ungetc(loaded_symbol, stdin);
+        token_ptr->type = TYPE_STRING;
+        token_ptr->att.string = strdup(dynamic_string.string);
+        if (token_ptr->att.string == NULL)
+          return INTERN_ERR;
+        return EXIT_SUCCESS;
+      } else {
+        return SCANNER_ERR;
+      }
+    //When inside a string body state
     case IN_STRING:
       // If loaded symbol is a valid string symbol (and printable)
       if (loaded_symbol != '"' && loaded_symbol != '\\' &&
@@ -433,8 +455,8 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+    //State for escape sequences - if correct sequence, append it to buffer
     case ESCAPE:
-
       if (loaded_symbol == '\\') {
         append_char_dstring(&dynamic_string, '\\');
         current_state = IN_STRING;
@@ -458,13 +480,15 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
+      //Final state for one-line strings
     case STRING_FINAL:
-    if (loaded_symbol != EOF) {
+      if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
       }
       token_ptr->type = TYPE_STRING;
       token_ptr->att.string = strdup(dynamic_string.string);
-      if (token_ptr->att.string == NULL) return INTERN_ERR;
+      if (token_ptr->att.string == NULL)
+        return INTERN_ERR;
       return EXIT_SUCCESS;
     }
   }
