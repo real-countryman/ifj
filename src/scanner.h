@@ -70,12 +70,22 @@ typedef enum {
   SIGN_EXP,
   DOUBLE_SUFIX,
   UNDERSCORE_EXP,
-  UNDERSCORE_AFTER_EXP
+  UNDERSCORE_AFTER_EXP,
+  // String literals
+  FIRST_QUOTES,
+  SECOND_QUOTES,
+  FIRST_QUOTES_END,
+  SECOND_QUOTES_END,
+  IN_MULTILINE_STRING,
+  IN_STRING,
+  ESCAPE,
+  STRING_FINAL,
+  MULTILINE_STRING_FINAL
 } State;
 
 #define KEYWORD_CNT 14
 #define KEYWORD_SIZE 4
-
+#define ASCII_MIN_PRINTABLE 32
 typedef union {
   char *string;
   int integer;
