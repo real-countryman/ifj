@@ -56,7 +56,6 @@ typedef enum {
 
 typedef enum {
   START,
-
   // Identifier
   STATE_IDENTIFIER,
   // Number literals
