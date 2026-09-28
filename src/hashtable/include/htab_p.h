@@ -7,11 +7,19 @@
 
 typedef enum state_flag { EMPTY, DELETED, OCCUPIED } H_ITEM_STATE;
 
+/**
+ * @brief Item of the hash table
+ * 
+ */
 typedef struct htab_item {
   H_ITEM_STATE STATE;
   htab_pair_t key_val;
 } htab_item_t;
 
+/**
+ * @brief Hash table private definition
+ * 
+ */
 struct htab {
   size_t bucket_cnt;   // capacity
   size_t stored_cnt;   // cur stored elements
