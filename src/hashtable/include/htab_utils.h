@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "./../error.h"
+#include "htab_p.h"
 
 bool is_prime(size_t n);
 
@@ -36,5 +37,9 @@ bool is_prime(size_t n);
       exit(INTERN_ERR);                                                        \
     }                                                                          \
   } while (0)
+
+htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
+                                           htab_value_ptr_t data_to_cpy,
+                                           size_t val_size_bytes);
 
 #endif
