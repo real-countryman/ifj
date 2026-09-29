@@ -200,7 +200,7 @@ void htab_destroy(htab_t *tab) {
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
     htab_item_t *cur_item = tab->item[i]; // for every item
 
-    if (cur_item != NULL) { // free value and item
+    if (cur_item != NULL) { // free value and item if previously allocated
       free(cur_item->key_val.value);
       free(cur_item);
     }
