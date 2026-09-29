@@ -29,8 +29,9 @@ htab_t *htab_init(size_t size) {
   }
 
   // dynamically allocate table and flexible array member
-  htab_t *tab =
-      calloc(1, sizeof(htab_t) + bucket_cnt * sizeof(htab_value_ptr_t));
+  htab_t *tab;
+  SAFE_CALLOC(tab, 1, sizeof(htab_t) + bucket_cnt * sizeof(htab_value_ptr_t));
+
   tab->bucket_cnt = bucket_cnt;
 
   return tab;
