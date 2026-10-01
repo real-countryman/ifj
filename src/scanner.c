@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int create_str_token(token_t* token_ptr, dstring_t* dstr_ptr)
+int create_token_str_attr(token_t* token_ptr, dstring_t* dstr_ptr, TokenType type)
 {
   if (token_ptr == NULL || dstr_ptr == NULL)
   {
@@ -21,25 +21,12 @@ int create_str_token(token_t* token_ptr, dstring_t* dstr_ptr)
     return INTERN_ERR;
   }
 
-  token_ptr->type = TYPE_STRING;
+  token_ptr->type = type;
   token_ptr->att.string = strdup(dstr_ptr->string);
   if (token_ptr->att.string == NULL) return INTERN_ERR;
   return EXIT_SUCCESS;
 }
 
-int create_id_token(token_t* token_ptr, dstring_t* dstr_ptr)
-{
-  if (token_ptr == NULL || dstr_ptr == NULL)
-  {
-    fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
-    return INTERN_ERR;
-  }
-
-  token_ptr->type = TYPE_IDENTIFIER;
-  token_ptr->att.string = strdup(dstr_ptr->string);
-  if (token_ptr->att.string == NULL) return INTERN_ERR;
-  return EXIT_SUCCESS;
-}
 
 int init_ht_keyword(htab_t *htab_ptr) {
 
