@@ -27,7 +27,6 @@ int create_token_str_attr(token_t* token_ptr, dstring_t* dstr_ptr, TokenType typ
   return EXIT_SUCCESS;
 }
 
-
 int init_ht_keyword(htab_t *htab_ptr) {
 
   static Keyword keyword_array[KEYWORD_CNT] = {
@@ -128,6 +127,12 @@ int get_next_token(token_t *token_ptr) {
         current_state = FIRST_QUOTES;
         continue;
       }
+      //Comment
+      else if(loaded_symbol == '/')
+      {
+        current_state = FIRST_SLASH;
+        continue;
+      }
       // Error - start
       else {
         return SCANNER_ERR;
@@ -157,7 +162,7 @@ int get_next_token(token_t *token_ptr) {
         }
 
         // If not a keyword -> identifier
-        if(create_id_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
+        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_IDENTIFIER) != EXIT_SUCCESS)return SCANNER_ERR;
 
         return EXIT_SUCCESS;
       }
@@ -397,7 +402,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
-        if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
+        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
         return EXIT_SUCCESS;
       }
       // When inside a multiline string body state
@@ -449,7 +454,7 @@ int get_next_token(token_t *token_ptr) {
 
       if (loaded_symbol != EOF)
         ungetc(loaded_symbol, stdin);
-      if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
+      if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
       return EXIT_SUCCESS;
 
     // When inside a string body state
@@ -499,8 +504,32 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
       }
-      if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
+       if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
       return EXIT_SUCCESS;
+    
+    //Comments
+      case FIRST_SLASH:
+      if(loaded_symbol == '/')
+      {
+        current_state = IN_ONELINE_COM;
+        continue;
+      }
+      break;
+    case IN_ONELINE_COM:
+      if(loaded_symbol == '\n')
+      {
+        token_ptr->type = TYPE_LF;
+        return EXIT_SUCCESS;
+      }
+      else if(loaded_symbol == EOF)
+      {
+        token_ptr->type = TYPE_LF;
+        return EXIT_SUCCESS;
+      }
+      else
+      {
+        continue;
+      }
     }
   }
 }
