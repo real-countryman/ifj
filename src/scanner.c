@@ -13,6 +13,34 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+int create_str_token(token_t* token_ptr, dstring_t* dstr_ptr)
+{
+  if (token_ptr == NULL || dstr_ptr == NULL)
+  {
+    fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
+    return INTERN_ERR;
+  }
+
+  token_ptr->type = TYPE_STRING;
+  token_ptr->att.string = strdup(dstr_ptr->string);
+  if (token_ptr->att.string == NULL) return INTERN_ERR;
+  return EXIT_SUCCESS;
+}
+
+int create_id_token(token_t* token_ptr, dstring_t* dstr_ptr)
+{
+  if (token_ptr == NULL || dstr_ptr == NULL)
+  {
+    fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
+    return INTERN_ERR;
+  }
+
+  token_ptr->type = TYPE_IDENTIFIER;
+  token_ptr->att.string = strdup(dstr_ptr->string);
+  if (token_ptr->att.string == NULL) return INTERN_ERR;
+  return EXIT_SUCCESS;
+}
+
 int init_ht_keyword(htab_t *htab_ptr) {
 
   static Keyword keyword_array[KEYWORD_CNT] = {
@@ -142,10 +170,7 @@ int get_next_token(token_t *token_ptr) {
         }
 
         // If not a keyword -> identifier
-        token_ptr->type = TYPE_IDENTIFIER;
-        token_ptr->att.string = strdup(dynamic_string.string);
-        if (token_ptr->att.string == NULL)
-          return INTERN_ERR;
+        if(create_id_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
 
         return EXIT_SUCCESS;
       }
@@ -385,10 +410,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
-        token_ptr->type = TYPE_STRING;
-        token_ptr->att.string = strdup(dynamic_string.string);
-        if (token_ptr->att.string == NULL)
-          return INTERN_ERR;
+        if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
         return EXIT_SUCCESS;
       }
       // When inside a multiline string body state
@@ -440,10 +462,7 @@ int get_next_token(token_t *token_ptr) {
 
       if (loaded_symbol != EOF)
         ungetc(loaded_symbol, stdin);
-      token_ptr->type = TYPE_STRING;
-      token_ptr->att.string = strdup(dynamic_string.string);
-      if (token_ptr->att.string == NULL)
-        return INTERN_ERR;
+      if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
       return EXIT_SUCCESS;
 
     // When inside a string body state
@@ -493,10 +512,7 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
       }
-      token_ptr->type = TYPE_STRING;
-      token_ptr->att.string = strdup(dynamic_string.string);
-      if (token_ptr->att.string == NULL)
-        return INTERN_ERR;
+      if(create_str_token(token_ptr, &dynamic_string) != EXIT_SUCCESS)return SCANNER_ERR;
       return EXIT_SUCCESS;
     }
   }

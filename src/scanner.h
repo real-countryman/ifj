@@ -96,6 +96,23 @@ typedef struct {
   TokenType type;
   Attribute att;
 } token_t;
+/**
+ * @brief Create a string token object
+ * 
+ * @param token_ptr [OUT] pointer to token object
+ * @param dstr_ptr [IN] pointer to dynamic string object
+ * @return int EXIT_SUCCESS on success, INTERN_ERR on failure
+ */
+int create_str_token(token_t* token_ptr, dstring_t* dstr_ptr);
+
+/**
+ * @brief Create a identifier token object
+ * 
+ * @param token_ptr [OUT] pointer to token object
+ * @param dstr_ptr [IN] pointer to dynamic string object
+ * @return int EXIT_SUCCESS on success, INTERN_ERR on failure
+ */
+int create_id_token(token_t* token_ptr, dstring_t* dstr_ptr);
 
 /**
  * @brief Initializes the hash table with keywords.
