@@ -15,6 +15,7 @@ int init_dstring(dstring_t *dstr_ptr) {
 
   dstr_ptr->capacity = DEFAULT_CAPACITY;
   dstr_ptr->cur = 0;
+  dstr_ptr->string[0] = '\0';
   return EXIT_SUCCESS;
 }
 
