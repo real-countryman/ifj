@@ -20,6 +20,7 @@ typedef enum {
   TYPE_LF,
   TYPE_SEPERATOR,
   TYPE_INDENT,
+  TYPE_COLON,
   TYPE_DOT,
   // Operators
   TYPE_PLUS,
@@ -59,6 +60,12 @@ typedef enum {
   START,
   // Identifier
   STATE_IDENTIFIER,
+  // Operator
+  GREATER_THAN,
+  LESS_THAN,
+  FIRST_EQ,
+  EXCLAMATION_MARK,
+  LEFT_PARENTHESIS,
   // Number literals
   NUM_ZERO,
   DOT,
@@ -81,7 +88,7 @@ typedef enum {
   ESCAPE,
   STRING_FINAL,
   MULTILINE_STRING_FINAL,
-  //Comments
+  // Comments
   FIRST_SLASH,
   IN_ONELINE_COM,
   IN_BLOCK_COM,
@@ -106,17 +113,19 @@ typedef struct {
 } token_t;
 /**
  * @brief Create a token object with a string attribute (identifier, string...)
- * 
+ *
  * @param token_ptr [OUT] pointer to token object
  * @param dstr_ptr [IN] pointer to dynamic string object
  * @param type [IN] type of token
  * @return int EXIT_SUCCESS on success, INTERN_ERR on failure
  */
-int create_token_str_attr(token_t* token_ptr, dstring_t* dstr_ptr, TokenType type);
+int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
+                          TokenType type);
 
 /**
  * @brief Initializes the hash table with keywords.
- * This function populates the provided hash table with predefined keywords in keyword_array and keyword_keys
+ * This function populates the provided hash table with predefined keywords in
+ * keyword_array and keyword_keys
  * @param htab_ptr Pointer to the hash table
  * @return EXIT_SUCCESS if all keywords were inserted
  * @return INTERN_ERR if the insertion fails
@@ -125,9 +134,11 @@ int init_ht_keyword(htab_t *htab_ptr);
 
 /**
  * @brief Extracts the next token from the stdin
- * Implementation of FSM that reads characters using getchar() and transitions between states
- * get_next_token handles whitespace and EOF skipping, identifier/keyword recognition, number parsing and string parsing
- * The function maintains a hash table for identifiers and a dynamic string buffer that are initialized and preserved
+ * Implementation of FSM that reads characters using getchar() and transitions
+ * between states get_next_token handles whitespace and EOF skipping,
+ * identifier/keyword recognition, number parsing and string parsing The
+ * function maintains a hash table for identifiers and a dynamic string buffer
+ * that are initialized and preserved
  * @param token_ptr Pointer to the token structure with type and attributes
  * @return EXIT_SUCCESS if a token is successfully recognized
  * @return SCANNER_ERR if a lexical error happens
