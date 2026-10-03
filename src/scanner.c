@@ -192,26 +192,29 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_LEQ;
         return EXIT_SUCCESS;
-      } else {
+      } if (loaded_symbol != EOF)
+          ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_LT;
         return EXIT_SUCCESS;
-      }
+      
     case GREATER_THAN:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_GEQ;
         return EXIT_SUCCESS;
-      } else {
+      } if (loaded_symbol != EOF)
+          ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_GT;
         return EXIT_SUCCESS;
-      }
+      
     case FIRST_EQ:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_EQ;
         return EXIT_SUCCESS;
-      } else {
+      } if (loaded_symbol != EOF)
+          ungetc(loaded_symbol, stdin);
         token_ptr->type = TYPE_ASSIGN;
         return EXIT_SUCCESS;
-      }
+      
     case EXCLAMATION_MARK:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_NEQ;

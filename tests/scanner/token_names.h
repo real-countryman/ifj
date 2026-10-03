@@ -28,11 +28,11 @@
 #define TOK_EOL TYPE_LF        /* skipped by the test helpers */
 #define TOK_INDENT TYPE_INDENT /* skipped by the test helpers */
 #define TOK_DOT TYPE_DOT
+#define TOK_COMMA TYPE_SEPERATOR
+#define TOK_COLON TYPE_COLON
 
 /* Not in scanner.h yet (TYPE_SEPERATOR is not used: its meaning is unclear).
  */
-#define TOK_COMMA (-114)
-#define TOK_COLON (-115)
 #define TOK_SEMI (-116)
 #define TOK_AT (-117)
 #define TOK_DEDENT (-121)
