@@ -63,12 +63,13 @@ int get_next_token(token_t *token_ptr) {
   if (ht_identifiers == NULL) {
     ht_identifiers = htab_init(KEYWORD_CNT);
     if (ht_identifiers == NULL) {
-      return SCANNER_ERR;
+      return INTERN_ERR;
     }
 
     if (init_ht_keyword(ht_identifiers) == INTERN_ERR) {
       htab_destroy(ht_identifiers);
-      return SCANNER_ERR;
+      ht_identifiers=NULL;
+      return INTERN_ERR;
     }
   }
 
@@ -162,7 +163,7 @@ int get_next_token(token_t *token_ptr) {
         }
 
         // If not a keyword -> identifier
-        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_IDENTIFIER) != EXIT_SUCCESS)return SCANNER_ERR;
+        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_IDENTIFIER) != EXIT_SUCCESS)return INTERN_ERR;
 
         return EXIT_SUCCESS;
       }
@@ -402,7 +403,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
-        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
+        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return INTERN_ERR;
         return EXIT_SUCCESS;
       }
       // When inside a multiline string body state
@@ -426,6 +427,7 @@ int get_next_token(token_t *token_ptr) {
       } else if (loaded_symbol != '"' && loaded_symbol != EOF &&
                  (loaded_symbol >= ASCII_MIN_PRINTABLE ||
                   loaded_symbol == '\n' || loaded_symbol == '\t')) {
+        append_char_dstring(&dynamic_string, '"');
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = IN_MULTILINE_STRING;
         continue;
@@ -454,7 +456,7 @@ int get_next_token(token_t *token_ptr) {
 
       if (loaded_symbol != EOF)
         ungetc(loaded_symbol, stdin);
-      if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
+      if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return INTERN_ERR;
       return EXIT_SUCCESS;
 
     // When inside a string body state
@@ -504,7 +506,7 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
       }
-       if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return SCANNER_ERR;
+       if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return INTERN_ERR;
       return EXIT_SUCCESS;
     
     //Comments
@@ -514,8 +516,12 @@ int get_next_token(token_t *token_ptr) {
         current_state = IN_ONELINE_COM;
         continue;
       }
-      break;
-    case IN_ONELINE_COM:
+      if (loaded_symbol != EOF)
+        ungetc(loaded_symbol, stdin);
+      token_ptr->type = TYPE_DIV;
+      return EXIT_SUCCESS;
+
+      case IN_ONELINE_COM:
       if(loaded_symbol == '\n')
       {
         token_ptr->type = TYPE_LF;
