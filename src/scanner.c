@@ -2,7 +2,7 @@
 /**
  * @file src/scanner.c
  * @brief Implementation of lexer
- * @author Ha Pham
+ * @author Ha Pham & Michal Holeša
  */
 
 #include "scanner.h"
@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int create_token_str_attr(token_t* token_ptr, dstring_t* dstr_ptr, TokenType type)
 {
@@ -88,6 +89,10 @@ int get_next_token(token_t *token_ptr) {
   // Beginning state
   State current_state = START;
 
+  // Helper variables for block comments
+  int comment_depth = 0;
+  bool comment_has_lf = false;
+
   while (1) {
     // Load a symbol from stream
     int loaded_symbol = getchar();
@@ -128,13 +133,13 @@ int get_next_token(token_t *token_ptr) {
         current_state = FIRST_QUOTES;
         continue;
       }
-      //Comment
+      // Comment
       else if(loaded_symbol == '/')
       {
         current_state = FIRST_SLASH;
         continue;
       }
-      // Operator * 
+      // Multiplication operator
       else if (loaded_symbol == '*') {
         token_ptr->type = TYPE_MUL;
         return EXIT_SUCCESS;
@@ -248,7 +253,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
-      // Only accepts digit symbols, for example .2 3.14 but 2.e is invalid
+      // Accepts digit symbols (e.g. .2, 3.14) and standalone dot (.), but 2.e is invalid
     case DOT:
       if (isdigit(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
@@ -282,7 +287,7 @@ int get_next_token(token_t *token_ptr) {
                  loaded_symbol != 'D') {
         return SCANNER_ERR;
       }
-      // Takes operators in account
+      // Takes operators into account
       else {
         if (loaded_symbol != EOF)
           ungetc(loaded_symbol, stdin);
@@ -385,7 +390,7 @@ int get_next_token(token_t *token_ptr) {
         return EXIT_SUCCESS;
       }
 
-      //String
+      // String
       // Received 1st quotes
     case FIRST_QUOTES:
       if (loaded_symbol == '"') {
@@ -519,19 +524,24 @@ int get_next_token(token_t *token_ptr) {
        if(create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) != EXIT_SUCCESS)return INTERN_ERR;
       return EXIT_SUCCESS;
     
-    //Comments
-      case FIRST_SLASH:
-      if(loaded_symbol == '/')
-      {
+    // Comments
+    case FIRST_SLASH:
+      if (loaded_symbol == '/') {
         current_state = IN_ONELINE_COM;
+        continue;
+      }
+      if (loaded_symbol == '*') {
+        comment_depth = 1;
+        comment_has_lf = false;
+        current_state = IN_BLOCK_COM;
         continue;
       }
       if (loaded_symbol != EOF)
         ungetc(loaded_symbol, stdin);
-      token_ptr->type = TYPE_DIV;
+      token_ptr->type = TYPE_DIV; 
       return EXIT_SUCCESS;
 
-      case IN_ONELINE_COM:
+    case IN_ONELINE_COM:
       if(loaded_symbol == '\n')
       {
         token_ptr->type = TYPE_LF;
@@ -546,6 +556,62 @@ int get_next_token(token_t *token_ptr) {
       {
         continue;
       }
+    
+    // Inside block comment
+    case IN_BLOCK_COM:
+      if (loaded_symbol == EOF) return SCANNER_ERR; 
+      if (loaded_symbol == '\n') comment_has_lf = true;
+      else if (loaded_symbol == '*') 
+        current_state = BLOCK_COM_STAR;
+      else if (loaded_symbol == '/') 
+        current_state = BLOCK_COM_SLASH;
+      continue;
+    
+    // Asterisk inside block comment
+    case BLOCK_COM_STAR:               
+      if (loaded_symbol == EOF) 
+        return SCANNER_ERR;
+      if (loaded_symbol == '/') {     
+      comment_depth--;
+      if (comment_depth > 0) {
+        current_state = IN_BLOCK_COM;
+      } else if (comment_has_lf) {
+        current_state = BLOCK_COM_END;
+      } else {
+        current_state = START;
+      }
+      continue;
+      }
+
+      if (loaded_symbol == '\n') 
+        comment_has_lf = true;
+      if (loaded_symbol != '*') 
+        current_state = IN_BLOCK_COM;
+      continue;
+
+    // Slash inside block comment
+    case BLOCK_COM_SLASH:      
+      if (loaded_symbol == EOF) 
+        return SCANNER_ERR;
+      if (loaded_symbol == '*') {
+        comment_depth++;
+        current_state = IN_BLOCK_COM;
+        continue;
+      }
+      if (loaded_symbol == '\n') 
+        comment_has_lf = true;
+      if (loaded_symbol != '/') 
+        current_state = IN_BLOCK_COM;
+      continue;
+
+    case BLOCK_COM_END:             
+      if (loaded_symbol == ' ' || loaded_symbol == '\t') 
+        continue;
+      if (loaded_symbol == '\n' || loaded_symbol == EOF) {
+        token_ptr->type = TYPE_LF;
+        return EXIT_SUCCESS;
+      }
+      return SCANNER_ERR;           
     }
   }
 }
