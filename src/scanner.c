@@ -134,6 +134,11 @@ int get_next_token(token_t *token_ptr) {
         current_state = FIRST_SLASH;
         continue;
       }
+      // Operator * 
+      else if (loaded_symbol == '*') {
+        token_ptr->type = TYPE_MUL;
+        return EXIT_SUCCESS;
+      }
       // Error - start
       else {
         return SCANNER_ERR;
@@ -249,6 +254,11 @@ int get_next_token(token_t *token_ptr) {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = EXPONENTIAL;
         continue;
+      } else if (strcmp(dynamic_string.string, ".") == 0) {
+        if (loaded_symbol != EOF) 
+          ungetc(loaded_symbol, stdin);
+        token_ptr->type = TYPE_DOT;
+        return EXIT_SUCCESS;
       } else {
         return SCANNER_ERR;
       }

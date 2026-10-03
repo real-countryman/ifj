@@ -20,6 +20,7 @@ typedef enum {
   TYPE_LF,
   TYPE_SEPERATOR,
   TYPE_INDENT,
+  TYPE_DOT,
   // Operators
   TYPE_PLUS,
   TYPE_MINUS,
