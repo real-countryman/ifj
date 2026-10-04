@@ -25,16 +25,28 @@
 #define TOK_ASSIGN TYPE_ASSIGN
 #define TOK_LPAREN TYPE_LPAREN
 #define TOK_RPAREN TYPE_RPAREN
-#define TOK_EOL TYPE_LF        /* skipped by the test helpers */
-#define TOK_INDENT TYPE_INDENT /* skipped by the test helpers */
-#define TOK_DOT TYPE_DOT
+#define TOK_EOL TYPE_LF         /* skipped by the test helpers */
+#define TOK_INDENT TYPE_INDENT  /* skipped by the test helpers */
+
+/* Punctuation: TYPE_SEPERATOR is the comma. */
 #define TOK_COMMA TYPE_SEPERATOR
 #define TOK_COLON TYPE_COLON
 #define TOK_SEMI TYPE_SEMICOLON
 #define TOK_AT TYPE_AT
-
-/* Not in scanner.h yet (TYPE_SEPERATOR is not used: its meaning is unclear).
- */
+#define TOK_DOT TYPE_DOT
 #define TOK_DEDENT (-121)
+
+/* Extensions BOOLTHEN / CONTROL: not in scanner.h yet -> sentinels (RED).
+ * Replace by your enumerators once they exist. */
+#define TOK_NOT (-122)   /* !  */
+#define TOK_AND (-123)   /* && */
+#define TOK_OR (-124)    /* || */
+#define TOK_ARROW (-125) /* <- */
+
+/* Keywords added by extensions (att.keyword values), sentinels until added
+ * to the Keyword enum: Boolean (BOOLTHEN), for (CONTROL), extension (EXTKW). */
+#define KW_BOOLEAN (-201)
+#define KW_FOR (-202)
+#define KW_EXTENSION (-203)
 
 #endif
