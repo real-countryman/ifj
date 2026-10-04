@@ -22,6 +22,8 @@ typedef enum {
   TYPE_INDENT,
   TYPE_COLON,
   TYPE_DOT,
+  TYPE_SEMICOLON,
+  TYPE_AT,
   // Operators
   TYPE_PLUS,
   TYPE_MINUS,

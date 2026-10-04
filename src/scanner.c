@@ -183,7 +183,14 @@ int get_next_token(token_t *token_ptr) {
       } else if (loaded_symbol == ',') {
         token_ptr->type = TYPE_SEPERATOR;
         return EXIT_SUCCESS;
+      } else if (loaded_symbol == ';'){
+        token_ptr->type = TYPE_SEMICOLON;
+        return EXIT_SUCCESS;
+      } else if (loaded_symbol == '@'){
+        token_ptr->type = TYPE_AT;
+        return EXIT_SUCCESS;
       }
+
       // Error - start
       else {
         return SCANNER_ERR;

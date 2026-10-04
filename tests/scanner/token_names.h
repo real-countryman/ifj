@@ -30,11 +30,11 @@
 #define TOK_DOT TYPE_DOT
 #define TOK_COMMA TYPE_SEPERATOR
 #define TOK_COLON TYPE_COLON
+#define TOK_SEMI TYPE_SEMICOLON
+#define TOK_AT TYPE_AT
 
 /* Not in scanner.h yet (TYPE_SEPERATOR is not used: its meaning is unclear).
  */
-#define TOK_SEMI (-116)
-#define TOK_AT (-117)
 #define TOK_DEDENT (-121)
 
 #endif
