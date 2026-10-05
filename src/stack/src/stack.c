@@ -11,3 +11,21 @@ stack_t *stack_init(size_t max_capacity) {
 
   return s;
 }
+
+stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
+  if (stack == NULL || htab_ptr == NULL) {
+    return NULL;
+  }
+
+  stack_t *tmp;
+  if (stack->top >= stack->max_capacity) {
+    tmp = stack_double_capacity(stack);
+
+    stack = tmp;
+  }
+
+  stack->htab_ptr[stack->top] = htab_ptr;
+  stack->top++;
+
+  return stack;
+}

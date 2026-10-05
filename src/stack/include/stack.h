@@ -19,12 +19,15 @@ typedef struct stack stack_t; // stack_t type
 stack_t *stack_init(size_t max_capacity);
 
 /**
- * @brief Push htab_t* on top of the stack.
+ * @brief Push htab_t* on top of the stack. Automatically doubles the size if
+ * full.
  *
  * @param stack Pointer to stack.
  * @param htab_ptr Pointer to htab_t to push.
+ * @return NULL if stack == NULL || htab_ptr == NULL. Else return pointer to
+ * stack.
  */
-void stack_push(stack_t *stack, htab_t *htab_ptr);
+stack_t *stack_push(stack_t *stack, htab_t *htab_ptr);
 
 /**
  * @brief Get top value without pop.
