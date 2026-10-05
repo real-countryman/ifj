@@ -4,6 +4,8 @@
 #include <stdio.h> // fprintf
 #include <stdlib.h> // malloc, calloc, etc.
 
+#include "../error.h"
+
 /**
  * @brief Safe version of malloc function with automatic NULL check
  *
