@@ -27,13 +27,15 @@ typedef struct htab_pair // key value pair
 htab_t *htab_init(size_t size);
 
 /**
- * @brief Inserts data into hash table and automatically allocates the value pointer memory
+ * @brief Inserts data into hash table and automatically allocates the value
+ * pointer memory
  *
  * @param tab Hash table pointer
  * @param key_val Key:Value pair to insert
- * @param val_size_bytes Size of Value data type in bytes
+ * @param val_size_bytes Size of Value data type in bytes.
  * @return bool True - success, False - unsuccessful (*tab == NULL)
- * @todo Check if the table isn't full before insertion
+ * @todo If table is full, returns false. If val_size_bytes == 0 || tab == NULL,
+ * then returns false. Returns true on successful insertion
  */
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
 
@@ -42,7 +44,8 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
  *
  * @param tab Hash table pointer
  * @param key Used for finding the value from key:value pair
- * @return htab_pair_t* Returns a pointer to key:value pair, returns NULL if it's not found
+ * @return htab_pair_t* Returns a pointer to key:value pair, returns NULL if
+ * it's not found
  */
 htab_pair_t *htab_find(htab_t *tab, htab_key_t key);
 
