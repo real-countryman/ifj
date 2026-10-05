@@ -29,3 +29,11 @@ stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
 
   return stack;
 }
+
+htab_t *stack_get_top(stack_t *stack) {
+  if (stack == NULL || stack->htab_ptr[stack->top] == NULL) {
+    return NULL;
+  }
+
+  return stack->htab_ptr[stack->top];
+}
