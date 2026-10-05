@@ -12,7 +12,7 @@ struct stack {
 };
 
 /**
- * @brief Doubles the stack capacity.
+ * @brief Doubles the stack capacity. And increases stack->max_capacity
  *
  * @param stack Pointer to stack
  * @return Pointer to reallocated stack

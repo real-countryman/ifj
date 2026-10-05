@@ -46,3 +46,12 @@ htab_t *stack_pop(stack_t *stack) {
   stack->top--;
   return stack->htab_ptr[stack->top];
 }
+
+stack_t *stack_double_capacity(stack_t *stack) {
+  stack_t *new_ptr;
+  SAFE_REALLOC(new_ptr, stack,
+               sizeof(stack_t) + stack->max_capacity * 2 * sizeof(htab_t *));
+  
+  stack->max_capacity = stack->max_capacity * 2;
+  return new_ptr;
+}
