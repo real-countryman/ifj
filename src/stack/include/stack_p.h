@@ -12,10 +12,11 @@ struct stack {
 };
 
 /**
- * @brief Increases capacity if stack is full and another element is pushed.
+ * @brief Doubles the stack capacity.
  *
  * @param stack Pointer to stack
+ * @return Pointer to reallocated stack
  */
-void stack_increase_capacity(stack_t *stack);
+stack_t *stack_double_capacity(stack_t *stack);
 
 #endif
