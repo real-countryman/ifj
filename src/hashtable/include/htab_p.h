@@ -34,4 +34,8 @@ struct htab {
  */
 size_t htab_hash_function(htab_key_t key);
 
+htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
+                                           htab_value_ptr_t data_to_cpy,
+                                           size_t val_size_bytes);
+
 #endif
