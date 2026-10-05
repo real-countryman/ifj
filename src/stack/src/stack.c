@@ -55,3 +55,11 @@ stack_t *stack_double_capacity(stack_t *stack) {
   stack->max_capacity = stack->max_capacity * 2;
   return new_ptr;
 }
+
+size_t stack_stored_cnt(stack_t *stack) {
+  if (stack == NULL) {
+    return 0;
+  }
+
+  return stack->top + 1;
+}

@@ -10,7 +10,7 @@
 typedef struct stack stack_t; // stack_t type
 
 /**
- * @brief Initializes stack with initial capacity. Will be increased
+ * @brief Initializes stack with initial capacity. Will be doubled
  * automatically when full.
  *
  * @param max_capacity Initial maximum capacity.
@@ -44,5 +44,13 @@ htab_t *stack_get_top(stack_t *stack);
  * @return htab_t* Returns htab_t* on top. Returns NULL if stack is empty.
  */
 htab_t *stack_pop(stack_t *stack);
+
+/**
+ * @brief Returns number of stored elements inside the stack.
+ * 
+ * @param stack Pointer to stack.
+ * @return size_t Number of stored elements.
+ */
+size_t stack_stored_cnt(stack_t *stack);
 
 #endif
