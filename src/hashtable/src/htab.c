@@ -3,6 +3,7 @@
 #include "../../error.h"
 #include "../include/htab_p.h"
 #include "../include/htab_utils.h"
+#include "../../global_utils/safe_alloc_utils.h"
 
 #include <stdint.h>
 #include <stdio.h>
