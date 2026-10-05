@@ -1,9 +1,9 @@
 // Author: Dávid Novák
 
 #include "../../error.h"
+#include "../../global_utils/safe_alloc_utils.h"
 #include "../include/htab_p.h"
 #include "../include/htab_utils.h"
-#include "../../global_utils/safe_alloc_utils.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -49,7 +49,8 @@ htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
 }
 
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
-  if (tab == NULL || tab->bucket_cnt == 0) { // can't insert into empty table
+  if (tab == NULL || tab->bucket_cnt == 0 ||
+      val_size_bytes == 0) { // can't insert into empty table
     return false;
   }
 
@@ -95,7 +96,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
     }
 
     else if (cur_item->STATE == OCCUPIED &&
-        strcmp(cur_item->key_val.key, key) == 0) {
+             strcmp(cur_item->key_val.key, key) == 0) {
       cur_item->key_val.value = realloc_and_memcpy_helper(
           cur_item->key_val.value, key_val.value, val_size_bytes);
       tab->item[idx] = cur_item;
@@ -106,7 +107,8 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
     idx = (idx + 1) % tab->bucket_cnt; // different key -> try next bucket
   }
 
-  if (deleted_item_candidate != NULL) { // if every bucket is allocated (no NULL)
+  if (deleted_item_candidate !=
+      NULL) { // if every bucket is allocated (no NULL)
     deleted_item_candidate->key_val.key = key;
     deleted_item_candidate->key_val.value = realloc_and_memcpy_helper(
         deleted_item_candidate->key_val.value, key_val.value, val_size_bytes);
