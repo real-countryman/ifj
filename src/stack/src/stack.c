@@ -37,3 +37,12 @@ htab_t *stack_get_top(stack_t *stack) {
 
   return stack->htab_ptr[stack->top];
 }
+
+htab_t *stack_pop(stack_t *stack) {
+  if (stack == NULL || stack->htab_ptr[stack->top] == NULL) {
+    return NULL;
+  }
+
+  stack->top--;
+  return stack->htab_ptr[stack->top];
+}
