@@ -31,7 +31,7 @@
   do {                                                                         \
     (ptr) = calloc((n), (size));                                               \
     if ((ptr) == NULL) {                                                       \
-      fprintf(stderr, "callco failed\n");                                      \
+      fprintf(stderr, "calloc failed\n");                                      \
       exit(INTERN_ERR);                                                        \
     }                                                                          \
   } while (0)
@@ -47,7 +47,7 @@
   do {                                                                         \
     (new_ptr) = realloc((old_ptr), (size));                                    \
     if ((new_ptr) == NULL) {                                                   \
-      fprintf(stderr, "realloc falied\n");                                     \
+      fprintf(stderr, "realloc failed\n");                                     \
       exit(INTERN_ERR);                                                        \
     }                                                                          \
   } while (0)
