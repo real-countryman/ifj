@@ -86,17 +86,47 @@ START_TEST(test_push_null_stack_returns_null) {
 }
 END_TEST
 
-START_TEST(test_push_null_htab_returns_null) {
-  ck_assert_ptr_eq(stack_push(s, NULL), NULL);
+START_TEST(test_push_null_htab_is_stored) {
+  /* A NULL htab_t* is a valid element. */
+  stack_t *r = stack_push(s, NULL);
+  ck_assert_ptr_ne(r, NULL);
+  s = r;
+  ck_assert_uint_eq(stack_stored_cnt(s), 1);
+  ck_assert_ptr_eq(stack_get_top(s), NULL);
+  ck_assert_uint_eq(stack_stored_cnt(s), 1); /* get_top did not pop */
+  /* Popping yields the stored NULL; the count tells it apart from "empty". */
+  ck_assert_ptr_eq(stack_pop(s), NULL);
   ck_assert_uint_eq(stack_stored_cnt(s), 0);
 }
 END_TEST
 
-START_TEST(test_push_null_htab_does_not_change_existing_content) {
-  push_n(2);
-  ck_assert_ptr_eq(stack_push(s, NULL), NULL);
+START_TEST(test_push_null_htab_between_elements) {
+  push_n(2);                 /* H(0), H(1) */
+  s = stack_push(s, NULL);
+  ck_assert_ptr_ne(s, NULL);
+  s = stack_push(s, H(5));
+  ck_assert_ptr_ne(s, NULL);
+  ck_assert_uint_eq(stack_stored_cnt(s), 4);
+  ck_assert_ptr_eq(stack_pop(s), H(5));
+  ck_assert_ptr_eq(stack_pop(s), NULL);
   ck_assert_uint_eq(stack_stored_cnt(s), 2);
-  ck_assert_ptr_eq(stack_get_top(s), H(1));
+  ck_assert_ptr_eq(stack_pop(s), H(1));
+  ck_assert_ptr_eq(stack_pop(s), H(0));
+}
+END_TEST
+
+START_TEST(test_push_null_htab_across_growth) {
+  reset(1);
+  for (size_t i = 0; i < 10; i++) {
+    stack_t *r = stack_push(s, NULL);
+    ck_assert_ptr_ne(r, NULL);
+    s = r;
+  }
+  ck_assert_uint_eq(stack_stored_cnt(s), 10);
+  for (size_t i = 10; i-- > 0;) {
+    ck_assert_ptr_eq(stack_pop(s), NULL);
+    ck_assert_uint_eq(stack_stored_cnt(s), i);
+  }
 }
 END_TEST
 
@@ -277,9 +307,8 @@ START_TEST(test_cnt_tracks_pushes_and_pops) {
 }
 END_TEST
 
-START_TEST(test_cnt_unchanged_by_failed_push) {
+START_TEST(test_cnt_unchanged_by_push_to_null_stack) {
   push_n(1);
-  (void)stack_push(s, NULL);
   (void)stack_push(NULL, H(1));
   ck_assert_uint_eq(stack_stored_cnt(s), 1);
 }
@@ -350,8 +379,9 @@ static Suite *stack_suite(void) {
 
   tc = make_tc("push");
   tcase_add_test(tc, test_push_null_stack_returns_null);
-  tcase_add_test(tc, test_push_null_htab_returns_null);
-  tcase_add_test(tc, test_push_null_htab_does_not_change_existing_content);
+  tcase_add_test(tc, test_push_null_htab_is_stored);
+  tcase_add_test(tc, test_push_null_htab_between_elements);
+  tcase_add_test(tc, test_push_null_htab_across_growth);
   tcase_add_test(tc, test_push_single_element);
   tcase_add_test(tc, test_push_up_to_initial_capacity);
   tcase_add_test(tc, test_push_one_past_initial_capacity);
@@ -379,7 +409,7 @@ static Suite *stack_suite(void) {
 
   tc = make_tc("stored_cnt");
   tcase_add_test(tc, test_cnt_tracks_pushes_and_pops);
-  tcase_add_test(tc, test_cnt_unchanged_by_failed_push);
+  tcase_add_test(tc, test_cnt_unchanged_by_push_to_null_stack);
   suite_add_tcase(su, tc);
 
   tc = make_tc("destroy");
