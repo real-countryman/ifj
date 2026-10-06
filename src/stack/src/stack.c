@@ -13,7 +13,7 @@ stack_t *stack_init(size_t max_capacity) {
 }
 
 stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
-  if (stack == NULL || htab_ptr == NULL) {
+  if (stack == NULL) {
     return NULL;
   }
 
@@ -31,15 +31,15 @@ stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
 }
 
 htab_t *stack_get_top(stack_t *stack) {
-  if (stack == NULL || stack->htab_ptr[stack->top] == NULL) {
+  if (stack == NULL) {
     return NULL;
   }
 
-  return stack->htab_ptr[stack->top];
+  return stack->htab_ptr[stack->top - 1];
 }
 
 htab_t *stack_pop(stack_t *stack) {
-  if (stack == NULL || stack->htab_ptr[stack->top] == NULL) {
+  if (stack == NULL || stack->top == 0) {
     return NULL;
   }
 
@@ -61,5 +61,5 @@ size_t stack_stored_cnt(stack_t *stack) {
     return 0;
   }
 
-  return stack->top + 1;
+  return stack->top;
 }
