@@ -31,7 +31,7 @@ stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
 }
 
 htab_t *stack_get_top(stack_t *stack) {
-  if (stack == NULL) {
+  if (stack == NULL || stack->top == 0) {
     return NULL;
   }
 
@@ -64,6 +64,4 @@ size_t stack_stored_cnt(stack_t *stack) {
   return stack->top;
 }
 
-void stack_destroy(stack_t *stack) {
-  free(stack);
-}
+void stack_destroy(stack_t *stack) { free(stack); }
