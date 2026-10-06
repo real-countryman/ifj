@@ -53,4 +53,11 @@ htab_t *stack_pop(stack_t *stack);
  */
 size_t stack_stored_cnt(stack_t *stack);
 
+/**
+ * @brief Destroys and frees stack. Doesn't free elements inside the stack.
+ * 
+ * @param stack Pointer to stack.
+ */
+void stack_destroy(stack_t *stack);
+
 #endif
