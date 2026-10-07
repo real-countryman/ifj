@@ -37,6 +37,7 @@ source_pos *get_source_pos() {
 
 int init_ht_keyword(htab_t *htab_ptr) {
 
+  //Next two arrays are static because hash table pairs points to them
   static Keyword keyword_array[KEYWORD_CNT] = {
       KEYWORD_DEF,    KEYWORD_DO,  KEYWORD_DOUBLE, KEYWORD_ELSE,   KEYWORD_IF,
       KEYWORD_IMPORT, KEYWORD_INT, KEYWORD_RETURN, KEYWORD_STRING, KEYWORD_THEN,
@@ -46,11 +47,19 @@ int init_ht_keyword(htab_t *htab_ptr) {
       "def",    "do",     "Double", "else", "if",  "import", "Int",
       "return", "String", "then",   "Unit", "val", "var",    "while"};
 
+
+  //Helper temporary variable to insert pairs
   htab_pair_t insert_pair;
 
   for (int pair = 0; pair < KEYWORD_CNT; pair++) {
+    
+    //Key is a string (char*) pointing to a member in keyword_keys
     insert_pair.key = keyword_keys[pair];
+
+    //Value is a void pointer pointing to a member in keyword_array => will require type casting
     insert_pair.value = &keyword_array[pair];
+    
+    //Insert the pair and check for errors
     if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
       fprintf(stderr, "Could not insert key: %s\n", insert_pair.key);
       return INTERN_ERR;
