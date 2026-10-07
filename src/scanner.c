@@ -139,6 +139,10 @@ int get_next_token(token_t *token_ptr) {
           // If current number of spaces is higher than the latest indent value,
           // we count an indent
           if (current_number_of_spaces > indent_track[indent_latest]) {
+            if (indent_latest + 1 > MAX_INDENTS) {
+              fprintf(stderr, "Indent limit reached: %d\n", MAX_INDENTS);
+              return INTERN_ERR;
+            }
             indent_latest++;
             indent_track[indent_latest] = current_number_of_spaces;
 
