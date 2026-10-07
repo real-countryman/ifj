@@ -9,6 +9,8 @@
 #include "dstring.h"
 #include "hashtable/include/htab.h"
 
+#define MAX_INDENTS 100
+
 typedef enum {
   TYPE_IDENTIFIER,
   TYPE_KEYWORD,
@@ -154,7 +156,8 @@ int init_ht_keyword(htab_t *htab_ptr);
 int get_next_token(token_t *token_ptr);
 
 /**
- * @brief Helper function for obtaining position in source code, contains a single static variable 
+ * @brief Helper function for obtaining position in source code, contains a
+ * single static variable
  *
  * @return pointer to source_pos structure
  */

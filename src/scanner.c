@@ -14,8 +14,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_INDENTS 100
-
 int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
                           TokenType type) {
   if (token_ptr == NULL || dstr_ptr == NULL) {
@@ -106,6 +104,7 @@ int get_next_token(token_t *token_ptr) {
   static int current_number_of_spaces = 0;
   static int indent_track[MAX_INDENTS] = {0};
   static int indent_latest = 0;
+  static bool invalid_indent = false;
 
   // Variable for keeping position in source file
   source_pos *position_ptr = get_source_pos();
@@ -122,18 +121,32 @@ int get_next_token(token_t *token_ptr) {
 
       // Only at start of new line we do indent checks
       if (at_line_start) {
-        if (isspace(loaded_symbol) != 0) {
+        if (loaded_symbol == ' ') {
           current_number_of_spaces++;
           continue;
-        } else if (loaded_symbol == "\n") {
+        } else if (loaded_symbol == '\t') {
+          invalid_indent = true;
+          continue;
+        } else if (loaded_symbol == '\n') {
           current_number_of_spaces = 0;
-          token_ptr->type = TYPE_LF;
+          invalid_indent = false;
           position_ptr->col = 0;
           position_ptr->row++;
-          return EXIT_SUCCESS;
+          continue;
         }
         // If line is not empty, we start to count indents
-        else if (loaded_symbol != "EOF") {
+        else if (loaded_symbol != EOF) {
+          // Check if Tab was used as indent
+          if (invalid_indent) {
+            invalid_indent = false;
+
+            // Reset
+            at_line_start = true;
+            current_number_of_spaces = 0;
+            indent_latest = 0;
+            return SCANNER_ERR;
+          }
+
           at_line_start = false;
 
           // If current number of spaces is higher than the latest indent value,
@@ -172,12 +185,19 @@ int get_next_token(token_t *token_ptr) {
         return EXIT_SUCCESS;
       }
       // Skip spaces - start
-      else if (isspace(loaded_symbol) != 0) {
+      else if (isspace(loaded_symbol) != 0 || loaded_symbol == '\t') {
         continue;
       }
       // EOF token
       else if (loaded_symbol == EOF) {
         token_ptr->type = TYPE_EOF;
+
+        // Reset
+        at_line_start = true;
+        invalid_indent = false;
+        current_number_of_spaces = 0;
+        indent_latest = 0;
+        indent_track[0] = 0;
         return EXIT_SUCCESS;
       }
       // Identifier
