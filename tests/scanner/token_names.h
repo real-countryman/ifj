@@ -25,8 +25,8 @@
 #define TOK_ASSIGN TYPE_ASSIGN
 #define TOK_LPAREN TYPE_LPAREN
 #define TOK_RPAREN TYPE_RPAREN
-#define TOK_EOL TYPE_LF         /* skipped by the test helpers */
-#define TOK_INDENT TYPE_INDENT  /* skipped by the test helpers */
+#define TOK_EOL TYPE_LF      
+#define TOK_INDENT TYPE_INDENT  
 
 /* Punctuation: TYPE_SEPERATOR is the comma. */
 #define TOK_COMMA TYPE_SEPERATOR

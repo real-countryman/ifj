@@ -236,8 +236,6 @@ static void test_extension_header(void) {
 
 int main(int argc, char **argv) {
   t_init(argc, argv);
-  t_skip[0] = TOK_EOL;
-  t_skip[1] = TOK_INDENT;
   t_skip[2] = TOK_DEDENT;
   RUN(test_operators_single);
   RUN(test_operators_longest_match);
