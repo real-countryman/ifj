@@ -113,6 +113,11 @@ typedef struct {
   TokenType type;
   Attribute att;
 } token_t;
+
+typedef struct {
+  unsigned row;
+  unsigned col;
+} source_pos;
 /**
  * @brief Create a token object with a string attribute (identifier, string...)
  *
@@ -147,5 +152,12 @@ int init_ht_keyword(htab_t *htab_ptr);
  * @return INTERN_ERR if an internal error happens
  */
 int get_next_token(token_t *token_ptr);
+
+/**
+ * @brief Helper function for obtaining position in source code, contains a single static variable 
+ *
+ * @return pointer to source_pos structure
+ */
+source_pos *get_source_pos();
 
 #endif

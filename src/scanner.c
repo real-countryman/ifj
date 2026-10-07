@@ -28,6 +28,11 @@ int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
   return EXIT_SUCCESS;
 }
 
+source_pos *get_source_pos() {
+  static source_pos position = {.row = 1, .col = 1};
+  return &position;
+}
+
 int init_ht_keyword(htab_t *htab_ptr) {
 
   static Keyword keyword_array[KEYWORD_CNT] = {
@@ -58,6 +63,7 @@ int get_next_token(token_t *token_ptr) {
     fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
     return (INTERN_ERR);
   }
+
   // Initialize hash_table for identifiers
   static htab_t *ht_identifiers = NULL;
 
@@ -93,10 +99,14 @@ int get_next_token(token_t *token_ptr) {
   int comment_depth = 0;
   bool comment_has_lf = false;
 
+  // Variable for keeping position in source file
+  source_pos *position_ptr = get_source_pos();
   while (1) {
     // Load a symbol from stream
     int loaded_symbol = getchar();
 
+    // Moved in source -> increment column variable
+    position_ptr->col++;
     // Change state according to current state + loaded symbol
     switch (current_state) {
 
@@ -104,6 +114,8 @@ int get_next_token(token_t *token_ptr) {
 
       if (loaded_symbol == '\n') {
         token_ptr->type = TYPE_LF;
+        position_ptr->col = 0;
+        position_ptr->row++;
         return EXIT_SUCCESS;
       }
       // Skip spaces - start
@@ -183,10 +195,10 @@ int get_next_token(token_t *token_ptr) {
       } else if (loaded_symbol == ',') {
         token_ptr->type = TYPE_SEPERATOR;
         return EXIT_SUCCESS;
-      } else if (loaded_symbol == ';'){
+      } else if (loaded_symbol == ';') {
         token_ptr->type = TYPE_SEMICOLON;
         return EXIT_SUCCESS;
-      } else if (loaded_symbol == '@'){
+      } else if (loaded_symbol == '@') {
         token_ptr->type = TYPE_AT;
         return EXIT_SUCCESS;
       }
@@ -199,29 +211,38 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_LEQ;
         return EXIT_SUCCESS;
-      } if (loaded_symbol != EOF)
-          ungetc(loaded_symbol, stdin);
-        token_ptr->type = TYPE_LT;
-        return EXIT_SUCCESS;
-      
+      }
+      if (loaded_symbol != EOF) {
+        ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
+      token_ptr->type = TYPE_LT;
+      return EXIT_SUCCESS;
+
     case GREATER_THAN:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_GEQ;
         return EXIT_SUCCESS;
-      } if (loaded_symbol != EOF)
-          ungetc(loaded_symbol, stdin);
-        token_ptr->type = TYPE_GT;
-        return EXIT_SUCCESS;
-      
+      }
+      if (loaded_symbol != EOF) {
+        ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
+      token_ptr->type = TYPE_GT;
+      return EXIT_SUCCESS;
+
     case FIRST_EQ:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_EQ;
         return EXIT_SUCCESS;
-      } if (loaded_symbol != EOF)
-          ungetc(loaded_symbol, stdin);
-        token_ptr->type = TYPE_ASSIGN;
-        return EXIT_SUCCESS;
-      
+      }
+      if (loaded_symbol != EOF) {
+        ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
+      token_ptr->type = TYPE_ASSIGN;
+      return EXIT_SUCCESS;
+
     case EXCLAMATION_MARK:
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_NEQ;
@@ -241,9 +262,10 @@ int get_next_token(token_t *token_ptr) {
       // Return either TYPE_IDENTIFIER or TYPE_KEYWORD
       else {
         // First return the loaded symbol for next function call
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
-
+          position_ptr->col--;
+        }
         // Check if the string is a keyword
         htab_pair_t *ret_pair_ptr =
             htab_find(ht_identifiers, dynamic_string.string);
@@ -260,9 +282,9 @@ int get_next_token(token_t *token_ptr) {
 
         return EXIT_SUCCESS;
       }
-    // Digits
+      // Digits
 
-    // First loaded symbol was a zero
+      // First loaded symbol was a zero
     case NUM_ZERO:
 
       // Loaded a dot
@@ -282,8 +304,11 @@ int get_next_token(token_t *token_ptr) {
       }
       // Takes operators into account
       else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
+        position_ptr->col--;
         token_ptr->att.integer = 0;
         token_ptr->type = TYPE_INT;
         return EXIT_SUCCESS;
@@ -315,8 +340,10 @@ int get_next_token(token_t *token_ptr) {
       }
       // Takes operators into account
       else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         token_ptr->type = TYPE_INT;
         errno = 0;
         char *end_ptr;
@@ -344,8 +371,10 @@ int get_next_token(token_t *token_ptr) {
         current_state = EXPONENTIAL;
         continue;
       } else if (strcmp(dynamic_string.string, ".") == 0) {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         token_ptr->type = TYPE_DOT;
         return EXIT_SUCCESS;
       } else {
@@ -373,8 +402,10 @@ int get_next_token(token_t *token_ptr) {
       }
       // Takes operators into account
       else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         token_ptr->type = TYPE_DOUBLE;
         char *end_ptr;
         errno = 0;
@@ -434,8 +465,10 @@ int get_next_token(token_t *token_ptr) {
         current_state = UNDERSCORE_AFTER_EXP;
         continue;
       } else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         token_ptr->type = TYPE_DOUBLE;
         char *end_ptr;
         errno = 0;
@@ -500,8 +533,10 @@ int get_next_token(token_t *token_ptr) {
         current_state = IN_MULTILINE_STRING;
         continue;
       } else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         if (create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) !=
             EXIT_SUCCESS)
           return INTERN_ERR;
@@ -533,8 +568,11 @@ int get_next_token(token_t *token_ptr) {
         current_state = IN_MULTILINE_STRING;
         continue;
       } else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
+
         append_char_dstring(&dynamic_string, '"');
         current_state = IN_MULTILINE_STRING;
         continue;
@@ -547,22 +585,26 @@ int get_next_token(token_t *token_ptr) {
       } else {
         append_char_dstring(&dynamic_string, '"');
         append_char_dstring(&dynamic_string, '"');
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         current_state = IN_MULTILINE_STRING;
         continue;
       }
       // Final state for multiline string
     case MULTILINE_STRING_FINAL:
 
-      if (loaded_symbol != EOF)
+      if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
       if (create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) !=
           EXIT_SUCCESS)
         return INTERN_ERR;
       return EXIT_SUCCESS;
 
-    // When inside a string body state
+      // When inside a string body state
     case IN_STRING:
       // If loaded symbol is a valid string symbol (and printable)
       if (loaded_symbol != '"' && loaded_symbol != '\\' &&
@@ -579,7 +621,7 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
-    // State for escape sequences - if correct sequence, append it to buffer
+      // State for escape sequences - if correct sequence, append it to buffer
     case ESCAPE:
       if (loaded_symbol == '\\') {
         append_char_dstring(&dynamic_string, '\\');
@@ -607,14 +649,17 @@ int get_next_token(token_t *token_ptr) {
       // Final state for one-line strings
     case STRING_FINAL:
       if (loaded_symbol != EOF) {
-        ungetc(loaded_symbol, stdin);
+        {
+          ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
       }
       if (create_token_str_attr(token_ptr, &dynamic_string, TYPE_STRING) !=
           EXIT_SUCCESS)
         return INTERN_ERR;
       return EXIT_SUCCESS;
 
-    // Comments
+      // Comments
     case FIRST_SLASH:
       if (loaded_symbol == '/') {
         current_state = IN_ONELINE_COM;
@@ -626,35 +671,43 @@ int get_next_token(token_t *token_ptr) {
         current_state = IN_BLOCK_COM;
         continue;
       }
-      if (loaded_symbol != EOF)
+      if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
       token_ptr->type = TYPE_DIV;
       return EXIT_SUCCESS;
 
     case IN_ONELINE_COM:
       if (loaded_symbol == '\n') {
         token_ptr->type = TYPE_LF;
+        position_ptr->col = 0;
+        position_ptr->row++;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == EOF) {
         token_ptr->type = TYPE_LF;
+        position_ptr->col = 0;
+        position_ptr->row++;
         return EXIT_SUCCESS;
       } else {
         continue;
       }
 
-    // Inside block comment
+      // Inside block comment
     case IN_BLOCK_COM:
       if (loaded_symbol == EOF)
         return SCANNER_ERR;
-      if (loaded_symbol == '\n')
+      if (loaded_symbol == '\n') {
+        position_ptr->col = 0;
+        position_ptr->row++;
         comment_has_lf = true;
-      else if (loaded_symbol == '*')
+      } else if (loaded_symbol == '*')
         current_state = BLOCK_COM_STAR;
       else if (loaded_symbol == '/')
         current_state = BLOCK_COM_SLASH;
       continue;
 
-    // Asterisk inside block comment
+      // Asterisk inside block comment
     case BLOCK_COM_STAR:
       if (loaded_symbol == EOF)
         return SCANNER_ERR;
@@ -670,13 +723,16 @@ int get_next_token(token_t *token_ptr) {
         continue;
       }
 
-      if (loaded_symbol == '\n')
+      if (loaded_symbol == '\n') {
+        position_ptr->col = 0;
+        position_ptr->row++;
         comment_has_lf = true;
+      }
       if (loaded_symbol != '*')
         current_state = IN_BLOCK_COM;
       continue;
 
-    // Slash inside block comment
+      // Slash inside block comment
     case BLOCK_COM_SLASH:
       if (loaded_symbol == EOF)
         return SCANNER_ERR;
@@ -685,8 +741,11 @@ int get_next_token(token_t *token_ptr) {
         current_state = IN_BLOCK_COM;
         continue;
       }
-      if (loaded_symbol == '\n')
+      if (loaded_symbol == '\n') {
+        position_ptr->col = 0;
+        position_ptr->row++;
         comment_has_lf = true;
+      }
       if (loaded_symbol != '/')
         current_state = IN_BLOCK_COM;
       continue;
@@ -696,6 +755,8 @@ int get_next_token(token_t *token_ptr) {
         continue;
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         token_ptr->type = TYPE_LF;
+        position_ptr->col = 0;
+        position_ptr->row++;
         return EXIT_SUCCESS;
       }
       return SCANNER_ERR;
