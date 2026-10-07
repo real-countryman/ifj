@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_INDENTS 100
+
 int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
                           TokenType type) {
   if (token_ptr == NULL || dstr_ptr == NULL) {
@@ -99,6 +101,12 @@ int get_next_token(token_t *token_ptr) {
   int comment_depth = 0;
   bool comment_has_lf = false;
 
+  // Helper variables for keeping track of indents
+  static bool at_line_start = true;
+  static int current_number_of_spaces = 0;
+  static int indent_track[MAX_INDENTS] = {0};
+  static int indent_latest = 0;
+
   // Variable for keeping position in source file
   source_pos *position_ptr = get_source_pos();
   while (1) {
@@ -112,7 +120,48 @@ int get_next_token(token_t *token_ptr) {
 
     case START:
 
+      // Only at start of new line we do indent checks
+      if (at_line_start) {
+        if (isspace(loaded_symbol) != 0) {
+          current_number_of_spaces++;
+          continue;
+        } else if (loaded_symbol == "\n") {
+          current_number_of_spaces = 0;
+          token_ptr->type = TYPE_LF;
+          position_ptr->col = 0;
+          position_ptr->row++;
+          return EXIT_SUCCESS;
+        }
+        // If line is not empty, we start to count indents
+        else if (loaded_symbol != "EOF") {
+          at_line_start = false;
+
+          // If current number of spaces is higher than the latest indent value,
+          // we count an indent
+          if (current_number_of_spaces > indent_track[indent_latest]) {
+            indent_latest++;
+            indent_track[indent_latest] = current_number_of_spaces;
+
+            ungetc(loaded_symbol, stdin);
+            position_ptr->col--;
+
+            token_ptr->type = TYPE_INDENT;
+            current_number_of_spaces = 0;
+            return EXIT_SUCCESS;
+          }
+          // TODO DEDENT
+          else if (current_number_of_spaces < indent_track[indent_latest]) {
+            while (indent_latest > 0 &&
+                   current_number_of_spaces < indent_track[indent_latest]) {
+              indent_latest--;
+            }
+          }
+          current_number_of_spaces = 0;
+        }
+      }
+
       if (loaded_symbol == '\n') {
+        at_line_start = true;
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
