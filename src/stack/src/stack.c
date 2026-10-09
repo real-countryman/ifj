@@ -4,9 +4,13 @@
 #include "../include/stack_p.h"
 
 stack_t *stack_init(size_t max_capacity) {
+  if (max_capacity == 0) {
+    return NULL;
+  }
+
   stack_t *s;
   SAFE_CALLOC(s, 1, sizeof(stack_t));
-  SAFE_CALLOC(*(s->val_ptr), 1, s->max_capacity * sizeof(stack_val_ptr_t));
+  SAFE_CALLOC(*(s->val_ptr), 1, max_capacity * sizeof(stack_val_ptr_t));
 
   s->max_capacity = max_capacity;
 
