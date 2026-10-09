@@ -153,6 +153,24 @@ int get_next_token(token_t *token_ptr) {
         }
         // If line is not empty, we start to count indents
         else if (loaded_symbol != EOF) {
+          // Check for comment
+          if (loaded_symbol == '/') {
+            int next_char = getchar();
+            if (next_char == '/') {
+              // Line with comment
+              while ((next_char = getchar()) != '\n' && next_char != EOF)
+                ;
+              if (next_char == '\n') {
+                position_ptr->row++;
+                position_ptr->col = 0;
+              }
+              current_number_of_spaces = 0;
+              invalid_indent = false;
+              continue;
+            }
+            if (next_char != EOF)
+              ungetc(next_char, stdin);
+          }
           // Check if Tab was used as indent
           if (invalid_indent) {
             invalid_indent = false;
@@ -199,7 +217,7 @@ int get_next_token(token_t *token_ptr) {
             ungetc(loaded_symbol, stdin);
             position_ptr->col--;
 
-            current_number_of_spaces=0;
+            current_number_of_spaces = 0;
             dedents--;
             token_ptr->type = TYPE_DEDENT;
             return EXIT_SUCCESS;
@@ -222,10 +240,10 @@ int get_next_token(token_t *token_ptr) {
       // EOF token
       else if (loaded_symbol == EOF) {
         if (indent_latest > 0) {
-       indent_latest--;
-       token_ptr->type = TYPE_DEDENT;
-       return EXIT_SUCCESS;
-     }
+          indent_latest--;
+          token_ptr->type = TYPE_DEDENT;
+          return EXIT_SUCCESS;
+        }
         token_ptr->type = TYPE_EOF;
 
         // Reset
@@ -792,13 +810,13 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
-        at_line_start=true;
+        at_line_start = true;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == EOF) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
-        at_line_start=true;
+        at_line_start = true;
         return EXIT_SUCCESS;
       } else {
         continue;
@@ -868,7 +886,7 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
-        at_line_start=true;
+        at_line_start = true;
         return EXIT_SUCCESS;
       }
       return SCANNER_ERR;
