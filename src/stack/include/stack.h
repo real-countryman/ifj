@@ -34,7 +34,7 @@ void stack_push(stack_t *stack, stack_val_ptr_t val_ptr);
  * @return stack_val_ptr_t Returns a pointer to value on top. If stack is empty, or NULL is at the top,
  * returns NULL
  */
-stack_val_ptr_t *stack_get_top(stack_t *stack);
+stack_val_ptr_t stack_get_top(stack_t *stack);
 
 /**
  * @brief Get top value and pop top of the stack.
