@@ -13,19 +13,16 @@ stack_t *stack_init(size_t max_capacity) {
   return s;
 }
 
-void stack_push(stack_t *stack, htab_t *htab_ptr) {
+void stack_push(stack_t *stack, stack_val_ptr_t val_ptr) {
   if (stack == NULL) {
     return NULL;
   }
 
-  stack_t *tmp;
   if (stack->top >= stack->max_capacity) {
-    tmp = stack_double_capacity(stack);
-
-    stack = tmp;
+    stack_double_capacity(stack);
   }
 
-  stack->htab_ptr[stack->top] = htab_ptr;
+  *(stack->val_ptr)[stack->top] = val_ptr;
   stack->top++;
 
   return stack;
