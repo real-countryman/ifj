@@ -43,7 +43,7 @@ stack_val_ptr_t stack_get_top(stack_t *stack);
  * @return stack_val_ptr_t Returns stack_val_ptr_t on top. Returns NULL if stack is empty or if
  * NULL is at the top of the stack.
  */
-stack_val_ptr_t *stack_pop(stack_t *stack);
+stack_val_ptr_t stack_pop(stack_t *stack);
 
 /**
  * @brief Returns number of stored elements inside the stack.

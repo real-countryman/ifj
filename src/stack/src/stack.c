@@ -36,13 +36,13 @@ stack_val_ptr_t stack_get_top(stack_t *stack) {
   return *(stack->val_ptr)[stack->top - 1];
 }
 
-htab_t *stack_pop(stack_t *stack) {
+stack_val_ptr_t stack_pop(stack_t *stack) {
   if (stack == NULL || stack->top == 0) {
     return NULL;
   }
 
   stack->top--;
-  return stack->htab_ptr[stack->top];
+  return *(stack->val_ptr)[stack->top];
 }
 
 stack_t *stack_double_capacity(stack_t *stack) {
