@@ -74,9 +74,38 @@ lex_owns_string (const token_t *t)
   return t->type == TYPE_IDENTIFIER || t->type == TYPE_STRING;
 }
 
-/* One test case: lex `src` and compare with e[0..n-1]. */
+/* The scanner keeps indent/dedent state in static variables. After an error
+ * (or an early-finished case) that state would leak into the next case, which
+ * does not happen in the real compiler (it exits on the first error). Feed an
+ * empty input and read until EOF: the scanner emits the pending DEDENTs and
+ * then resets its state. Not counted as a test check. */
+static inline void
+lex_reset_scanner (void)
+{
+  lex_feed ("");
+  for (int guard = 0; guard < 256; guard++)
+    {
+      token_t t;
+      int rc = lex_next (&t);
+      if (rc != EXIT_SUCCESS || t.type == TYPE_EOF)
+        break;
+      if (lex_owns_string (&t))
+        free (t.att.string);
+    }
+}
+
+static inline void lex_seq_body (const char *src, const exp_t *e, size_t n);
+
+/* One test case: lex `src`, compare with e[0..n-1], then reset the scanner. */
 static inline void
 lex_seq (const char *src, const exp_t *e, size_t n)
+{
+  lex_seq_body (src, e, n);
+  lex_reset_scanner ();
+}
+
+static inline void
+lex_seq_body (const char *src, const exp_t *e, size_t n)
 {
   t_begin (src);
   lex_feed (src);
