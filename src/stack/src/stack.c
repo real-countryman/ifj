@@ -5,14 +5,15 @@
 
 stack_t *stack_init(size_t max_capacity) {
   stack_t *s;
-  SAFE_CALLOC(s, 1, sizeof(stack_t) + max_capacity * sizeof(htab_t *));
+  SAFE_CALLOC(s, 1, sizeof(stack_t));
+  SAFE_CALLOC(*(s->val_ptr), 1, s->max_capacity * sizeof(stack_val_ptr_t));
 
   s->max_capacity = max_capacity;
 
   return s;
 }
 
-stack_t *stack_push(stack_t *stack, htab_t *htab_ptr) {
+void stack_push(stack_t *stack, htab_t *htab_ptr) {
   if (stack == NULL) {
     return NULL;
   }
