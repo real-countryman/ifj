@@ -5,16 +5,13 @@
  */
 
 #include "allocator.h"
+#include <global_utils/safe_alloc_utils.h>
 #include <stdlib.h>
 
 alloc_list_t* init_alloc_list()
 {
-    alloc_list_t* ret_ptr = (alloc_list_t*)malloc(sizeof(alloc_list_t));
-    if(ret_ptr == NULL)
-    {
-        fprintf(stderr, "Failed allocation at init_alloc_list()\n");
-        return NULL;
-    }
+    alloc_list_t* ret_ptr;
+    SAFE_MALLOC(ret_ptr,sizeof(alloc_list_t));
 
     ret_ptr->first = NULL;
     return ret_ptr;
@@ -28,12 +25,8 @@ node_t* insert_alloc_list(void* ptr_to_insert, alloc_list_t* list_ptr)
         return NULL;
     }
 
-    node_t* new_node_ptr = (node_t*)malloc(sizeof(node_t));
-    if(new_node_ptr == NULL)
-    {
-        fprintf(stderr, "Failed allocation in insert_alloc_list()\n");
-        return NULL;
-    }
+    node_t* new_node_ptr;
+    SAFE_MALLOC(new_node_ptr,sizeof(node_t));
 
     new_node_ptr->ptr = ptr_to_insert;
     new_node_ptr->next_ptr = list_ptr->first;
