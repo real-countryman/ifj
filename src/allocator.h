@@ -1,0 +1,68 @@
+/**
+ * @file allocator.h
+ * @brief Definition of allocation management 
+ * @author Ha Pham xphamha00    
+ */
+
+#ifndef _ALLOCATOR_H_
+#define _ALLOCATOR_H_
+#include <stdio.h>
+#include <stdlib.h>
+#include "error.h"
+typedef struct node
+{
+    void* ptr;
+    struct node* next_ptr;
+}node_t;
+
+typedef struct
+{
+    node_t* first;
+}alloc_list_t;
+
+/**
+ * @brief Initializes list structure for memory allocation management
+ *
+ * @return Pointer to alloc_list_t structure, NULL on failure
+ */
+alloc_list_t* init_alloc_list();
+
+/**
+ * @brief Inserts a new node containing data into list 
+ * @note Always inserted before first node
+ * @param ptr_to_insert Pointer to be inserted into the list
+ * @param list_ptr Pointer to the list which the pointer will be inserted into
+ * @return Pointer to the new node if successful, NULL otherwise
+ */
+node_t* insert_alloc_list(void* ptr_to_insert, alloc_list_t* list_ptr);
+
+/**
+ * @brief Free all the pointers, nodes and the alloc_list_t structure itself
+ *
+ * @param list_ptr Pointer to the list
+ * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
+ */
+int free_all (alloc_list_t* list_ptr);
+
+/**
+ * @brief Overwrites old pointer to new pointer
+ *
+ * @param list_ptr Pointer to the list structure
+ * @param old_ptr Old pointer to be overwrited
+ * @param new_ptr New pointer to overwrite with
+ * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
+ */
+int update_alloc_ptr(alloc_list_t* list_ptr, void* old_ptr, void* new_ptr);
+
+/**
+ * @brief Removes the node containing a specific pointer
+ *
+ * @param list_ptr Pointer to the list structure
+ * @param ptr_to_remove Pointer to be removed from the list
+ * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
+ */
+int remove_ptr(alloc_list_t* list_ptr, void* ptr_to_remove); 
+
+#endif
+
+//End allocator.h
