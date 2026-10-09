@@ -62,4 +62,7 @@ size_t stack_stored_cnt(stack_t *stack) {
   return stack->top;
 }
 
-void stack_destroy(stack_t *stack) { free(stack); }
+void stack_destroy(stack_t *stack) {
+  free(*(stack->val_ptr));
+  free(stack);
+}
