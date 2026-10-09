@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "error.h"
+#include "global_utils/safe_alloc_utils.h" 
 typedef struct node
 {
     void* ptr;
