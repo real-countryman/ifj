@@ -8,7 +8,7 @@
  * or may not emit EOL/INDENT/DEDENT tokens; those are skipped by the helpers.
  * Run with `make test-todo`. Move a group into scanner-tests.c once green.
  *
- * AI-ASSISTED (Claude). Prompt: "Generate Makefile-integrated TDD unit tests
+ * AI-ASSISTED (Gemini; tests revised against the spec with Claude). Prompt: "Generate Makefile-integrated TDD unit tests
  * for the IFJ26 lexer and dynamic string module based on the attached spec."
  */
 #include "lextest.h"
@@ -37,7 +37,7 @@ static void test_operators_longest_match(void) {
   SEQ("===", T(EQ), T(ASSIGN), X_EOF);
   SEQ("< =", T(LT), T(ASSIGN), X_EOF);
   SEQ(">==", T(GE), T(ASSIGN), X_EOF);
-  SEQ("++", T(PLUS), T(PLUS), X_EOF);
+  SEQ("++", T(PLUS), T(PLUS), X_EOF); /* base spec only; LISTS makes '++' one token */
   SEQ("--", T(MINUS), T(MINUS), X_EOF);
 }
 
@@ -343,19 +343,22 @@ static void test_indent_with_comments(void) {
       X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
 }
 
+/* Spec 1.2: inside parentheses every following physical line must be indented
+ * MORE than the start of the logical line, so even the closing ')' on its own
+ * line has to be indented deeper than the line that opened the parenthesis. */
 static void test_indent_in_parentheses(void) {
   /* Line break inside parentheses does not emit INDENT or DEDENT */
   SEQ("f(\n"
       "  a,\n"
       "  b\n"
-      ")",
+      "  )",
       X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(RPAREN), X_EOF);
 
   /* Trailing comma before closing parenthesis on new line */
   SEQ("f(\n"
       "  a,\n"
       "  b,\n"
-      ")",
+      "  )",
       X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(COMMA), T(RPAREN),
       X_EOF);
 
@@ -364,11 +367,93 @@ static void test_indent_in_parentheses(void) {
       "  f(\n"
       "    x,\n"
       "    y\n"
-      "  )\n"
+      "    )\n"
       "  b\n"
       "c",
       X_ID("a"), T(INDENT), X_ID("f"), T(LPAREN), X_ID("x"), T(COMMA),
       X_ID("y"), T(RPAREN), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Comments and blank lines inside parentheses */
+  SEQ("f(\n"
+      "  a, // first\n"
+      "\n"
+      "  /* c */ b\n"
+      "  )",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(RPAREN), X_EOF);
+}
+
+/* A line break inside parentheses is whitespace: no EOL token may be emitted
+ * there (the parser could not cope with EOL between arguments). */
+static void test_no_eol_in_parentheses(void) {
+  TokenType old_skip = t_skip[0];
+  t_skip[0] = 0; /* do not skip TOK_EOL */
+
+  SEQ("f(\n"
+      "  a,\n"
+      "  b\n"
+      "  )",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(RPAREN), X_EOF);
+
+  SEQ("f(\n"
+      "  a,\n"
+      "  b,\n"
+      "  )\n"
+      "x",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(COMMA),
+      T(RPAREN), T(EOL), X_ID("x"), X_EOF);
+
+  /* a line comment inside parentheses is also just whitespace */
+  SEQ("f(a, // c\n"
+      "  b)",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(RPAREN), X_EOF);
+
+  t_skip[0] = old_skip;
+}
+
+/* Exact EOL emission: a line comment and a multi-line block comment each act
+ * as one end of line, a block comment without LF is plain whitespace and blank
+ * lines produce no extra EOL. */
+static void test_eol_counts(void) {
+  TokenType old_skip = t_skip[0];
+  t_skip[0] = 0; /* do not skip TOK_EOL */
+
+  SEQ("a // c\nb", X_ID("a"), T(EOL), X_ID("b"), X_EOF);
+  SEQ("a /* c */ b", X_ID("a"), X_ID("b"), X_EOF);
+  SEQ("a /* x\ny */\nb", X_ID("a"), T(EOL), X_ID("b"), X_EOF);
+  SEQ("a\n\n\nb", X_ID("a"), T(EOL), X_ID("b"), X_EOF);
+  SEQ("a\n   \n// c\n/* d */\nb", X_ID("a"), T(EOL), X_ID("b"), X_EOF);
+
+  t_skip[0] = old_skip;
+}
+
+/* Multi-line string literal: its content must not influence indentation. */
+static void test_indent_multiline_string(void) {
+  SEQ("a\n"
+      "  \"\"\"x\n"
+      " y\n"
+      "\"\"\"\n"
+      "b",
+      X_ID("a"), T(INDENT), X_STR("x\n y\n"), T(DEDENT), X_ID("b"), X_EOF);
+}
+
+/* Block comment (without LF) after the leading spaces: indentation is still
+ * measured by the spaces at the start of the physical line. */
+static void test_indent_block_comment_inline(void) {
+  SEQ("a\n"
+      "  /* c */ b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+}
+
+/* The prolog may be preceded only by whitespace and comments. */
+static void test_prolog_after_comments(void) {
+  SEQ("// x\n\n/* y */\nimport ifj26.*", X_KW(KEYWORD_IMPORT), X_ID("ifj26"),
+      T(DOT), T(STAR), X_EOF);
+}
+
+/* Spec 2: no character is allowed between '@' and `main`. */
+static void test_at_main_no_space(void) {
+  SEQ("@ main", X_ERR);
 }
 
 static void test_indent_invalid(void) {
@@ -549,6 +634,12 @@ int main(int argc, char **argv) {
   RUN(test_indent_blank_lines);
   RUN(test_indent_with_comments);
   RUN(test_indent_in_parentheses);
+  RUN(test_no_eol_in_parentheses);
+  RUN(test_eol_counts);
+  RUN(test_indent_multiline_string);
+  RUN(test_indent_block_comment_inline);
+  RUN(test_prolog_after_comments);
+  RUN(test_at_main_no_space);
   RUN(test_indent_invalid);
   RUN(test_indent_realistic_code);
   RUN(test_indent_with_explicit_eol);
