@@ -10,7 +10,7 @@ stack_t *stack_init(size_t max_capacity) {
 
   stack_t *s;
   SAFE_CALLOC(s, 1, sizeof(stack_t));
-  SAFE_CALLOC(*(s->val_ptr), 1, max_capacity * sizeof(stack_val_ptr_t));
+  SAFE_CALLOC(s->val_ptr, 1, max_capacity * sizeof(stack_val_ptr_t));
 
   s->max_capacity = max_capacity;
 
@@ -35,7 +35,7 @@ stack_val_ptr_t stack_get_top(stack_t *stack) {
     return NULL;
   }
 
-  return *(stack->val_ptr)[stack->top - 1];
+  return stack->val_ptr[stack->top - 1];
 }
 
 stack_val_ptr_t stack_pop(stack_t *stack) {
@@ -44,7 +44,7 @@ stack_val_ptr_t stack_pop(stack_t *stack) {
   }
 
   stack->top--;
-  return *(stack->val_ptr)[stack->top];
+  return stack->val_ptr[stack->top];
 }
 
 void stack_double_capacity(stack_t *stack) {
