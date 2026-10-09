@@ -107,7 +107,7 @@ int get_next_token(token_t *token_ptr) {
   // Helper variables for block comments
   int comment_depth = 0;
   bool comment_has_lf = false;
-  bool after_comment=false;
+  bool after_comment = false;
 
   // Helper variables for keeping track of indents/dedents
   static bool at_line_start = true;
@@ -150,14 +150,14 @@ int get_next_token(token_t *token_ptr) {
         } else if (loaded_symbol == '\n') {
           current_number_of_spaces = 0;
           invalid_indent = false;
-          after_comment=false;
+          after_comment = false;
           position_ptr->col = 0;
           position_ptr->row++;
           continue;
-          // Indent check only after 
-        } else if (loaded_symbol == '/'){
-          after_comment=true;
-          current_state=FIRST_SLASH;
+          // Indent check only after
+        } else if (loaded_symbol == '/') {
+          after_comment = true;
+          current_state = FIRST_SLASH;
           continue;
         }
         // If line is not empty, we start to count indents
@@ -317,6 +317,11 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_SEMICOLON;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == '@') {
+        int next = getchar();
+        if (next != EOF)
+          ungetc(next, stdin);
+        if (!(isalpha(next)) || next == '_')
+          return SCANNER_ERR;
         token_ptr->type = TYPE_AT;
         return EXIT_SUCCESS;
       }
@@ -793,16 +798,16 @@ int get_next_token(token_t *token_ptr) {
         ungetc(loaded_symbol, stdin);
         position_ptr->col--;
       }
-      at_line_start=false;
-      current_number_of_spaces=0;
+      at_line_start = false;
+      current_number_of_spaces = 0;
       token_ptr->type = TYPE_DIV;
       return EXIT_SUCCESS;
 
     case IN_ONELINE_COM:
-      if (loaded_symbol == '\n'|| loaded_symbol==EOF) {
+      if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
-         // Line contains only the comment
+        // Line contains only the comment
         if (at_line_start) {
           current_number_of_spaces = 0;
           invalid_indent = false;
@@ -880,11 +885,11 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
-        if (at_line_start){
-          current_number_of_spaces=0;
-          invalid_indent=false;
-          after_comment=false;
-          current_state=START;
+        if (at_line_start) {
+          current_number_of_spaces = 0;
+          invalid_indent = false;
+          after_comment = false;
+          current_state = START;
           continue;
         }
         at_line_start = true;
