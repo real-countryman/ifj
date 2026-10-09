@@ -48,7 +48,7 @@ stack_val_ptr_t stack_pop(stack_t *stack) {
 }
 
 void stack_double_capacity(stack_t *stack) {
-  stack_t *new_val_ptr;
+  stack_val_ptr_t new_val_ptr;
   SAFE_REALLOC(new_val_ptr, stack->val_ptr,
                stack->max_capacity * 2 * sizeof(stack_val_ptr_t));
 
