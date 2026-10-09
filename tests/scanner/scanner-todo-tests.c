@@ -2,7 +2,7 @@
  * @file tests/unit/scanner-todo-tests.c
  * @brief TDD "red" tests: lexer features required by the IFJ26 spec that the
  *        scanner does not implement yet (operators, punctuation, comments,
- *        tab indentation error, prolog, @main).
+ *        tab indentation error, prolog, @main, indents/dedents).
  *
  * Token names come from token_names.h (see the comment there). The lexer may
  * or may not emit EOL/INDENT/DEDENT tokens; those are skipped by the helpers.
@@ -151,6 +151,299 @@ static void test_tabs_in_indentation(void) {
   SEQ("\t\nfoo", X_ID("foo"), X_EOF);               /* tab-only line = blank */
 }
 
+/* ------------------------------------------------ indent / dedent tests --- */
+
+static void test_indent_basic(void) {
+  /* Simple single-level indented block */
+  SEQ("a\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* 4-space indentation */
+  SEQ("a\n"
+      "    b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Multiple statements on the same indentation level */
+  SEQ("a\n"
+      "  b\n"
+      "  c\n"
+      "  d\n"
+      "e",
+      X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"), X_ID("d"), T(DEDENT),
+      X_ID("e"), X_EOF);
+
+  /* Multiple statements on the same line separated by semicolon */
+  SEQ("a\n"
+      "  b; c\n"
+      "d",
+      X_ID("a"), T(INDENT), X_ID("b"), T(SEMI), X_ID("c"), T(DEDENT),
+      X_ID("d"), X_EOF);
+}
+
+static void test_indent_nested(void) {
+  /* Stepwise nesting: 0 -> 2 -> 4 -> 2 -> 0 */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "  d\n"
+      "e",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(DEDENT),
+      X_ID("d"), T(DEDENT), X_ID("e"), X_EOF);
+
+  /* 3 levels of nesting: 0 -> 2 -> 4 -> 6 -> 4 -> 2 -> 0 */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "      d\n"
+      "    e\n"
+      "  f\n"
+      "g",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(INDENT),
+      X_ID("d"), T(DEDENT), X_ID("e"), T(DEDENT), X_ID("f"), T(DEDENT),
+      X_ID("g"), X_EOF);
+}
+
+static void test_dedent_multi_level(void) {
+  /* Jump from 2 levels deep directly back to 0: emits 2 DEDENTs */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "d",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(DEDENT),
+      T(DEDENT), X_ID("d"), X_EOF);
+
+  /* Jump from 3 levels deep back to level 1: emits 2 DEDENTs, then 1 DEDENT to 0 */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "      d\n"
+      "  e\n"
+      "f",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(INDENT),
+      X_ID("d"), T(DEDENT), T(DEDENT), X_ID("e"), T(DEDENT), X_ID("f"), X_EOF);
+
+  /* Jump from 3 levels deep directly back to 0: emits 3 consecutive DEDENTs */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "      d\n"
+      "e",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(INDENT),
+      X_ID("d"), T(DEDENT), T(DEDENT), T(DEDENT), X_ID("e"), X_EOF);
+}
+
+static void test_dedent_at_eof(void) {
+  /* Indented block ending at EOF without trailing newline */
+  SEQ("a\n"
+      "  b",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_EOF);
+
+  /* Indented block ending at EOF with trailing newline */
+  SEQ("a\n"
+      "  b\n",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_EOF);
+
+  /* 2 open blocks closed at EOF */
+  SEQ("a\n"
+      "  b\n"
+      "    c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(DEDENT),
+      T(DEDENT), X_EOF);
+
+  SEQ("a\n"
+      "  b\n"
+      "    c\n",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(DEDENT),
+      T(DEDENT), X_EOF);
+
+  /* 3 open blocks closed at EOF */
+  SEQ("a\n"
+      "  b\n"
+      "    c\n"
+      "      d",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), T(INDENT),
+      X_ID("d"), T(DEDENT), T(DEDENT), T(DEDENT), X_EOF);
+}
+
+static void test_indent_blank_lines(void) {
+  /* Blank line inside indented block does not change indentation level */
+  SEQ("a\n"
+      "  b\n"
+      "\n"
+      "  c\n"
+      "d",
+      X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"), T(DEDENT), X_ID("d"), X_EOF);
+
+  /* Line with only spaces inside indented block */
+  SEQ("a\n"
+      "  b\n"
+      "      \n"
+      "  c\n"
+      "d",
+      X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"), T(DEDENT), X_ID("d"), X_EOF);
+
+  /* Multiple blank lines interspersed */
+  SEQ("a\n"
+      "\n"
+      "\n"
+      "  b\n"
+      "\n"
+      "  c\n"
+      "\n"
+      "d",
+      X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"), T(DEDENT), X_ID("d"), X_EOF);
+
+  /* Blank lines before dedent */
+  SEQ("a\n"
+      "  b\n"
+      "\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+}
+
+static void test_indent_with_comments(void) {
+  /* Line comment inside an indented block */
+  SEQ("a\n"
+      "  // line comment\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Line comment with arbitrary spaces must not change indentation */
+  SEQ("a\n"
+      "        // deeply indented comment\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Comment on line before dedented code */
+  SEQ("a\n"
+      "  b\n"
+      "  // trailing block comment\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Block comment on its own line */
+  SEQ("a\n"
+      "  /* block comment */\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+
+  /* Multi-line block comment on its own line */
+  SEQ("a\n"
+      "  /* comment\n"
+      "     spanning multiple\n"
+      "     lines */\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+}
+
+static void test_indent_in_parentheses(void) {
+  /* Line break inside parentheses does not emit INDENT or DEDENT */
+  SEQ("f(\n"
+      "  a,\n"
+      "  b\n"
+      ")",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(RPAREN), X_EOF);
+
+  /* Trailing comma before closing parenthesis on new line */
+  SEQ("f(\n"
+      "  a,\n"
+      "  b,\n"
+      ")",
+      X_ID("f"), T(LPAREN), X_ID("a"), T(COMMA), X_ID("b"), T(COMMA), T(RPAREN),
+      X_EOF);
+
+  /* Function call across lines inside an indented block */
+  SEQ("a\n"
+      "  f(\n"
+      "    x,\n"
+      "    y\n"
+      "  )\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(INDENT), X_ID("f"), T(LPAREN), X_ID("x"), T(COMMA),
+      X_ID("y"), T(RPAREN), X_ID("b"), T(DEDENT), X_ID("c"), X_EOF);
+}
+
+static void test_indent_invalid(void) {
+  /* Inconsistent dedent: 4 spaces -> 8 spaces -> 2 spaces (doesn't match 8, 4, 0) */
+  SEQ("a\n"
+      "    b\n"
+      "        c\n"
+      "  d",
+      X_ID("a"), T(INDENT), X_ID("b"), T(INDENT), X_ID("c"), X_ERR);
+
+  /* Inconsistent dedent: 4 spaces -> 2 spaces (doesn't match 4 or 0) */
+  SEQ("a\n"
+      "    b\n"
+      "  c",
+      X_ID("a"), T(INDENT), X_ID("b"), X_ERR);
+
+  /* Tab after spaces at line start */
+  SEQ("a\n"
+      "  \tb",
+      X_ID("a"), X_ERR);
+
+  /* Parentheses continuation: line indented equally to or less than logical line */
+  SEQ("f(\n"
+      "a)",
+      X_ID("f"), T(LPAREN), X_ERR);
+
+  SEQ("  f(\n"
+      "  a)",
+      T(INDENT), X_ID("f"), T(LPAREN), X_ERR);
+
+  SEQ("    f(\n"
+      "  a)",
+      T(INDENT), X_ID("f"), T(LPAREN), X_ERR);
+}
+
+static void test_indent_realistic_code(void) {
+  /* if-then-else construct with indented blocks */
+  SEQ("if x > 0 then\n"
+      "  val y = 1\n"
+      "else\n"
+      "  val y = 2",
+      X_KW(KEYWORD_IF), X_ID("x"), T(GT), X_INT(0), X_KW(KEYWORD_THEN),
+      T(INDENT), X_KW(KEYWORD_VAL), X_ID("y"), T(ASSIGN), X_INT(1), T(DEDENT),
+      X_KW(KEYWORD_ELSE),
+      T(INDENT), X_KW(KEYWORD_VAL), X_ID("y"), T(ASSIGN), X_INT(2), T(DEDENT),
+      X_EOF);
+
+  /* Function definition with while loop */
+  SEQ("def f(): Unit =\n"
+      "  var i = 0\n"
+      "  while i < 10 do\n"
+      "    i = i + 1\n"
+      "  return",
+      X_KW(KEYWORD_DEF), X_ID("f"), T(LPAREN), T(RPAREN), T(COLON),
+      X_KW(KEYWORD_UNIT), T(ASSIGN),
+      T(INDENT), X_KW(KEYWORD_VAR), X_ID("i"), T(ASSIGN), X_INT(0),
+      X_KW(KEYWORD_WHILE), X_ID("i"), T(LT), X_INT(10), X_KW(KEYWORD_DO),
+      T(INDENT), X_ID("i"), T(ASSIGN), X_ID("i"), T(PLUS), X_INT(1),
+      T(DEDENT), X_KW(KEYWORD_RETURN),
+      T(DEDENT), X_EOF);
+}
+
+static void test_indent_with_explicit_eol(void) {
+  TokenType old_skip = t_skip[0];
+  t_skip[0] = 0; /* Temporarily do not skip TOK_EOL */
+
+  SEQ("a\n"
+      "  b\n"
+      "c",
+      X_ID("a"), T(EOL), T(INDENT), X_ID("b"), T(EOL), T(DEDENT),
+      X_ID("c"), X_EOF);
+
+  t_skip[0] = old_skip;
+}
+
 /* ------------------------------------------------ extensions (planned) --- */
 
 /* BOOLTHEN, CONTROL, EXTKW add these keywords. `to`, `until`, `by` are NOT
@@ -237,8 +530,7 @@ static void test_extension_header(void) {
 int main(int argc, char **argv) {
   t_init(argc, argv);
   t_skip[0] = TOK_EOL;  
-  //t_skip[1] = TOK_INDENT;
-  t_skip[2] = TOK_DEDENT;
+  /* t_skip[1] = TOK_INDENT; and t_skip[2] = TOK_DEDENT; intentionally not skipped */
   RUN(test_operators_single);
   RUN(test_operators_longest_match);
   RUN(test_operators_in_expressions);
@@ -250,6 +542,16 @@ int main(int argc, char **argv) {
   RUN(test_block_comments_invalid);
   RUN(test_comments_vs_division);
   RUN(test_tabs_in_indentation);
+  RUN(test_indent_basic);
+  RUN(test_indent_nested);
+  RUN(test_dedent_multi_level);
+  RUN(test_dedent_at_eof);
+  RUN(test_indent_blank_lines);
+  RUN(test_indent_with_comments);
+  RUN(test_indent_in_parentheses);
+  RUN(test_indent_invalid);
+  RUN(test_indent_realistic_code);
+  RUN(test_indent_with_explicit_eol);
   RUN(test_ext_keywords);
   RUN(test_ext_keywords_are_not_overmatched);
   RUN(test_bool_operators);

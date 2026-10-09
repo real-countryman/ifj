@@ -34,7 +34,7 @@
 #define TOK_SEMI TYPE_SEMICOLON
 #define TOK_AT TYPE_AT
 #define TOK_DOT TYPE_DOT
-#define TOK_DEDENT (-121)
+#define TOK_DEDENT TYPE_DEDENT
 
 /* Extensions BOOLTHEN / CONTROL: not in scanner.h yet -> sentinels (RED).
  * Replace by your enumerators once they exist. */

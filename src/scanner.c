@@ -35,7 +35,7 @@ source_pos *get_source_pos() {
 
 int init_ht_keyword(htab_t *htab_ptr) {
 
-  //Next two arrays are static because hash table pairs points to them
+  // Next two arrays are static because hash table pairs points to them
   static Keyword keyword_array[KEYWORD_CNT] = {
       KEYWORD_DEF,    KEYWORD_DO,  KEYWORD_DOUBLE, KEYWORD_ELSE,   KEYWORD_IF,
       KEYWORD_IMPORT, KEYWORD_INT, KEYWORD_RETURN, KEYWORD_STRING, KEYWORD_THEN,
@@ -45,19 +45,19 @@ int init_ht_keyword(htab_t *htab_ptr) {
       "def",    "do",     "Double", "else", "if",  "import", "Int",
       "return", "String", "then",   "Unit", "val", "var",    "while"};
 
-
-  //Helper temporary variable to insert pairs
+  // Helper temporary variable to insert pairs
   htab_pair_t insert_pair;
 
   for (int pair = 0; pair < KEYWORD_CNT; pair++) {
-    
-    //Key is a string (char*) pointing to a member in keyword_keys
+
+    // Key is a string (char*) pointing to a member in keyword_keys
     insert_pair.key = keyword_keys[pair];
 
-    //Value is a void pointer pointing to a member in keyword_array => will require type casting
+    // Value is a void pointer pointing to a member in keyword_array => will
+    // require type casting
     insert_pair.value = &keyword_array[pair];
-    
-    //Insert the pair and check for errors
+
+    // Insert the pair and check for errors
     if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
       fprintf(stderr, "Could not insert key: %s\n", insert_pair.key);
       return INTERN_ERR;
@@ -108,12 +108,20 @@ int get_next_token(token_t *token_ptr) {
   int comment_depth = 0;
   bool comment_has_lf = false;
 
-  // Helper variables for keeping track of indents
+  // Helper variables for keeping track of indents/dedents
   static bool at_line_start = true;
   static int current_number_of_spaces = 0;
   static int indent_track[MAX_INDENTS] = {0};
   static int indent_latest = 0;
   static bool invalid_indent = false;
+  static int dedents = 0;
+
+  // A check to not lose dedents
+  if (dedents > 0) {
+    dedents--;
+    token_ptr->type = TYPE_DEDENT;
+    return EXIT_SUCCESS;
+  }
 
   // Variable for keeping position in source file
   source_pos *position_ptr = get_source_pos();
@@ -161,7 +169,7 @@ int get_next_token(token_t *token_ptr) {
           // If current number of spaces is higher than the latest indent value,
           // we count an indent
           if (current_number_of_spaces > indent_track[indent_latest]) {
-            if (indent_latest + 1 > MAX_INDENTS) {
+            if (indent_latest + 1 >= MAX_INDENTS) {
               fprintf(stderr, "Indent limit reached: %d\n", MAX_INDENTS);
               return INTERN_ERR;
             }
@@ -175,12 +183,26 @@ int get_next_token(token_t *token_ptr) {
             current_number_of_spaces = 0;
             return EXIT_SUCCESS;
           }
-          // TODO DEDENT
+
+          // Dedent
           else if (current_number_of_spaces < indent_track[indent_latest]) {
             while (indent_latest > 0 &&
                    current_number_of_spaces < indent_track[indent_latest]) {
               indent_latest--;
+              dedents++;
             }
+
+            // Verify number of spaces matches
+            if (current_number_of_spaces != indent_track[indent_latest]) {
+              return SCANNER_ERR;
+            }
+            ungetc(loaded_symbol, stdin);
+            position_ptr->col--;
+
+            current_number_of_spaces=0;
+            dedents--;
+            token_ptr->type = TYPE_DEDENT;
+            return EXIT_SUCCESS;
           }
           current_number_of_spaces = 0;
         }
@@ -199,6 +221,11 @@ int get_next_token(token_t *token_ptr) {
       }
       // EOF token
       else if (loaded_symbol == EOF) {
+        if (indent_latest > 0) {
+       indent_latest--;
+       token_ptr->type = TYPE_DEDENT;
+       return EXIT_SUCCESS;
+     }
         token_ptr->type = TYPE_EOF;
 
         // Reset
@@ -765,11 +792,13 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
+        at_line_start=true;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == EOF) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
+        at_line_start=true;
         return EXIT_SUCCESS;
       } else {
         continue;
@@ -839,6 +868,7 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
+        at_line_start=true;
         return EXIT_SUCCESS;
       }
       return SCANNER_ERR;
