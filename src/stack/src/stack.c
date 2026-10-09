@@ -28,12 +28,12 @@ void stack_push(stack_t *stack, stack_val_ptr_t val_ptr) {
   return stack;
 }
 
-htab_t *stack_get_top(stack_t *stack) {
+stack_val_ptr_t stack_get_top(stack_t *stack) {
   if (stack == NULL || stack->top == 0) {
     return NULL;
   }
 
-  return stack->htab_ptr[stack->top - 1];
+  return *(stack->val_ptr)[stack->top - 1];
 }
 
 htab_t *stack_pop(stack_t *stack) {
