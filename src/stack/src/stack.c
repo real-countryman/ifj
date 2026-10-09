@@ -69,6 +69,6 @@ void stack_destroy(stack_t *stack) {
     return;
   }
 
-  free(*(stack->val_ptr));
+  free(stack->val_ptr);
   free(stack);
 }
