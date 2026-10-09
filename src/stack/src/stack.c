@@ -19,17 +19,15 @@ stack_t *stack_init(size_t max_capacity) {
 
 void stack_push(stack_t *stack, stack_val_ptr_t val_ptr) {
   if (stack == NULL) {
-    return NULL;
+    return;
   }
 
   if (stack->top >= stack->max_capacity) {
     stack_double_capacity(stack);
   }
 
-  *(stack->val_ptr)[stack->top] = val_ptr;
+  stack->val_ptr[stack->top] = val_ptr;
   stack->top++;
-
-  return stack;
 }
 
 stack_val_ptr_t stack_get_top(stack_t *stack) {
