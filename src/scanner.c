@@ -2,7 +2,7 @@
 /**
  * @file src/scanner.c
  * @brief Implementation of lexer
- * @author Ha Pham & Michal Holeša
+ * @author Ha Pham <xphamha00> & Michal Holeša <xholesm00>
  */
 
 #include "scanner.h"
@@ -107,7 +107,6 @@ int get_next_token(token_t *token_ptr) {
   // Helper variables for block comments
   int comment_depth = 0;
   bool comment_has_lf = false;
-  bool after_comment = false;
 
   // Helper variables for keeping track of indents/dedents
   static bool at_line_start = true;
@@ -116,6 +115,11 @@ int get_next_token(token_t *token_ptr) {
   static int indent_latest = 0;
   static bool invalid_indent = false;
   static int dedents = 0;
+  bool after_comment = false;
+
+  // Helper variables for handling parentheses
+  static int paren_depth = 0;
+  static int logic_indent = 0;
 
   // A check to not lose dedents
   if (dedents > 0) {
@@ -154,7 +158,7 @@ int get_next_token(token_t *token_ptr) {
           position_ptr->col = 0;
           position_ptr->row++;
           continue;
-          // Indent check only after
+          // Possible comment line
         } else if (loaded_symbol == '/') {
           after_comment = true;
           current_state = FIRST_SLASH;
@@ -175,53 +179,68 @@ int get_next_token(token_t *token_ptr) {
 
           at_line_start = false;
 
-          // If current number of spaces is higher than the latest indent value,
-          // we count an indent
-          if (current_number_of_spaces > indent_track[indent_latest]) {
-            if (indent_latest + 1 >= MAX_INDENTS) {
-              fprintf(stderr, "Indent limit reached: %d\n", MAX_INDENTS);
-              return INTERN_ERR;
-            }
-            indent_latest++;
-            indent_track[indent_latest] = current_number_of_spaces;
-
-            ungetc(loaded_symbol, stdin);
-            position_ptr->col--;
-
-            token_ptr->type = TYPE_INDENT;
-            current_number_of_spaces = 0;
-            return EXIT_SUCCESS;
-          }
-
-          // Dedent
-          else if (current_number_of_spaces < indent_track[indent_latest]) {
-            while (indent_latest > 0 &&
-                   current_number_of_spaces < indent_track[indent_latest]) {
-              indent_latest--;
-              dedents++;
-            }
-
-            // Verify number of spaces matches
-            if (current_number_of_spaces != indent_track[indent_latest]) {
+          if (paren_depth > 0) {
+            // Must be indented more than the start of logical line
+            if (current_number_of_spaces <= logic_indent)
               return SCANNER_ERR;
-            }
-            ungetc(loaded_symbol, stdin);
-            position_ptr->col--;
-
             current_number_of_spaces = 0;
-            dedents--;
-            token_ptr->type = TYPE_DEDENT;
-            return EXIT_SUCCESS;
+          } else {
+            logic_indent = current_number_of_spaces; // Remember indentation of
+                                                     // logical line
+
+            // If current number of spaces is higher than the latest indent
+            // value, we count an indent
+            if (current_number_of_spaces > indent_track[indent_latest]) {
+              if (indent_latest + 1 >= MAX_INDENTS) {
+                fprintf(stderr, "Indent limit reached: %d\n", MAX_INDENTS);
+                return INTERN_ERR;
+              }
+              indent_latest++;
+              indent_track[indent_latest] = current_number_of_spaces;
+
+              ungetc(loaded_symbol, stdin);
+              position_ptr->col--;
+
+              token_ptr->type = TYPE_INDENT;
+              current_number_of_spaces = 0;
+              return EXIT_SUCCESS;
+            }
+
+            // Dedent
+            else if (current_number_of_spaces < indent_track[indent_latest]) {
+              while (indent_latest > 0 &&
+                     current_number_of_spaces < indent_track[indent_latest]) {
+                indent_latest--;
+                dedents++;
+              }
+
+              // Verify number of spaces matches
+              if (current_number_of_spaces != indent_track[indent_latest]) {
+                return SCANNER_ERR;
+              }
+              ungetc(loaded_symbol, stdin);
+              position_ptr->col--;
+
+              current_number_of_spaces = 0;
+              dedents--;
+              token_ptr->type = TYPE_DEDENT;
+              return EXIT_SUCCESS;
+            }
+            current_number_of_spaces = 0;
           }
-          current_number_of_spaces = 0;
         }
       }
 
       if (loaded_symbol == '\n') {
         at_line_start = true;
-        token_ptr->type = TYPE_LF;
         position_ptr->col = 0;
         position_ptr->row++;
+        if (paren_depth > 0) {
+          current_number_of_spaces = 0;
+          invalid_indent = false;
+          continue;
+        }
+        token_ptr->type = TYPE_LF;
         return EXIT_SUCCESS;
       }
       // Skip spaces - start
@@ -243,6 +262,9 @@ int get_next_token(token_t *token_ptr) {
         current_number_of_spaces = 0;
         indent_latest = 0;
         indent_track[0] = 0;
+        after_comment = false;
+        paren_depth = 0;
+        logic_indent = 0;
         return EXIT_SUCCESS;
       }
       // Identifier
@@ -302,9 +324,12 @@ int get_next_token(token_t *token_ptr) {
         current_state = EXCLAMATION_MARK;
         continue;
       } else if (loaded_symbol == '(') {
+        paren_depth++;
         token_ptr->type = TYPE_LPAREN;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == ')') {
+        if (paren_depth > 0)
+          paren_depth--;
         token_ptr->type = TYPE_RPAREN;
         return EXIT_SUCCESS;
       } else if (loaded_symbol == ':') {
@@ -320,7 +345,7 @@ int get_next_token(token_t *token_ptr) {
         int next = getchar();
         if (next != EOF)
           ungetc(next, stdin);
-        if (!(isalpha(next)) || next == '_')
+        if (!(isalpha(next) || next == '_'))
           return SCANNER_ERR;
         token_ptr->type = TYPE_AT;
         return EXIT_SUCCESS;
@@ -807,8 +832,10 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
-        // Line contains only the comment
-        if (at_line_start) {
+
+        // Line contains only the comment or inside parentheses
+        if (at_line_start || paren_depth > 0) {
+          at_line_start = true;
           current_number_of_spaces = 0;
           invalid_indent = false;
           after_comment = false;
@@ -885,7 +912,8 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
-        if (at_line_start) {
+        if (at_line_start || paren_depth > 0) {
+          at_line_start = true;
           current_number_of_spaces = 0;
           invalid_indent = false;
           after_comment = false;

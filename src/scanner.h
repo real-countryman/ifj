@@ -1,7 +1,7 @@
 /**
  * @file src/scanner.h
  * @brief Header file for scanner, defines interface for lexical analysis
- * @author Ha Pham
+ * @author Ha Pham <xphamha00> & Michal Holeša <xholesm00>
  */
 
 #ifndef _SCANNER_H
