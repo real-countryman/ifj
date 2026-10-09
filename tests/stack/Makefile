@@ -1,23 +1,30 @@
-# Build and run the stack tests.  Usage (from root/tests/stack): make test
-CC      ?= gcc
+# Run from root/tests/stack:   make test
+CC      := gcc
 ROOT    := ../..
-STACK   := $(ROOT)/src/stack
-
-# Add further .c files here if safe_alloc_utils.h needs one at link time.
-SRCS    := $(STACK)/src/stack.c test_stack.c
-
+SRC_DIR := $(ROOT)/src/stack
 CFLAGS  := -std=c11 -Wall -Wextra -Wpedantic -g -O0 \
-           -fsanitize=address,undefined -fno-omit-frame-pointer \
-           -I$(STACK)/include $(shell pkg-config --cflags check)
+           -I$(SRC_DIR)/include $(shell pkg-config --cflags check)
 LDLIBS  := $(shell pkg-config --libs check)
 
-test_stack: $(SRCS)
-	$(CC) $(CFLAGS) $(SRCS) -o $@ $(LDLIBS)
+# Optional: make test SAN=1  (AddressSanitizer + UBSan; catches leaks/overflows)
+ifdef SAN
+CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+endif
 
-test: test_stack
-	./test_stack
+BUILD := build
+BIN   := $(BUILD)/test_stack
+
+.PHONY: all test clean
+all: $(BIN)
+
+$(BIN): test_stack.c $(SRC_DIR)/src/stack.c | $(BUILD)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
+
+$(BUILD):
+	mkdir -p $@
+
+test: $(BIN)
+	CK_FORK=yes ./$(BIN)
 
 clean:
-	rm -f test_stack
-
-.PHONY: test clean
+	rm -rf $(BUILD)
