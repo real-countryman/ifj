@@ -64,6 +64,10 @@ size_t stack_stored_cnt(stack_t *stack) {
 }
 
 void stack_destroy(stack_t *stack) {
+  if (stack == NULL) {
+    return;
+  }
+
   free(*(stack->val_ptr));
   free(stack);
 }
