@@ -1,14 +1,14 @@
 // Author: Dávid Novák
 
-#include "./stack.h"
-
 #ifndef STACK_P_H__
 #define STACK_P_H__
+
+#include "./stack.h"
 
 struct stack {
   size_t max_capacity;
   size_t top;
-  stack_val_ptr_t *val_ptr[]; // void **
+  stack_val_ptr_t *val_ptr; // void **
 };
 
 /**
