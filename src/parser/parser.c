@@ -1,23 +1,32 @@
 // author: Marek Ivan
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>
+#include <string.h>
+
+#include "error.h"
 #include "parser.h"
 #include "scanner.h"
-#include "token_names.h"
+
 
 // Current lookahead token
-static Token current_token;
+static token_t current_token = {.type = TYPE_EOF};
 
-// Forward declarations
+// Token handling
 static void advance_token(void);
+static void syntax_error(const char *msg);
+static bool is_keyword(Keyword kw);
 static void match(TokenType expected);
-static void match_keyword(Keyword expected_kw);
-static void parse_program_structure(void);
-static void parse_statement_list(void);
+static void match_keyword(Keyword kw);
+static void match_identifier_named(const char *name);
+static void match_end_of_line(void);
+static void match_statement_end(void);
 
+// Grammar rules
+static void parse_program_structure(void);
 static void parse_function_def(void);
+static void parse_type(void);
 
 // Entry point for syntactic analysis
 int parse_program(void) {
@@ -28,27 +37,70 @@ int parse_program(void) {
 
 // Fetches the next token from the lexer
 static void advance_token(void) {
-    // current_token = get_next_token();
+    
+    if (current_token.type == TYPE_IDENTIFIER || current_token.type == TYPE_STRING) {
+        free(current_token.att.string);
+    }
+
+    current_token.att.string = NULL;
+
+    int rc = get_next_token(&current_token);
+        if (rc != EXIT_SUCCESS) {
+    exit(rc);
+  }
 }
+
+static void syntax_error(const char *msg) {
+  source_pos *pos = get_source_pos();
+  fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
+  exit(SYNTAX_ERR);
+}
+
+static bool is_keyword(Keyword kw) {
+  return current_token.type == TYPE_KEYWORD && current_token.att.keyword == kw;
+}
+
+
 
 // Matches a standard token, or exits with a syntax error
 static void match(TokenType expected) {
-    if (current_token.type == expected) {
-        advance_token();
-    } else {
-        fprintf(stderr, "Syntax error: unexpected token encountered!\n");
-        exit(ERR_SYNTAX);
-    }
+  if (current_token.type != expected) {
+    syntax_error("unexpected token");
+  }
+  advance_token();
 }
 
 // Matches a keyword token, or exits with a syntax error
-static void match_keyword(Keyword expected_kw) {
-    if (current_token.type == TYPE_KEYWORD && current_token.keyword == expected_kw) {
-        advance_token();
-    } else {
-        fprintf(stderr, "Syntax error: unexpected keyword encountered!\n");
-        exit(ERR_SYNTAX);
-    }
+static void match_keyword(Keyword kw) {
+  if (!is_keyword(kw)) {
+    syntax_error("unexpected keyword");
+  }
+  advance_token();
+}
+
+static void match_identifier_named(const char *name) {
+  if (current_token.type != TYPE_IDENTIFIER ||
+      strcmp(current_token.att.string, name) != 0) {
+    syntax_error("unexpected identifier");
+  }
+  advance_token();
+}
+
+static void match_end_of_line(void) {
+  if (current_token.type == TYPE_LF) {
+    advance_token();
+  } else if (current_token.type != TYPE_EOF) {
+    syntax_error("expected end of line");
+  }
+}
+
+static void parse_type(void) {
+  if (is_keyword(KEYWORD_INT) || is_keyword(KEYWORD_DOUBLE) ||
+      is_keyword(KEYWORD_STRING) || is_keyword(KEYWORD_UNIT)) {
+    advance_token();
+  } else {
+    syntax_error("expected type (Int, Double, String or Unit)");
+  }
 }
 
 // Parses the mandatory prologue and top-level function definitions
@@ -58,43 +110,50 @@ static void parse_program_structure(void) {
     while (current_token.type == TOK_EOL) {
         advance_token();
     }    
-
     // Mandatory prologue: import ifj26.*
     match_keyword(KEYWORD_IMPORT);
-    match(TOK_IDENTIFIER);
-    match(TOK_DOT);
-    match(TOK_STAR);
-    match(TOK_EOL);
+    match_identifier_named("ifj26");
+    match(TYPE_DOT);
+    match(TYPE_MUL);
+    match_end_of_line();
 
     // Main loop for top-level scope (functions only)
     while (current_token.type != TOK_EOF) {
         // Skip blank lines between functions
         if (current_token.type == TOK_EOL) {
             advance_token();
-            continue;
-        }
+        } else if (is_keyword(KEYWORD_DEF)) {
+            advance_token();
+            parse_function_def();    
+        } else if (current_token.type == TYPE_AT) {
+            advance_token();
+            match_identifier_named("main");
 
-        // Standard function definition (def)
-        if (match_keyword(KEYWORD_DEF)) {
+            if (current_token.type == TYPE_LF) {
+                advance_token();
+            }
+            match_keyword(KEYWORD_DEF);
             parse_function_def();
-        }
-        // Annotated function definition (e.g., @main def)
-        else if (current_token.type == TOK_AT) {
-            match(TOK_AT);
-            match(TOK_IDENTIFIER);        
-            match_keyword(KEYWORD_DEF);   
-            parse_function_def();
-        }
-        else {
-            fprintf(stderr, "Syntax error: expected function definition at top level!\n");
-            exit(ERR_SYNTAX);
+        } else {
+            syntax_error("expected function definition at top level");
         }
     }
 }
 
 // Parses a function definition (header and body)
 static void parse_function_def(void) {
-    // TODO: Implement function signature and body parsing
+   
+    match(TYPE_IDENTIFIER);
+    match(TYPE_LPAREN);
+
+    match(TYPE_RPAREN);
+
+    if (current_token.type == TYPE_COLON) {
+        advance_token();
+        parse_type();
+    }
+
+    match(TYPE_ASSIGN);
 }
 
 // Parses a list of statements within a block/function body

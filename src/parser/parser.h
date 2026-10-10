@@ -5,12 +5,11 @@
 
 #include <stdio.h>
 #include <stdbool.h>
-#include "scanner.h" // Parser needs to work with tokens from the lexer
+#include "scanner.h"
+#include "error.h" // Parser needs to work with tokens from the lexer
 
 
 #define PARSER_OK             0  // Success
-#define ERR_SYNTAX            2  // Syntax error (Wrong syntax, missing prologue, structure)
-#define ERR_INTERNAL         99  // Internal compiler error (e.g., memory allocation failure)
 
 /**
  * Starts the syntactic analysis of the program.
