@@ -35,7 +35,7 @@ htab_t *htab_init(size_t size) {
 
   tab->bucket_cnt = bucket_cnt;
 
-  tab->alloc_list = init_alloc_list();
+  tab->alloc_list = allocator_init();
 
   return tab;
 }
@@ -45,7 +45,7 @@ htab_value_ptr_t realloc_and_memcpy_helper(htab_t *tab,
                                            htab_value_ptr_t data_to_cpy,
                                            size_t val_size_bytes) {
 
-  if (remove_ptr(tab->alloc_list, old_ptr) == EXIT_FAILURE) {
+  if (allocator_remove_ptr(tab->alloc_list, old_ptr) == EXIT_FAILURE) {
     old_ptr =
         NULL; // if the pointer is not owned by the table, don't realloc old_ptr
   }
@@ -55,7 +55,7 @@ htab_value_ptr_t realloc_and_memcpy_helper(htab_t *tab,
   SAFE_REALLOC(new_value, old_ptr, val_size_bytes);
   memcpy(new_value, data_to_cpy, val_size_bytes);
 
-  insert_alloc_list(new_value, tab->alloc_list);
+  allocator_insert(new_value, tab->alloc_list);
 
   return new_value;
 }
@@ -84,7 +84,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
         if (val_size_bytes != 0) { // alloc if val_size_bytes != 0
           SAFE_CALLOC(cur_item->key_val.value, 1,
                       val_size_bytes); // allocate value
-          insert_alloc_list(cur_item->key_val.value, tab->alloc_list);
+          allocator_insert(cur_item->key_val.value, tab->alloc_list);
 
           memcpy(cur_item->key_val.value, value,
                  val_size_bytes); // copy bytes to *value from value parameter
@@ -227,7 +227,7 @@ void htab_destroy(htab_t *tab) {
     return;
   }
 
-  free_all(tab->alloc_list);
+  allocator_free_all(tab->alloc_list);
 
   free(tab);
 }
