@@ -49,9 +49,7 @@ htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
 }
 
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
-  if (tab == NULL || tab->bucket_cnt == 0 ||
-      tab->bucket_cnt ==
-          tab->stored_cnt) { // can't insert into empty or full table
+  if (tab == NULL || tab->bucket_cnt == 0) { // can't insert into empty or full table
     return false;
   }
 
