@@ -612,9 +612,161 @@ static void test_extension_header(void) {
       X_EOF);
 }
 
+/* ---------------------------------------- source position (row/col) tests ---
+ *
+ * Convention checked here (1-based row and column):
+ *   After get_next_token() returns, get_source_pos() holds the row and column
+ *   of the LAST CHARACTER CONSUMED by that token. A look-ahead character that
+ *   was pushed back with ungetc() does not count.
+ *     - identifier / number / string: column of its last character (for a
+ *       string that is the closing quote)
+ *     - LF token: (next row, 0), i.e. "before the first character" of the line
+ *     - INDENT / DEDENT: col = number of leading spaces consumed
+ *       (DEDENT to column 0 -> col 0); row = row of the new line
+ *
+ * The scanner keeps the position in a static variable that it never resets, so
+ * every case resets it to (1, 0) itself. Cases that are not about the first
+ * line start with a blank line ("\n"), so a defect in the first-line column does
+ * not hide other defects (rows below are therefore shifted by one).
+ */
+typedef struct {
+  int type;
+  int row; /* NOPOS = do not check */
+  int col;
+} pos_exp_t;
+
+#define NOPOS (-1)
+#define P(type, row, col) {(int)(type), (row), (col)}
+
+static void pos_seq_body(const char *src, const pos_exp_t *e, size_t n) {
+  t_begin(src);
+  lex_feed(src);
+  source_pos *p = get_source_pos();
+  p->row = 1;
+  p->col = 0;
+  for (size_t i = 0; i < n && !t_case_bad; i++) {
+    token_t t;
+    t_tok = (int)i;
+    int rc = lex_next(&t);
+    EXPECT_INT(rc, EXIT_SUCCESS);
+    if (rc != EXIT_SUCCESS)
+      return;
+    EXPECT_INT(t.type, e[i].type);
+    if (lex_owns_string(&t))
+      free(t.att.string);
+    if (e[i].row != NOPOS)
+      EXPECT_INT(p->row, e[i].row);
+    if (e[i].col != NOPOS)
+      EXPECT_INT(p->col, e[i].col);
+  }
+}
+
+static void pos_seq(const char *src, const pos_exp_t *e, size_t n) {
+  pos_seq_body(src, e, n);
+  lex_reset_scanner();
+}
+
+/* POS("source", P(token_type, row, col), ...)  -> one test case */
+#define POS(src, ...)                                                          \
+  do {                                                                         \
+    const pos_exp_t pos_[] = {__VA_ARGS__};                                    \
+    pos_seq((src), pos_, sizeof pos_ / sizeof pos_[0]);                        \
+  } while (0)
+
+/* The scanner increments col BEFORE it handles a character, so before the
+ * first character is read the position must be (row 1, col 0). This group
+ * must run before any other group (they overwrite the position), so it is the
+ * first RUN in main(). */
+static void test_pos_initial_value(void) {
+  source_pos *p = get_source_pos();
+  t_begin("initial position, before any character was read");
+  EXPECT_INT(p->row, 1);
+  EXPECT_INT(p->col, 0);
+}
+
+/* The very first line: the column counter must start "before" column 1. */
+static void test_pos_first_line(void) {
+  POS("ab cd\n", P(TYPE_IDENTIFIER, 1, 2), P(TYPE_IDENTIFIER, 1, 5),
+      P(TOK_EOL, 2, 0));
+  POS("+ -\n", P(TOK_PLUS, 1, 1), P(TOK_MINUS, 1, 3), P(TOK_EOL, 2, 0));
+  POS("a<=b\n", P(TYPE_IDENTIFIER, 1, 1), P(TOK_LE, 1, 3),
+      P(TYPE_IDENTIFIER, 1, 4), P(TOK_EOL, 2, 0));
+}
+
+static void test_pos_numbers(void) {
+  POS("\n0 1\n", P(TYPE_INT, 2, 1), P(TYPE_INT, 2, 3), P(TOK_EOL, 3, 0));
+  POS("\n0.5 0\n", P(TYPE_DOUBLE, 2, 3), P(TYPE_INT, 2, 5), P(TOK_EOL, 3, 0));
+  POS("\n12 3.5 7e2\n", P(TYPE_INT, 2, 2), P(TYPE_DOUBLE, 2, 6),
+      P(TYPE_DOUBLE, 2, 10), P(TOK_EOL, 3, 0));
+  /* d/D suffix: the look-ahead character after the suffix is pushed back */
+  POS("\n1.5d x\n", P(TYPE_DOUBLE, 2, 4), P(TYPE_IDENTIFIER, 2, 6),
+      P(TOK_EOL, 3, 0));
+  POS("\n1e3D\n", P(TYPE_DOUBLE, 2, 4), P(TOK_EOL, 3, 0));
+}
+
+static void test_pos_strings(void) {
+  POS("\n\"\" x\n", P(TYPE_STRING, 2, 2), P(TYPE_IDENTIFIER, 2, 4),
+      P(TOK_EOL, 3, 0));
+  /* multi-line literals: row and column must follow the newlines inside */
+  POS("\n\"ab\" \"\"\"c\nd\"\"\" z\n", P(TYPE_STRING, 2, 4),
+      P(TYPE_STRING, 3, 4), P(TYPE_IDENTIFIER, 3, 6), P(TOK_EOL, 4, 0));
+  /* newline right after a single '"' inside the literal */
+  POS("\n\"\"\"a\"\nb\"\"\"\n", P(TYPE_STRING, 3, 4), P(TOK_EOL, 4, 0));
+  /* empty lines inside the literal */
+  POS("\n\"\"\"\n\n\"\"\" x\n", P(TYPE_STRING, 4, 3), P(TYPE_IDENTIFIER, 4, 5),
+      P(TOK_EOL, 5, 0));
+}
+
+static void test_pos_indent_dedent(void) {
+  POS("\na\n  b\nc\n", P(TYPE_IDENTIFIER, 2, 1), P(TOK_EOL, 3, 0),
+      P(TOK_INDENT, 3, 2), P(TYPE_IDENTIFIER, 3, 3), P(TOK_EOL, 4, 0),
+      P(TOK_DEDENT, 4, 0), P(TYPE_IDENTIFIER, 4, 1), P(TOK_EOL, 5, 0));
+  /* two levels closed at once: two DEDENTs at the same position */
+  POS("\na\n  b\n    c\nd\n", P(TYPE_IDENTIFIER, 2, 1), P(TOK_EOL, 3, 0),
+      P(TOK_INDENT, 3, 2), P(TYPE_IDENTIFIER, 3, 3), P(TOK_EOL, 4, 0),
+      P(TOK_INDENT, 4, 4), P(TYPE_IDENTIFIER, 4, 5), P(TOK_EOL, 5, 0),
+      P(TOK_DEDENT, 5, 0), P(TOK_DEDENT, 5, 0), P(TYPE_IDENTIFIER, 5, 1),
+      P(TOK_EOL, 6, 0));
+}
+
+/* A line break inside parentheses is not an EOL, but rows keep counting. */
+static void test_pos_parentheses(void) {
+  POS("\nf(\n  a,\n  b\n  )\nx\n", P(TYPE_IDENTIFIER, 2, 1),
+      P(TOK_LPAREN, 2, 2), P(TYPE_IDENTIFIER, 3, 3), P(TOK_COMMA, 3, 4),
+      P(TYPE_IDENTIFIER, 4, 3), P(TOK_RPAREN, 5, 3), P(TOK_EOL, 6, 0),
+      P(TYPE_IDENTIFIER, 6, 1), P(TOK_EOL, 7, 0));
+}
+
+static void test_pos_comments(void) {
+  POS("\na // c\nb /* d */ e\n/* x\ny */\nf\n", P(TYPE_IDENTIFIER, 2, 1),
+      P(TOK_EOL, 3, 0), P(TYPE_IDENTIFIER, 3, 1), P(TYPE_IDENTIFIER, 3, 11),
+      P(TOK_EOL, 4, 0), P(TYPE_IDENTIFIER, 6, 1), P(TOK_EOL, 7, 0));
+}
+
+/* ------------------------------------------------ non-position regressions */
+
+/* '\r' of a CRLF line ending must not make an empty line look like a dedent. */
+static void test_crlf_blank_line_inside_block(void) {
+  SEQ("a\n  b\r\n\r\n  c\r\nd\r\n", X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"),
+      T(DEDENT), X_ID("d"), X_EOF);
+  SEQ("a\r\n  b\r\n  \r\n  c\r\n", X_ID("a"), T(INDENT), X_ID("b"), X_ID("c"),
+      T(DEDENT), X_EOF);
+}
+
+/* A double ending with d/D is complete; a digit right behind it is an error
+ * (like a letter or '_'), not a second token. */
+static void test_double_suffix_followed_by_digit(void) {
+  SEQ("1.5d3", X_ERR);
+  SEQ("1e2d9", X_ERR);
+  SEQ(".5D7", X_ERR);
+  SEQ("1.5d+2", X_DBL(1.5), T(PLUS), X_INT(2), X_EOF);
+  SEQ("1.5d)", X_DBL(1.5), T(RPAREN), X_EOF);
+}
+
 int main(int argc, char **argv) {
   t_init(argc, argv);
   t_skip[0] = TOK_EOL;  
+  RUN(test_pos_initial_value); /* must stay the first RUN */
   /* t_skip[1] = TOK_INDENT; and t_skip[2] = TOK_DEDENT; intentionally not skipped */
   RUN(test_operators_single);
   RUN(test_operators_longest_match);
@@ -643,6 +795,14 @@ int main(int argc, char **argv) {
   RUN(test_indent_invalid);
   RUN(test_indent_realistic_code);
   RUN(test_indent_with_explicit_eol);
+  RUN(test_pos_first_line);
+  RUN(test_pos_numbers);
+  RUN(test_pos_strings);
+  RUN(test_pos_indent_dedent);
+  RUN(test_pos_parentheses);
+  RUN(test_pos_comments);
+  RUN(test_crlf_blank_line_inside_block);
+  RUN(test_double_suffix_followed_by_digit);
   RUN(test_ext_keywords);
   RUN(test_ext_keywords_are_not_overmatched);
   RUN(test_bool_operators);
