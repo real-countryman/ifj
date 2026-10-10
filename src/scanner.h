@@ -40,8 +40,8 @@ typedef enum {
   TYPE_NEQ,
   TYPE_ASSIGN,
   TYPE_LPAREN,
-  TYPE_RPAREN
-
+  TYPE_RPAREN,
+TYPE_NOT
 } TokenType;
 
 typedef enum {
@@ -59,12 +59,23 @@ typedef enum {
   KEYWORD_VAL,
   KEYWORD_VAR,
   KEYWORD_WHILE,
+  KEYWORD_CASE,
+  KEYWORD_CLASS,
+  KEYWORD_MATCH,
+  KEYWORD_TYPE,
+  KEYWORD_LIST,
+  KEYWORD_BOOLEAN,
+  KEYWORD_TRUE,
+  KEYWORD_FALSE,
+  KEYWORD_FOR, 
+  KEYWORD_EXTENSION
 } Keyword;
 
 typedef enum {
   START,
   // Identifier
   STATE_IDENTIFIER,
+  STATE_UNDERSCORE,
   // Operator
   GREATER_THAN,
   LESS_THAN,
@@ -102,7 +113,7 @@ typedef enum {
   BLOCK_COM_END
 } State;
 
-#define KEYWORD_CNT 14
+#define KEYWORD_CNT 24
 #define KEYWORD_SIZE 4
 #define ASCII_MIN_PRINTABLE 32
 typedef union {

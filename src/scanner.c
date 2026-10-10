@@ -34,35 +34,41 @@ source_pos *get_source_pos() {
 }
 
 int init_ht_keyword(htab_t *htab_ptr) {
+    // Next two arrays are static because hash table pairs points to them
+    static Keyword keyword_array[KEYWORD_CNT] = {
+      KEYWORD_DEF,     KEYWORD_DO,    KEYWORD_DOUBLE, KEYWORD_ELSE,
+      KEYWORD_IF,      KEYWORD_IMPORT, KEYWORD_INT,    KEYWORD_RETURN,
+      KEYWORD_STRING,  KEYWORD_THEN,  KEYWORD_UNIT,   KEYWORD_VAL,
+      KEYWORD_VAR,     KEYWORD_WHILE, KEYWORD_CASE,   KEYWORD_CLASS,
+      KEYWORD_MATCH,   KEYWORD_TYPE,  KEYWORD_LIST,   KEYWORD_BOOLEAN,
+      KEYWORD_TRUE,    KEYWORD_FALSE, KEYWORD_FOR,    KEYWORD_EXTENSION};
 
-  // Next two arrays are static because hash table pairs points to them
-  static Keyword keyword_array[KEYWORD_CNT] = {
-      KEYWORD_DEF,    KEYWORD_DO,  KEYWORD_DOUBLE, KEYWORD_ELSE,   KEYWORD_IF,
-      KEYWORD_IMPORT, KEYWORD_INT, KEYWORD_RETURN, KEYWORD_STRING, KEYWORD_THEN,
-      KEYWORD_UNIT,   KEYWORD_VAL, KEYWORD_VAR,    KEYWORD_WHILE};
+      static htab_key_t keyword_keys[KEYWORD_CNT] = {
+      "def",     "do",    "Double", "else",
+      "if",      "import", "Int",    "return",
+      "String",  "then",  "Unit",   "val",
+      "var",     "while", "case",   "class",
+      "match",   "type",  "List",   "Boolean",
+      "true",    "false", "for",    "extension"};
 
-  static htab_key_t keyword_keys[KEYWORD_CNT] = {
-      "def",    "do",     "Double", "else", "if",  "import", "Int",
-      "return", "String", "then",   "Unit", "val", "var",    "while"};
+    // Helper temporary variable to insert pairs
+    htab_pair_t insert_pair;
 
-  // Helper temporary variable to insert pairs
-  htab_pair_t insert_pair;
+    for (int pair = 0; pair < KEYWORD_CNT; pair++) {
 
-  for (int pair = 0; pair < KEYWORD_CNT; pair++) {
+        // Key is a string (char*) pointing to a member in keyword_keys
+        insert_pair.key = keyword_keys[pair];
 
-    // Key is a string (char*) pointing to a member in keyword_keys
-    insert_pair.key = keyword_keys[pair];
+        // Value is a void pointer pointing to a member in keyword_array => will
+        // require type casting
+        insert_pair.value = &keyword_array[pair];
 
-    // Value is a void pointer pointing to a member in keyword_array => will
-    // require type casting
-    insert_pair.value = &keyword_array[pair];
-
-    // Insert the pair and check for errors
-    if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
+        // Insert the pair and check for errors
+        if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
       fprintf(stderr, "Could not insert key: %s\n", insert_pair.key);
       return INTERN_ERR;
+        }
     }
-  }
   return EXIT_SUCCESS;
 }
 
@@ -269,8 +275,14 @@ int get_next_token(token_t *token_ptr) {
         logic_indent = 0;
         return EXIT_SUCCESS;
       }
+
+      else if (loaded_symbol == '_') {
+        append_char_dstring(&dynamic_string, loaded_symbol);
+        current_state = STATE_UNDERSCORE;
+        continue;
+      }
       // Identifier
-      else if (loaded_symbol == '_' || isalpha(loaded_symbol)) {
+      else if (isalpha(loaded_symbol)) {
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = STATE_IDENTIFIER;
         continue;
@@ -398,7 +410,8 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_NEQ;
         return EXIT_SUCCESS;
       } else {
-        return SCANNER_ERR;
+        token_ptr->type = TYPE_NOT;
+        return EXIT_SUCCESS;
       }
 
       // Identifier
@@ -431,6 +444,14 @@ int get_next_token(token_t *token_ptr) {
           return INTERN_ERR;
 
         return EXIT_SUCCESS;
+      }
+    case STATE_UNDERSCORE:
+      if (isalnum(loaded_symbol) || loaded_symbol == '_') {
+        current_state = STATE_IDENTIFIER;
+        append_char_dstring(&dynamic_string, loaded_symbol);
+        continue;
+      } else {
+        return SCANNER_ERR;
       }
       // Digits
 
