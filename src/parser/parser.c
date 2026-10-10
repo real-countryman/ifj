@@ -27,6 +27,7 @@ static void match_statement_end(void);
 static void parse_program_structure(void);
 static void parse_function_def(void);
 static void parse_type(void);
+static void parse_param(void);
 
 // Entry point for syntactic analysis
 int parse_program(void) {
@@ -103,6 +104,12 @@ static void parse_type(void) {
   }
 }
 
+static void parse_param(void) {
+    match(TYPE_IDENTIFIER);
+    match(TYPE_COLON);
+    parse_type();
+}
+
 // Parses the mandatory prologue and top-level function definitions
 static void parse_program_structure(void) {
     
@@ -145,6 +152,18 @@ static void parse_function_def(void) {
    
     match(TYPE_IDENTIFIER);
     match(TYPE_LPAREN);
+
+    if (current_token.type != TYPE_RPAREN){
+        parse_param();
+        
+        while (current_token.type == TYPE_SEPERATOR) {
+            advance_token();
+            if (current_token.type == TYPE_RPAREN) {
+                break;
+            }
+            parse_param();
+        }
+    }
 
     match(TYPE_RPAREN);
 
