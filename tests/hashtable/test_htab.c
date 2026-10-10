@@ -627,6 +627,113 @@ START_TEST(test_regression_delete_missing_key_does_not_change_table) {
 }
 END_TEST
 
+
+/* ------------------------------------------------------------------ */
+/* Tombstone / probe-chain tests                                      */
+/* ------------------------------------------------------------------ */
+
+/* Every bucket has been used and then freed again. Lookups and deletes of
+ * absent keys must terminate and report "not found", and the table must stay
+ * usable. htab_init(1) gives a very small table, so this saturates it. */
+START_TEST(test_tombstones_every_bucket_used_then_deleted) {
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  /* Fill the table completely: keep inserting until it refuses. */
+  size_t n = 0;
+  while (n < MAX_KEYS && put_int(t, key_at(n), (int)n)) {
+    n++;
+  }
+  ck_assert_int_ge(n, 1);
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+
+  ck_assert_ptr_null(htab_find(t, "absent"));
+  ck_assert(!htab_delete(t, "absent"));
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_ptr_null(htab_find(t, key_at(i)));
+  }
+
+  ck_assert(put_int(t, "fresh", 1));
+  ck_assert_int_eq(get_int(t, "fresh"), 1);
+  htab_destroy(t);
+}
+END_TEST
+
+/* A key stored behind a deleted key on the same probe chain must stay
+ * reachable: find/delete must skip deleted entries, not stop at them.
+ * Keys are brute-forced so that at least some of them collide. */
+START_TEST(test_tombstones_find_continues_past_deleted_entries) {
+  const size_t n = 60;
+  htab_t *t = htab_init(n);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(put_int(t, key_at(i), (int)i));
+  }
+  /* Delete the first 2/3 of the keys; the rest may sit behind them. */
+  for (size_t i = 0; i < 40; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+  for (size_t i = 40; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+  for (size_t i = 40; i < n; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+  htab_destroy(t);
+}
+END_TEST
+
+/* Deleting and re-inserting a different key into a crowded table must never
+ * make another existing key disappear or change its value. */
+START_TEST(test_tombstones_reuse_does_not_corrupt_neighbours) {
+  const size_t n = 40;
+  htab_t *t = htab_init(n);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(put_int(t, key_at(i), (int)i));
+  }
+  for (size_t round = 0; round < 5; round++) {
+    for (size_t i = 0; i < n; i += 4) {
+      ck_assert(htab_delete(t, key_at(i)));
+    }
+    for (size_t i = 0; i < n; i += 4) {
+      ck_assert(put_int(t, key_at(i), (int)(i + 100 * (round + 1))));
+    }
+    for (size_t i = 0; i < n; i++) {
+      int expect = (i % 4 == 0) ? (int)(i + 100 * (round + 1)) : (int)i;
+      ck_assert_int_eq(get_int(t, key_at(i)), expect);
+    }
+  }
+  htab_destroy(t);
+}
+END_TEST
+
+/* After the table refuses an insert (full), existing data must be intact. */
+START_TEST(test_full_table_rejects_new_key_and_keeps_data) {
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  size_t n = 0;
+  while (n < MAX_KEYS && put_int(t, key_at(n), (int)n)) {
+    n++;
+  }
+  ck_assert_int_lt(n, MAX_KEYS); /* the table must eventually refuse */
+  ck_assert(!put_int(t, "one-too-many", 0));
+  ck_assert_ptr_null(htab_find(t, "one-too-many"));
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+  /* Overwriting an existing key in a full table is still allowed. */
+  ck_assert(put_int(t, key_at(0), 12345));
+  ck_assert_int_eq(get_int(t, key_at(0)), 12345);
+  htab_destroy(t);
+}
+END_TEST
+
 /* ------------------------------------------------------------------ */
 /* htab_destroy                                                       */
 /* ------------------------------------------------------------------ */
@@ -644,9 +751,8 @@ START_TEST(test_destroy_empty_table_is_safe) {
 END_TEST
 
 /* Run under ASan/LeakSanitizer or valgrind: a table whose entries were all
- * deleted must be released completely. (The current implementation returns
- * early when nothing is stored and leaks the table - Check itself cannot
- * observe this, the sanitizer will.) */
+ * deleted must still release its value buffers and the table itself. Check
+ * cannot observe a leak, the sanitizer will (use CK_FORK=no). */
 START_TEST(test_destroy_table_after_deleting_everything) {
   htab_t *t = htab_init(8);
   ck_assert_ptr_nonnull(t);
@@ -770,6 +876,15 @@ static Suite *htab_suite(void) {
   tcase_add_test(tc_reg,
                  test_regression_delete_missing_key_does_not_change_table);
   suite_add_tcase(s, tc_reg);
+
+  TCase *tc_tomb = make_case("tombstones", true);
+  tcase_add_test(tc_tomb, test_tombstones_every_bucket_used_then_deleted);
+  tcase_add_test(tc_tomb,
+                 test_tombstones_find_continues_past_deleted_entries);
+  tcase_add_test(tc_tomb,
+                 test_tombstones_reuse_does_not_corrupt_neighbours);
+  tcase_add_test(tc_tomb, test_full_table_rejects_new_key_and_keeps_data);
+  suite_add_tcase(s, tc_tomb);
 
   TCase *tc_destroy = make_case("destroy", false);
   tcase_add_test(tc_destroy, test_destroy_null_is_safe);
