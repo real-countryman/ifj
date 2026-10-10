@@ -5,8 +5,6 @@
  */
 
 #include "allocator.h"
-#include <global_utils/safe_alloc_utils.h>
-#include <stdlib.h>
 
 alloc_list_t* init_alloc_list()
 {
