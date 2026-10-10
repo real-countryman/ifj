@@ -29,7 +29,7 @@ int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
 }
 
 source_pos *get_source_pos() {
-  static source_pos position = {.row = 1, .col = 1};
+  static source_pos position = {.row = 1, .col = 0};
   return &position;
 }
 
@@ -150,6 +150,8 @@ int get_next_token(token_t *token_ptr) {
         } else if (loaded_symbol == '\t') {
           if (!after_comment)
             invalid_indent = true;
+          continue;
+        } else if (loaded_symbol == '\r') {
           continue;
         } else if (loaded_symbol == '\n') {
           current_number_of_spaces = 0;
@@ -456,7 +458,6 @@ int get_next_token(token_t *token_ptr) {
           ungetc(loaded_symbol, stdin);
           position_ptr->col--;
         }
-        position_ptr->col--;
         token_ptr->att.integer = 0;
         token_ptr->type = TYPE_INT;
         return EXIT_SUCCESS;
@@ -639,11 +640,14 @@ int get_next_token(token_t *token_ptr) {
       // Final state - double number ending with d or D, not appending due to
       // conversion
     case DOUBLE_SUFIX:
-      if (isalpha(loaded_symbol) || loaded_symbol == '_') {
+      if (isalpha(loaded_symbol) || isdigit(loaded_symbol) ||
+          loaded_symbol == '_') {
         return SCANNER_ERR;
       } else {
-        if (loaded_symbol != EOF)
+        if (loaded_symbol != EOF) {
           ungetc(loaded_symbol, stdin);
+          position_ptr->col--;
+        }
         token_ptr->type = TYPE_DOUBLE;
         char *end_ptr;
         errno = 0;
@@ -695,6 +699,10 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol != '"' && loaded_symbol != EOF &&
           (loaded_symbol >= ASCII_MIN_PRINTABLE || loaded_symbol == '\n' ||
            loaded_symbol == '\t')) {
+        if (loaded_symbol == '\n') {
+          position_ptr->col = 0;
+          position_ptr->row++;
+        }
         append_char_dstring(&dynamic_string, (char)loaded_symbol);
         continue;
       } else if (loaded_symbol == '"') {
@@ -711,6 +719,10 @@ int get_next_token(token_t *token_ptr) {
       } else if (loaded_symbol != '"' && loaded_symbol != EOF &&
                  (loaded_symbol >= ASCII_MIN_PRINTABLE ||
                   loaded_symbol == '\n' || loaded_symbol == '\t')) {
+        if (loaded_symbol == '\n') {
+          position_ptr->col = 0;
+          position_ptr->row++;
+        }
         append_char_dstring(&dynamic_string, '"');
         append_char_dstring(&dynamic_string, loaded_symbol);
         current_state = IN_MULTILINE_STRING;
