@@ -1,41 +1,39 @@
 /**
  * @file allocator.h
- * @brief Definition of allocation management 
- * @author Ha Pham xphamha00    
+ * @brief Definition of allocation management
+ * @authors Ha Pham xphamha00, Dávid Novák xnovakd00
  */
 
 #ifndef _ALLOCATOR_H_
 #define _ALLOCATOR_H_
+#include "../../error.h"
+#include "../safe_alloc_utils.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include "../../error.h"
-#include "../safe_alloc_utils.h" 
-typedef struct node
-{
-    void* ptr;
-    struct node* next_ptr;
-}node_t;
+typedef struct node {
+  void *ptr;
+  struct node *next_ptr;
+} node_t;
 
-typedef struct
-{
-    node_t* first;
-}alloc_list_t;
+typedef struct {
+  node_t *first;
+} alloc_list_t;
 
 /**
  * @brief Initializes list structure for memory allocation management
  *
  * @return Pointer to alloc_list_t structure, will exit on failure
  */
-alloc_list_t* init_alloc_list();
+alloc_list_t *allocator_init();
 
 /**
- * @brief Inserts a new node containing data into list 
+ * @brief Inserts a new node containing data into list
  * @note Always inserted before first node
  * @param ptr_to_insert Pointer to be inserted into the list
  * @param list_ptr Pointer to the list which the pointer will be inserted into
  * @return Pointer to the new node if successful, will exit on failure
  */
-node_t* insert_alloc_list(void* ptr_to_insert, alloc_list_t* list_ptr);
+node_t *allocator_insert(void *ptr_to_insert, alloc_list_t *list_ptr);
 
 /**
  * @brief Free all the pointers, nodes and the alloc_list_t structure itself
@@ -43,7 +41,7 @@ node_t* insert_alloc_list(void* ptr_to_insert, alloc_list_t* list_ptr);
  * @param list_ptr Pointer to the list
  * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
  */
-int free_all (alloc_list_t* list_ptr);
+int allocator_free_all(alloc_list_t *list_ptr);
 
 /**
  * @brief Overwrites old pointer to new pointer
@@ -53,7 +51,7 @@ int free_all (alloc_list_t* list_ptr);
  * @param new_ptr New pointer to overwrite with
  * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
  */
-int update_alloc_ptr(alloc_list_t* list_ptr, void* old_ptr, void* new_ptr);
+int allocator_update_ptr(alloc_list_t *list_ptr, void *old_ptr, void *new_ptr);
 
 /**
  * @brief Removes the node containing a specific pointer
@@ -62,8 +60,8 @@ int update_alloc_ptr(alloc_list_t* list_ptr, void* old_ptr, void* new_ptr);
  * @param ptr_to_remove Pointer to be removed from the list
  * @return EXIT_SUCCESS on success, EXIT_FAILURE otherwise
  */
-int remove_ptr(alloc_list_t* list_ptr, void* ptr_to_remove); 
+int allocator_remove_ptr(alloc_list_t *list_ptr, void *ptr_to_remove);
 
 #endif
 
-//End allocator.h
+// End allocator.h
