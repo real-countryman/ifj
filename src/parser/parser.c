@@ -157,8 +157,16 @@ static void parse_function_def(void) {
         parse_param();
         
         while (current_token.type == TYPE_SEPERATOR) {
+
+            unsigned comma_row = get_source_pos()->row;
             advance_token();
+
             if (current_token.type == TYPE_RPAREN) {
+
+                if (get_source_pos()->row == comma_row) {
+                    
+                    syntax_error("trailing comma must be followed by a line break");
+                }
                 break;
             }
             parse_param();
