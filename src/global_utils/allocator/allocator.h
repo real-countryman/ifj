@@ -8,8 +8,8 @@
 #define _ALLOCATOR_H_
 #include <stdio.h>
 #include <stdlib.h>
-#include "error.h"
-#include "global_utils/safe_alloc_utils.h" 
+#include "../../error.h"
+#include "../safe_alloc_utils.h" 
 typedef struct node
 {
     void* ptr;
