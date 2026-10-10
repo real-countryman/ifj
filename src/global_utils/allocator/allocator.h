@@ -24,7 +24,7 @@ typedef struct
 /**
  * @brief Initializes list structure for memory allocation management
  *
- * @return Pointer to alloc_list_t structure, NULL on failure
+ * @return Pointer to alloc_list_t structure, will exit on failure
  */
 alloc_list_t* init_alloc_list();
 
@@ -33,7 +33,7 @@ alloc_list_t* init_alloc_list();
  * @note Always inserted before first node
  * @param ptr_to_insert Pointer to be inserted into the list
  * @param list_ptr Pointer to the list which the pointer will be inserted into
- * @return Pointer to the new node if successful, NULL otherwise
+ * @return Pointer to the new node if successful, will exit on failure
  */
 node_t* insert_alloc_list(void* ptr_to_insert, alloc_list_t* list_ptr);
 
