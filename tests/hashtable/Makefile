@@ -7,7 +7,7 @@ CFLAGS  := -std=c11 -Wall -Wextra -g -I$(HT_DIR)/include
 SAN     := -fsanitize=address,undefined
 CHECK   := $(shell pkg-config --cflags --libs check)
 
-SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c
+SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c $(ROOT)/src/global_utils/allocator/allocator.c
 TESTS   := test_htab test_htab_destroy
 
 all: $(TESTS)
