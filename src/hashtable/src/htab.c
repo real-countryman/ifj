@@ -50,7 +50,8 @@ htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
 
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
   if (tab == NULL || tab->bucket_cnt == 0 ||
-      val_size_bytes == 0) { // can't insert into empty table
+      tab->bucket_cnt ==
+          tab->stored_cnt) { // can't insert into empty or full table
     return false;
   }
 
@@ -66,12 +67,18 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
 
     if (cur_item->STATE == EMPTY) { // there is no item initialized
       if (deleted_item_candidate == NULL) {
-        SAFE_CALLOC(cur_item->key_val.value, 1,
-                    val_size_bytes); // allocate value
 
         cur_item->key_val.key = key;
-        memcpy(cur_item->key_val.value, value,
-               val_size_bytes); // copy bytes to *value from value parameter
+
+        if (val_size_bytes != 0) { // alloc if val_size_bytes != 0
+          SAFE_CALLOC(cur_item->key_val.value, 1,
+                      val_size_bytes); // allocate value
+
+          memcpy(cur_item->key_val.value, value,
+                 val_size_bytes); // copy bytes to *value from value parameter
+        } else {                  // save pointer without allocation
+          cur_item->key_val.value = value;
+        }
 
         cur_item->STATE = OCCUPIED;
 
@@ -79,9 +86,14 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
         return true;
       } else {
         deleted_item_candidate->key_val.key = key;
-        deleted_item_candidate->key_val.value =
-            realloc_and_memcpy_helper(deleted_item_candidate->key_val.value,
-                                      key_val.value, val_size_bytes);
+
+        if (val_size_bytes != 0) { // allocate if val_size_bytes == 0
+          deleted_item_candidate->key_val.value =
+              realloc_and_memcpy_helper(deleted_item_candidate->key_val.value,
+                                        key_val.value, val_size_bytes);
+        } else { // don't allocate the pointer
+          deleted_item_candidate->key_val.value = value;
+        }
 
         deleted_item_candidate->STATE = OCCUPIED;
         tab->stored_cnt++;
@@ -96,8 +108,12 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
 
     else if (cur_item->STATE == OCCUPIED &&
              strcmp(cur_item->key_val.key, key) == 0) {
-      cur_item->key_val.value = realloc_and_memcpy_helper(
-          cur_item->key_val.value, key_val.value, val_size_bytes);
+      if (val_size_bytes != 0) {
+        cur_item->key_val.value = realloc_and_memcpy_helper(
+            cur_item->key_val.value, key_val.value, val_size_bytes);
+      } else {
+        cur_item->key_val.value = value;
+      }
 
       return true;
     } // if OCCUPIED && different key -> do nothing, try next bucket
@@ -108,9 +124,12 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
   if (deleted_item_candidate !=
       NULL) { // if every bucket is allocated (no NULL)
     deleted_item_candidate->key_val.key = key;
-    deleted_item_candidate->key_val.value = realloc_and_memcpy_helper(
-        deleted_item_candidate->key_val.value, key_val.value, val_size_bytes);
-
+    if (val_size_bytes != 0) {
+      deleted_item_candidate->key_val.value = realloc_and_memcpy_helper(
+          deleted_item_candidate->key_val.value, key_val.value, val_size_bytes);
+    } else {
+      deleted_item_candidate->key_val.value = value;
+    }
     deleted_item_candidate->STATE = OCCUPIED;
     tab->stored_cnt++;
     return true;
