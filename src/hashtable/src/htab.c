@@ -78,6 +78,8 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
 
     if (cur_item->STATE == EMPTY) { // there is no item initialized
       if (deleted_item_candidate == NULL) {
+        SAFE_CALLOC(cur_item->key_val.value, 1,
+                    val_size_bytes); // allocate value
 
         cur_item->key_val.key = key;
 
