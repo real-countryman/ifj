@@ -7,16 +7,22 @@ CFLAGS  := -std=c11 -Wall -Wextra -g -I$(HT_DIR)/include
 SAN     := -fsanitize=address,undefined
 CHECK   := $(shell pkg-config --cflags --libs check)
 
-SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c
+SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c $(ROOT)/src/global_utils/allocator/allocator.c
+TESTS   := test_htab test_htab_destroy
+
+all: $(TESTS)
 
 test_htab: test_htab.c $(SRC)
 	$(CC) $(CFLAGS) $(SAN) $^ $(CHECK) -o $@
 
+test_htab_destroy: test_htab_destroy.c $(SRC)
+	$(CC) $(CFLAGS) $(SAN) $^ $(CHECK) -o $@
+
 # CK_FORK=no lets LeakSanitizer see leaks (Check otherwise runs tests in forked children)
-test: test_htab
-	CK_FORK=no ./test_htab
+test: $(TESTS)
+	@for t in $(TESTS); do echo "== $$t"; CK_FORK=no ./$$t || exit 1; done
 
 clean:
-	rm -f test_htab
+	rm -f $(TESTS)
 
-.PHONY: test clean
+.PHONY: all test clean

@@ -627,6 +627,315 @@ START_TEST(test_regression_delete_missing_key_does_not_change_table) {
 }
 END_TEST
 
+
+/* ------------------------------------------------------------------ */
+/* Tombstone / probe-chain tests                                      */
+/* ------------------------------------------------------------------ */
+
+/* Every bucket has been used and then freed again. Lookups and deletes of
+ * absent keys must terminate and report "not found", and the table must stay
+ * usable. htab_init(1) gives a very small table, so this saturates it. */
+START_TEST(test_tombstones_every_bucket_used_then_deleted) {
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  /* Fill the table completely: keep inserting until it refuses. */
+  size_t n = 0;
+  while (n < MAX_KEYS && put_int(t, key_at(n), (int)n)) {
+    n++;
+  }
+  ck_assert_int_ge(n, 1);
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+
+  ck_assert_ptr_null(htab_find(t, "absent"));
+  ck_assert(!htab_delete(t, "absent"));
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_ptr_null(htab_find(t, key_at(i)));
+  }
+
+  ck_assert(put_int(t, "fresh", 1));
+  ck_assert_int_eq(get_int(t, "fresh"), 1);
+  htab_destroy(t);
+}
+END_TEST
+
+/* A key stored behind a deleted key on the same probe chain must stay
+ * reachable: find/delete must skip deleted entries, not stop at them.
+ * Keys are brute-forced so that at least some of them collide. */
+START_TEST(test_tombstones_find_continues_past_deleted_entries) {
+  const size_t n = 60;
+  htab_t *t = htab_init(n);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(put_int(t, key_at(i), (int)i));
+  }
+  /* Delete the first 2/3 of the keys; the rest may sit behind them. */
+  for (size_t i = 0; i < 40; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+  for (size_t i = 40; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+  for (size_t i = 40; i < n; i++) {
+    ck_assert(htab_delete(t, key_at(i)));
+  }
+  htab_destroy(t);
+}
+END_TEST
+
+/* Deleting and re-inserting a different key into a crowded table must never
+ * make another existing key disappear or change its value. */
+START_TEST(test_tombstones_reuse_does_not_corrupt_neighbours) {
+  const size_t n = 40;
+  htab_t *t = htab_init(n);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < n; i++) {
+    ck_assert(put_int(t, key_at(i), (int)i));
+  }
+  for (size_t round = 0; round < 5; round++) {
+    for (size_t i = 0; i < n; i += 4) {
+      ck_assert(htab_delete(t, key_at(i)));
+    }
+    for (size_t i = 0; i < n; i += 4) {
+      ck_assert(put_int(t, key_at(i), (int)(i + 100 * (round + 1))));
+    }
+    for (size_t i = 0; i < n; i++) {
+      int expect = (i % 4 == 0) ? (int)(i + 100 * (round + 1)) : (int)i;
+      ck_assert_int_eq(get_int(t, key_at(i)), expect);
+    }
+  }
+  htab_destroy(t);
+}
+END_TEST
+
+/* After the table refuses an insert (full), existing data must be intact. */
+START_TEST(test_full_table_rejects_new_key_and_keeps_data) {
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  size_t n = 0;
+  while (n < MAX_KEYS && put_int(t, key_at(n), (int)n)) {
+    n++;
+  }
+  ck_assert_int_lt(n, MAX_KEYS); /* the table must eventually refuse */
+  ck_assert(!put_int(t, "one-too-many", 0));
+  ck_assert_ptr_null(htab_find(t, "one-too-many"));
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+  /* Overwriting an existing key in a full table is still allowed. */
+  ck_assert(put_int(t, key_at(0), 12345));
+  ck_assert_int_eq(get_int(t, key_at(0)), 12345);
+  htab_destroy(t);
+}
+END_TEST
+
+
+/* ------------------------------------------------------------------ */
+/* htab_insert: documented value allocation (val_size_bytes)          */
+/* ------------------------------------------------------------------ */
+
+/* val_size_bytes != 0: the table allocates its own buffer and copies the
+ * caller's bytes into it, for any size. */
+START_TEST(test_insert_value_sizes_are_copied) {
+  static unsigned char src[4096];
+  const size_t sizes[] = {1, 2, 7, 64, 1000, sizeof src};
+
+  for (size_t i = 0; i < sizeof src; i++) {
+    src[i] = (unsigned char)(i * 31 + 7);
+  }
+  for (size_t s = 0; s < sizeof sizes / sizeof sizes[0]; s++) {
+    htab_pair_t in = {.key = key_at(s), .value = src};
+    ck_assert_msg(htab_insert(tab, in, sizes[s]), "size %zu", sizes[s]);
+
+    htab_pair_t *f = htab_find(tab, key_at(s));
+    ck_assert_ptr_nonnull(f);
+    ck_assert_ptr_nonnull(f->value);
+    ck_assert_ptr_ne(f->value, src); /* table owns its own buffer */
+    ck_assert_int_eq(memcmp(f->value, src, sizes[s]), 0);
+  }
+}
+END_TEST
+
+/* Each stored value is a separate buffer: writing through one entry's value
+ * pointer must not change another entry. */
+START_TEST(test_insert_values_of_different_keys_do_not_alias) {
+  ck_assert(put_int(tab, "a", 1));
+  ck_assert(put_int(tab, "b", 2));
+
+  htab_pair_t *pa = htab_find(tab, "a");
+  htab_pair_t *pb = htab_find(tab, "b");
+  ck_assert_ptr_nonnull(pa);
+  ck_assert_ptr_nonnull(pb);
+  ck_assert_ptr_ne(pa->value, pb->value);
+
+  *(int *)pa->value = 100;
+  ck_assert_int_eq(get_int(tab, "b"), 2);
+  ck_assert_int_eq(get_int(tab, "a"), 100);
+}
+END_TEST
+
+/* Inserting the same source buffer under two keys gives two copies. */
+START_TEST(test_insert_same_source_under_two_keys_gives_two_copies) {
+  int v = 5;
+  ck_assert(htab_insert(tab, (htab_pair_t){"x", &v}, sizeof v));
+  ck_assert(htab_insert(tab, (htab_pair_t){"y", &v}, sizeof v));
+
+  htab_pair_t *px = htab_find(tab, "x");
+  htab_pair_t *py = htab_find(tab, "y");
+  ck_assert_ptr_nonnull(px);
+  ck_assert_ptr_nonnull(py);
+  ck_assert_ptr_ne(px->value, py->value);
+  ck_assert_int_eq(*(int *)px->value, 5);
+  ck_assert_int_eq(*(int *)py->value, 5);
+}
+END_TEST
+
+/* val_size_bytes == 0: the table does not allocate a value. The caller
+ * passes value == NULL here, so the test does not depend on who owns the
+ * pointer in that mode (only the key is observable). Per the documented
+ * contract the insert still reports success. */
+START_TEST(test_insert_zero_size_stores_key_without_allocating) {
+  ck_assert(htab_insert(tab, (htab_pair_t){"nokv", NULL}, 0));
+
+  htab_pair_t *f = htab_find(tab, "nokv");
+  ck_assert_ptr_nonnull(f);
+  ck_assert_str_eq(f->key, "nokv");
+}
+END_TEST
+
+START_TEST(test_insert_zero_size_entry_can_be_deleted) {
+  ck_assert(htab_insert(tab, (htab_pair_t){"nokv", NULL}, 0));
+  ck_assert(htab_delete(tab, "nokv"));
+  ck_assert_ptr_null(htab_find(tab, "nokv"));
+  ck_assert(!htab_delete(tab, "nokv"));
+}
+END_TEST
+
+START_TEST(test_insert_zero_size_coexists_with_sized_entries) {
+  ck_assert(put_int(tab, "with-value", 9));
+  ck_assert(htab_insert(tab, (htab_pair_t){"no-value", NULL}, 0));
+  ck_assert(put_int(tab, "with-value-2", 10));
+
+  ck_assert_int_eq(get_int(tab, "with-value"), 9);
+  ck_assert_ptr_nonnull(htab_find(tab, "no-value"));
+  ck_assert_int_eq(get_int(tab, "with-value-2"), 10);
+}
+END_TEST
+
+/* Documented failure: tab == NULL, with or without a value size. */
+START_TEST(test_insert_null_table_zero_size_returns_false) {
+  ck_assert(!htab_insert(NULL, (htab_pair_t){"k", NULL}, 0));
+}
+END_TEST
+
+/* ------------------------------------------------------------------ */
+/* htab_insert: documented failure when the table is full             */
+/* ------------------------------------------------------------------ */
+
+/* Inserts key0, key1, ... until htab_insert refuses. Returns how many
+ * succeeded. Fails the test if the table never refuses. */
+static size_t fill_until_refused(htab_t *t) {
+  size_t n = 0;
+  while (n < MAX_KEYS && put_int(t, key_at(n), (int)n)) {
+    n++;
+  }
+  ck_assert_msg(n < MAX_KEYS, "table never reported being full");
+  return n;
+}
+
+/* A table created for `cap` elements accepts at least `cap`, then reports
+ * failure instead of crashing, hanging or corrupting existing entries. */
+START_TEST(test_full_table_accepts_at_least_init_size_then_refuses) {
+  for (size_t cap = 1; cap <= 16; cap++) {
+    htab_t *t = htab_init(cap);
+    ck_assert_ptr_nonnull(t);
+
+    size_t n = fill_until_refused(t);
+    ck_assert_msg(n >= cap, "cap=%zu accepted only %zu", cap, n);
+
+    ck_assert(!put_int(t, "extra-key", -1));
+    ck_assert_ptr_null(htab_find(t, "extra-key"));
+    for (size_t i = 0; i < n; i++) {
+      ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+    }
+    htab_destroy(t);
+  }
+}
+END_TEST
+
+/* Repeated refused inserts keep failing and change nothing (also exercises
+ * leak detection: a refused insert must not leave allocations behind). */
+START_TEST(test_full_table_repeated_refusals_change_nothing) {
+  htab_t *t = htab_init(3);
+  ck_assert_ptr_nonnull(t);
+  size_t n = fill_until_refused(t);
+
+  for (int round = 0; round < 50; round++) {
+    ck_assert(!put_int(t, "extra-1", round));
+    ck_assert(!put_int(t, "extra-2", round));
+  }
+  ck_assert_ptr_null(htab_find(t, "extra-1"));
+  ck_assert_ptr_null(htab_find(t, "extra-2"));
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+  htab_destroy(t);
+}
+END_TEST
+
+/* Full applies regardless of value size mode. */
+START_TEST(test_full_table_zero_size_insert_also_refused) {
+  htab_t *t = htab_init(2);
+  ck_assert_ptr_nonnull(t);
+  fill_until_refused(t);
+
+  ck_assert(!htab_insert(t, (htab_pair_t){"extra", NULL}, 0));
+  ck_assert_ptr_null(htab_find(t, "extra"));
+  htab_destroy(t);
+}
+END_TEST
+
+/* A full table is no longer full once an entry has been deleted. */
+START_TEST(test_full_table_delete_makes_room_again) {
+  htab_t *t = htab_init(4);
+  ck_assert_ptr_nonnull(t);
+  size_t n = fill_until_refused(t);
+
+  ck_assert(htab_delete(t, key_at(0)));
+  ck_assert(put_int(t, "replacement", 777));
+  ck_assert_int_eq(get_int(t, "replacement"), 777);
+  ck_assert_ptr_null(htab_find(t, key_at(0)));
+  for (size_t i = 1; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i);
+  }
+
+  /* Full again: one slot was freed, one slot was taken. */
+  ck_assert(!put_int(t, "extra-key", 0));
+  htab_destroy(t);
+}
+END_TEST
+
+/* Overwriting an existing key must still work on a full table. */
+START_TEST(test_full_table_overwrite_existing_key_succeeds) {
+  htab_t *t = htab_init(5);
+  ck_assert_ptr_nonnull(t);
+  size_t n = fill_until_refused(t);
+
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_msg(put_int(t, key_at(i), (int)i + 500), "overwrite %zu", i);
+  }
+  for (size_t i = 0; i < n; i++) {
+    ck_assert_int_eq(get_int(t, key_at(i)), (int)i + 500);
+  }
+  htab_destroy(t);
+}
+END_TEST
+
 /* ------------------------------------------------------------------ */
 /* htab_destroy                                                       */
 /* ------------------------------------------------------------------ */
@@ -644,9 +953,8 @@ START_TEST(test_destroy_empty_table_is_safe) {
 END_TEST
 
 /* Run under ASan/LeakSanitizer or valgrind: a table whose entries were all
- * deleted must be released completely. (The current implementation returns
- * early when nothing is stored and leaks the table - Check itself cannot
- * observe this, the sanitizer will.) */
+ * deleted must still release its value buffers and the table itself. Check
+ * cannot observe a leak, the sanitizer will (use CK_FORK=no). */
 START_TEST(test_destroy_table_after_deleting_everything) {
   htab_t *t = htab_init(8);
   ck_assert_ptr_nonnull(t);
@@ -770,6 +1078,32 @@ static Suite *htab_suite(void) {
   tcase_add_test(tc_reg,
                  test_regression_delete_missing_key_does_not_change_table);
   suite_add_tcase(s, tc_reg);
+
+  TCase *tc_tomb = make_case("tombstones", true);
+  tcase_add_test(tc_tomb, test_tombstones_every_bucket_used_then_deleted);
+  tcase_add_test(tc_tomb,
+                 test_tombstones_find_continues_past_deleted_entries);
+  tcase_add_test(tc_tomb,
+                 test_tombstones_reuse_does_not_corrupt_neighbours);
+  tcase_add_test(tc_tomb, test_full_table_rejects_new_key_and_keeps_data);
+  suite_add_tcase(s, tc_tomb);
+
+  TCase *tc_doc = make_case("insert_contract", true);
+  tcase_add_test(tc_doc, test_insert_value_sizes_are_copied);
+  tcase_add_test(tc_doc, test_insert_values_of_different_keys_do_not_alias);
+  tcase_add_test(tc_doc,
+                 test_insert_same_source_under_two_keys_gives_two_copies);
+  tcase_add_test(tc_doc, test_insert_zero_size_stores_key_without_allocating);
+  tcase_add_test(tc_doc, test_insert_zero_size_entry_can_be_deleted);
+  tcase_add_test(tc_doc, test_insert_zero_size_coexists_with_sized_entries);
+  tcase_add_test(tc_doc, test_insert_null_table_zero_size_returns_false);
+  tcase_add_test(tc_doc,
+                 test_full_table_accepts_at_least_init_size_then_refuses);
+  tcase_add_test(tc_doc, test_full_table_repeated_refusals_change_nothing);
+  tcase_add_test(tc_doc, test_full_table_zero_size_insert_also_refused);
+  tcase_add_test(tc_doc, test_full_table_delete_makes_room_again);
+  tcase_add_test(tc_doc, test_full_table_overwrite_existing_key_succeeds);
+  suite_add_tcase(s, tc_doc);
 
   TCase *tc_destroy = make_case("destroy", false);
   tcase_add_test(tc_destroy, test_destroy_null_is_safe);

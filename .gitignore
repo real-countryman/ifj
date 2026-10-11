@@ -1,3 +1,4 @@
 /build
 /tests/hashtable/test_htab
+/tests/hashtable/test_htab_destroy
 /tests/stack/test_stack
