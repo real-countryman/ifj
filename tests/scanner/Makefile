@@ -5,7 +5,9 @@
 #   make test-scanner FILTER=multiline   only groups whose name contains FILTER
 #   make test-todo            RED tests for lexer features not implemented yet
 #                             (not part of "make test"; see token_names.h)
-#   make test-all             "test" + "test-todo"
+#   make test-examples        tests built from the official IFJ26 examples
+#                             (partly RED; not part of "make test")
+#   make test-all             "test" + "test-todo" + "test-examples"
 #   make test SAN=1          build with AddressSanitizer + UBSan (make clean first)
 #   make memcheck             run all suites under valgrind
 #   make clean
@@ -31,10 +33,10 @@ DSTRING_SRCS = $(SRC)/dstring.c
 
 TEST_HDRS = testlib.h lextest.h token_names.h
 PROJ_HDRS = $(wildcard $(SRC)/*.h $(HT)/include/*.h)
-BINS = test_scanner test_scanner_todo test_dstring
+BINS = test_scanner test_scanner_todo test_scanner_examples test_dstring
 
 .DEFAULT_GOAL := test
-.PHONY: test test-all test-todo $(addprefix test-,$(SUITES)) memcheck clean
+.PHONY: test test-all test-todo test-examples $(addprefix test-,$(SUITES)) memcheck clean
 .NOTPARALLEL:
 
 test:
@@ -48,6 +50,7 @@ test:
 
 test-all: test
 	@$(MAKE) --no-print-directory test-todo
+	@$(MAKE) --no-print-directory test-examples
 
 test-scanner: test_scanner
 	./test_scanner $(FILTER)
@@ -58,11 +61,17 @@ test-dstring: test_dstring
 test-todo: test_scanner_todo
 	./test_scanner_todo $(FILTER)
 
+test-examples: test_scanner_examples
+	./test_scanner_examples $(FILTER)
+
 test_scanner: scanner-tests.c $(SCANNER_SRCS) $(TEST_HDRS) $(PROJ_HDRS)
 	$(CC) $(CFLAGS) -o $@ scanner-tests.c $(SCANNER_SRCS)
 
 test_scanner_todo: scanner-todo-tests.c $(SCANNER_SRCS) $(TEST_HDRS) $(PROJ_HDRS)
 	$(CC) $(CFLAGS) -o $@ scanner-todo-tests.c $(SCANNER_SRCS)
+
+test_scanner_examples: scanner-ifj26-examples.c $(SCANNER_SRCS) $(TEST_HDRS) $(PROJ_HDRS)
+	$(CC) $(CFLAGS) -o $@ scanner-ifj26-examples.c $(SCANNER_SRCS)
 
 test_dstring: dstring-tests.c $(DSTRING_SRCS) testlib.h $(PROJ_HDRS)
 	$(CC) $(CFLAGS) -o $@ dstring-tests.c $(DSTRING_SRCS)
