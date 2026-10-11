@@ -380,6 +380,10 @@ int get_next_token(token_t *token_ptr) {
         token_ptr->type = TYPE_LEQ;
         return EXIT_SUCCESS;
       }
+      if (loaded_symbol == '-') {
+        token_ptr->type = TYPE_ARROW;
+        return EXIT_SUCCESS;
+      }
       if (loaded_symbol != EOF) {
         ungetc(loaded_symbol, stdin);
         position_ptr->col--;
@@ -459,28 +463,22 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
-      //Operators
+      // Operators
     case FIRST_AMPERSAND:
-      if(loaded_symbol == '&')
-      {
+      if (loaded_symbol == '&') {
         token_ptr->type = TYPE_AND;
         return EXIT_SUCCESS;
-      }
-      else
-      {
+      } else {
         return SCANNER_ERR;
       }
     case FIRST_VERTILINE:
-      if(loaded_symbol == '|')
-      {
+      if (loaded_symbol == '|') {
         token_ptr->type = TYPE_OR;
         return EXIT_SUCCESS;
-      }
-      else
-      {
+      } else {
         return SCANNER_ERR;
       }
-      
+
       // Digit
       // First loaded symbol was a zero
     case NUM_ZERO:

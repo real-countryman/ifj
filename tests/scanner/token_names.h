@@ -38,15 +38,15 @@
 
 /* Extensions BOOLTHEN / CONTROL: not in scanner.h yet -> sentinels (RED).
  * Replace by your enumerators once they exist. */
-#define TOK_NOT (-122)   /* !  */
-#define TOK_AND (-123)   /* && */
-#define TOK_OR (-124)    /* || */
-#define TOK_ARROW (-125) /* <- */
+#define TOK_NOT TYPE_NOT   /* !  */
+#define TOK_AND TYPE_AND   /* && */
+#define TOK_OR TYPE_OR    /* || */
+#define TOK_ARROW TYPE_ARROW /* <- */
 
 /* Keywords added by extensions (att.keyword values), sentinels until added
  * to the Keyword enum: Boolean (BOOLTHEN), for (CONTROL), extension (EXTKW). */
-#define KW_BOOLEAN (-201)
-#define KW_FOR (-202)
-#define KW_EXTENSION (-203)
+#define KW_BOOLEAN KEYWORD_BOOLEAN
+#define KW_FOR KEYWORD_FOR
+#define KW_EXTENSION KEYWORD_EXTENSION
 
 #endif
