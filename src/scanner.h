@@ -41,7 +41,9 @@ typedef enum {
   TYPE_ASSIGN,
   TYPE_LPAREN,
   TYPE_RPAREN,
-TYPE_NOT
+  TYPE_NOT,
+  TYPE_AND,
+  TYPE_OR
 } TokenType;
 
 typedef enum {
@@ -67,7 +69,7 @@ typedef enum {
   KEYWORD_BOOLEAN,
   KEYWORD_TRUE,
   KEYWORD_FALSE,
-  KEYWORD_FOR, 
+  KEYWORD_FOR,
   KEYWORD_EXTENSION
 } Keyword;
 
@@ -81,7 +83,9 @@ typedef enum {
   LESS_THAN,
   FIRST_EQ,
   EXCLAMATION_MARK,
-  LEFT_PARENTHESIS,
+  FIRST_AMPERSAND,
+  FIRST_VERTILINE,
+
   // Number literals
   NUM_ZERO,
   DOT,

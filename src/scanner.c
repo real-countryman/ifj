@@ -34,41 +34,39 @@ source_pos *get_source_pos() {
 }
 
 int init_ht_keyword(htab_t *htab_ptr) {
-    // Next two arrays are static because hash table pairs points to them
-    static Keyword keyword_array[KEYWORD_CNT] = {
-      KEYWORD_DEF,     KEYWORD_DO,    KEYWORD_DOUBLE, KEYWORD_ELSE,
-      KEYWORD_IF,      KEYWORD_IMPORT, KEYWORD_INT,    KEYWORD_RETURN,
-      KEYWORD_STRING,  KEYWORD_THEN,  KEYWORD_UNIT,   KEYWORD_VAL,
-      KEYWORD_VAR,     KEYWORD_WHILE, KEYWORD_CASE,   KEYWORD_CLASS,
-      KEYWORD_MATCH,   KEYWORD_TYPE,  KEYWORD_LIST,   KEYWORD_BOOLEAN,
-      KEYWORD_TRUE,    KEYWORD_FALSE, KEYWORD_FOR,    KEYWORD_EXTENSION};
+  // Next two arrays are static because hash table pairs points to them
+  static Keyword keyword_array[KEYWORD_CNT] = {
+      KEYWORD_DEF,    KEYWORD_DO,     KEYWORD_DOUBLE, KEYWORD_ELSE,
+      KEYWORD_IF,     KEYWORD_IMPORT, KEYWORD_INT,    KEYWORD_RETURN,
+      KEYWORD_STRING, KEYWORD_THEN,   KEYWORD_UNIT,   KEYWORD_VAL,
+      KEYWORD_VAR,    KEYWORD_WHILE,  KEYWORD_CASE,   KEYWORD_CLASS,
+      KEYWORD_MATCH,  KEYWORD_TYPE,   KEYWORD_LIST,   KEYWORD_BOOLEAN,
+      KEYWORD_TRUE,   KEYWORD_FALSE,  KEYWORD_FOR,    KEYWORD_EXTENSION};
 
-      static htab_key_t keyword_keys[KEYWORD_CNT] = {
-      "def",     "do",    "Double", "else",
-      "if",      "import", "Int",    "return",
-      "String",  "then",  "Unit",   "val",
-      "var",     "while", "case",   "class",
-      "match",   "type",  "List",   "Boolean",
-      "true",    "false", "for",    "extension"};
+  static htab_key_t keyword_keys[KEYWORD_CNT] = {
+      "def",  "do",      "Double", "else",  "if",    "import",
+      "Int",  "return",  "String", "then",  "Unit",  "val",
+      "var",  "while",   "case",   "class", "match", "type",
+      "List", "Boolean", "true",   "false", "for",   "extension"};
 
-    // Helper temporary variable to insert pairs
-    htab_pair_t insert_pair;
+  // Helper temporary variable to insert pairs
+  htab_pair_t insert_pair;
 
-    for (int pair = 0; pair < KEYWORD_CNT; pair++) {
+  for (int pair = 0; pair < KEYWORD_CNT; pair++) {
 
-        // Key is a string (char*) pointing to a member in keyword_keys
-        insert_pair.key = keyword_keys[pair];
+    // Key is a string (char*) pointing to a member in keyword_keys
+    insert_pair.key = keyword_keys[pair];
 
-        // Value is a void pointer pointing to a member in keyword_array => will
-        // require type casting
-        insert_pair.value = &keyword_array[pair];
+    // Value is a void pointer pointing to a member in keyword_array => will
+    // require type casting
+    insert_pair.value = &keyword_array[pair];
 
-        // Insert the pair and check for errors
-        if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
+    // Insert the pair and check for errors
+    if (htab_insert(htab_ptr, insert_pair, KEYWORD_SIZE) == false) {
       fprintf(stderr, "Could not insert key: %s\n", insert_pair.key);
       return INTERN_ERR;
-        }
     }
+  }
   return EXIT_SUCCESS;
 }
 
@@ -355,7 +353,15 @@ int get_next_token(token_t *token_ptr) {
       } else if (loaded_symbol == ';') {
         token_ptr->type = TYPE_SEMICOLON;
         return EXIT_SUCCESS;
-      } else if (loaded_symbol == '@') {
+      } else if (loaded_symbol == '&') {
+        current_state = FIRST_AMPERSAND;
+        continue;
+      } else if (loaded_symbol == '|') {
+        current_state = FIRST_VERTILINE;
+        continue;
+      }
+
+      else if (loaded_symbol == '@') {
         int next = getchar();
         if (next != EOF)
           ungetc(next, stdin);
@@ -453,8 +459,29 @@ int get_next_token(token_t *token_ptr) {
       } else {
         return SCANNER_ERR;
       }
-      // Digits
-
+      //Operators
+    case FIRST_AMPERSAND:
+      if(loaded_symbol == '&')
+      {
+        token_ptr->type = TYPE_AND;
+        return EXIT_SUCCESS;
+      }
+      else
+      {
+        return SCANNER_ERR;
+      }
+    case FIRST_VERTILINE:
+      if(loaded_symbol == '|')
+      {
+        token_ptr->type = TYPE_OR;
+        return EXIT_SUCCESS;
+      }
+      else
+      {
+        return SCANNER_ERR;
+      }
+      
+      // Digit
       // First loaded symbol was a zero
     case NUM_ZERO:
 
