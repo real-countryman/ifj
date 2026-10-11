@@ -419,10 +419,13 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '=') {
         token_ptr->type = TYPE_NEQ;
         return EXIT_SUCCESS;
-      } else {
-        token_ptr->type = TYPE_NOT;
-        return EXIT_SUCCESS;
       }
+      if (loaded_symbol != EOF) {
+        ungetc(loaded_symbol, stdin);
+        position_ptr->col--;
+      }
+      token_ptr->type = TYPE_NOT;
+      return EXIT_SUCCESS;
 
       // Identifier
     case STATE_IDENTIFIER:
