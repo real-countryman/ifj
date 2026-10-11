@@ -1437,6 +1437,56 @@ test_example_extensions_paramlists (void)
 }
 
 
+/* ---------------------------------------------------- INTERPOLATEDS --- */
+
+/* The scanner does not expand interpolation: s"..." is ID(s) followed by an
+ * ordinary STRING token. $id, ${expr} and $$ are expanded by the parser.
+ * These cases pin down exactly what the parser receives. */
+static void
+test_interpolated_strings_are_raw (void)
+{
+  SEQ ("s\"$$\"", X_ID ("s"), X_STR ("$$"), X_EOF);
+  SEQ ("s\"$name\"", X_ID ("s"), X_STR ("$name"), X_EOF);
+  SEQ ("s\"${n + 1}\"", X_ID ("s"), X_STR ("${n + 1}"), X_EOF);
+  SEQ ("s\"$a${b}$$c\"", X_ID ("s"), X_STR ("$a${b}$$c"), X_EOF);
+  SEQ ("s\"\", s\"x\"", X_ID ("s"), X_STR (""), T (COMMA), X_ID ("s"),
+       X_STR ("x"), X_EOF);
+  SEQ ("print(s\"$x\")", X_ID ("print"), T (LPAREN), X_ID ("s"), X_STR ("$x"),
+       T (RPAREN), X_EOF);
+}
+
+static void
+test_interpolated_strings_escapes (void)
+{
+  /* single-line: escapes are already evaluated by the scanner */
+  SEQ ("s\"\\\"q\\\"\"", X_ID ("s"), X_STR ("\"q\""), X_EOF);
+  SEQ ("s\"a\\n$x\"", X_ID ("s"), X_STR ("a\n$x"), X_EOF);
+  SEQ ("s\"\\\\$x\"", X_ID ("s"), X_STR ("\\$x"), X_EOF);
+  /* multi-line: quotes are literal, escapes are NOT evaluated */
+  SEQ ("s\"\"\"a \"b\" c\"\"\"", X_ID ("s"), X_STR ("a \"b\" c"), X_EOF);
+  SEQ ("s\"\"\"a\\n$x\"\"\"", X_ID ("s"), X_STR ("a\\n$x"), X_EOF);
+  SEQ ("s\"\"\"l1\n${x}\nl3\"\"\"", X_ID ("s"), X_STR ("l1\n${x}\nl3"),
+       X_EOF);
+}
+
+static void
+test_interpolated_strings_prefix_is_just_an_identifier (void)
+{
+  /* the parser must not rely on the scanner to tell s"x" from s "x" */
+  SEQ ("s \"x\"", X_ID ("s"), X_STR ("x"), X_EOF);
+  SEQ ("s\"x\"", X_ID ("s"), X_STR ("x"), X_EOF);
+  SEQ ("sx\"y\"", X_ID ("sx"), X_STR ("y"), X_EOF);
+}
+
+static void
+test_interpolated_strings_invalid (void)
+{
+  SEQ ("s\"$x", X_ID ("s"), X_ERR);   /* unterminated */
+  SEQ ("s\"${x", X_ID ("s"), X_ERR);
+  SEQ ("s\"\"\"$x", X_ID ("s"), X_ERR);
+  SEQ ("s\"a\nb\"", X_ID ("s"), X_ERR); /* real line break in single-line */
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1453,5 +1503,9 @@ main (int argc, char **argv)
   RUN (test_example_extensions_interpolateds);
   RUN (test_example_extensions_extkw);
   RUN (test_example_extensions_paramlists);
+  RUN (test_interpolated_strings_are_raw);
+  RUN (test_interpolated_strings_escapes);
+  RUN (test_interpolated_strings_prefix_is_just_an_identifier);
+  RUN (test_interpolated_strings_invalid);
   return t_summary ("scanner-ifj26-examples");
 }
