@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "error.h"
-#include "parser.h"
+#include "parser_t.h"
 #include "scanner.h"
 #include "allocator.h"
 #include "htab.h"
