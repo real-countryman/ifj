@@ -27,7 +27,7 @@
 
 #define RULE(name, ...)              \
     static void parse_##name(void) { \
-        switch (next_token) {         \
+        switch (next_token.type) {         \
             __VA_ARGS__              \
             default:                 \
                 syntax_error(#name); \

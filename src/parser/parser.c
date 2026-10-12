@@ -1,0 +1,99 @@
+//authors: Marek Ivan, Dávid Novák
+
+#include <stdio.h>
+#include <stdbool.h>
+#include <errno.h>
+#include "../error.h"
+#include "parser_utils.h"
+#include "../scanner.h"
+
+static void syntax_error(const char *msg) {
+  source_pos *pos = get_source_pos();
+  fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
+  exit(SYNTAX_ERR);
+}
+
+static int match(TokenTypeKeyword token) {
+    if (token == cur_token.type) {
+        return EXIT_SUCCESS;
+    }
+    exit(SYNTAX_ERR);
+}
+
+RULE(import, 
+        CASE(
+            KEYWORD_IMPORT,
+
+            TERMINAL(KEYWORD_IMPORT);
+            TERMINAL(TYPE_STRING);
+            TERMINAL(TYPE_DOT);
+            TERMINAL(TYPE_MUL);
+            TERMINAL(TYPE_LF);
+            NON_TERMINAL(def_or_main);
+        )
+    )
+
+RULE(def_or_main,
+        CASE(
+            TYPE_AT,
+
+            TERMINAL(TYPE_AT);
+            TERMINAL(KEYWORD_STRING);
+            TERMINAL(KEYWORD_DEF);
+        )
+        CASE(
+            KEYWORD_DEF,
+
+            TERMINAL(KEYWORD_DEF);
+        )
+    )
+
+RULE(def_function,
+        CASE(
+            TYPE_IDENTIFIER,
+            TERMINAL(TYPE_IDENTIFIER);
+            NON_TERMINAL(parentheses);
+            TERMINAL(TYPE_COLON);
+            NON_TERMINAL(type);
+            TERMINAL(TYPE_ASSIGN);
+            NON_TERMINAL(expression);
+        )
+)
+
+RULE(parentheses,
+        CASE(
+            TYPE_LPAREN,
+
+            TERMINAL(TYPE_LPAREN);
+            NON_TERMINAL(parameters);
+            TERMINAL(TYPE_RPAREN);
+            NON_TERMINAL(parentheses);
+        )
+        CASE(
+            TYPE_COLON
+        )
+)
+
+RULE(parameters,
+        CASE(
+            TYPE_IDENTIFIER,
+
+            TERMINAL(TYPE_IDENTIFIER);
+            TERMINAL(TYPE_COLON);
+            NON_TERMINAL(type);
+            NON_TERMINAL(comma);
+        )
+        CASE(
+            TYPE_RPAREN
+        )
+    )
+
+static token_t cur_token;
+static token_t next_token;
+
+int parse() {
+    while (get_next_token(&next_token) == EXIT_SUCCESS) {
+
+    }
+}
+
