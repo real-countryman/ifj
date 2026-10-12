@@ -3,6 +3,10 @@
  * @brief Helpers for lexer tests: feed a string to stdin and compare the
  *        produced token stream with an expected one.
  *
+ * Token types and keywords live in one enum (TokenTypeKeyword), so a keyword
+ * is just a token whose type is KEYWORD_*; there is no TYPE_KEYWORD and no
+ * att.keyword any more.
+ *
  * AI-ASSISTED (Claude). Prompt: "Generate Makefile-integrated TDD unit tests
  * for the IFJ26 lexer and dynamic string module based on the attached spec."
  */
@@ -24,17 +28,17 @@ typedef struct
   const char *s;
   long long i;
   double d;
-  int kw;
 } exp_t;
 
-#define X_ID(str) { TYPE_IDENTIFIER, (str), 0, 0.0, 0 }
-#define X_STR(str) { TYPE_STRING, (str), 0, 0.0, 0 }
-#define X_KW(k) { TYPE_KEYWORD, NULL, 0, 0.0, (int)(k) }
-#define X_INT(v) { TYPE_INT, NULL, (long long)(v), 0.0, 0 }
-#define X_DBL(v) { TYPE_DOUBLE, NULL, 0, (v), 0 }
-#define X_EOF { TYPE_EOF, NULL, 0, 0.0, 0 }
-#define X_ERR { X_ERR_TYPE, NULL, 0, 0.0, 0 }
-#define X_TOK(t) { (int)(t), NULL, 0, 0.0, 0 }
+#define X_ID(str) { TYPE_IDENTIFIER, (str), 0, 0.0 }
+#define X_STR(str) { TYPE_STRING, (str), 0, 0.0 }
+#define X_INT(v) { TYPE_INT, NULL, (long long)(v), 0.0 }
+#define X_DBL(v) { TYPE_DOUBLE, NULL, 0, (v) }
+#define X_EOF { TYPE_EOF, NULL, 0, 0.0 }
+#define X_ERR { X_ERR_TYPE, NULL, 0, 0.0 }
+#define X_TOK(t) { (int)(t), NULL, 0, 0.0 }
+/* A keyword is a plain token type now: X_KW(KEYWORD_IF) == X_TOK(KEYWORD_IF) */
+#define X_KW(k) X_TOK (k)
 
 /* Token types that lex_seq silently skips (e.g. EOL/INDENT/DEDENT, if the
  * lexer emits them). X_ERR_TYPE = unused slot. */
@@ -150,10 +154,6 @@ lex_seq_body (const char *src, const exp_t *e, size_t n)
             EXPECT_STR (t.att.string, e[i].s);
           free (t.att.string);
           break;
-        case TYPE_KEYWORD:
-          if (same)
-            EXPECT_INT (t.att.keyword, e[i].kw);
-          break;
         case TYPE_INT:
           if (same)
             EXPECT_INT (t.att.integer, e[i].i);
@@ -163,6 +163,8 @@ lex_seq_body (const char *src, const exp_t *e, size_t n)
             EXPECT_DBL (t.att.decimal, e[i].d);
           break;
         default:
+          /* operators, punctuation and KEYWORD_*: the type is the whole
+           * token, there is no attribute to compare */
           break;
         }
     }

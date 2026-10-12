@@ -15,7 +15,7 @@
 #include <string.h>
 
 int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
-                          TokenType type) {
+                          TokenTypeKeyword type) {
   if (token_ptr == NULL || dstr_ptr == NULL) {
     fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
     return INTERN_ERR;
@@ -35,7 +35,7 @@ source_pos *get_source_pos() {
 
 int init_ht_keyword(htab_t *htab_ptr) {
   // Next two arrays are static because hash table pairs points to them
-  static Keyword keyword_array[KEYWORD_CNT] = {
+  static TokenTypeKeyword keyword_array[KEYWORD_CNT] = {
       KEYWORD_DEF,    KEYWORD_DO,     KEYWORD_DOUBLE, KEYWORD_ELSE,
       KEYWORD_IF,     KEYWORD_IMPORT, KEYWORD_INT,    KEYWORD_RETURN,
       KEYWORD_STRING, KEYWORD_THEN,   KEYWORD_UNIT,   KEYWORD_VAL,
@@ -446,8 +446,8 @@ int get_next_token(token_t *token_ptr) {
         htab_pair_t *ret_pair_ptr =
             htab_find(ht_identifiers, dynamic_string.string);
         if (ret_pair_ptr != NULL) {
-          token_ptr->type = TYPE_KEYWORD;
-          token_ptr->att.keyword = *(Keyword *)ret_pair_ptr->value;
+          token_ptr->type = *(TokenTypeKeyword *)ret_pair_ptr->value;
+          ;
           return EXIT_SUCCESS;
         }
 

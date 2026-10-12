@@ -13,7 +13,6 @@
 
 typedef enum {
   TYPE_IDENTIFIER,
-  TYPE_KEYWORD,
   TYPE_INT,
   TYPE_DOUBLE,
   TYPE_STRING,
@@ -44,10 +43,8 @@ typedef enum {
   TYPE_RPAREN,
   TYPE_NOT,
   TYPE_AND,
-  TYPE_OR
-} TokenType;
-
-typedef enum {
+  TYPE_OR,
+  // Keywords
   KEYWORD_DEF,
   KEYWORD_DO,
   KEYWORD_DOUBLE,
@@ -72,7 +69,10 @@ typedef enum {
   KEYWORD_FALSE,
   KEYWORD_FOR,
   KEYWORD_EXTENSION
-} Keyword;
+} TokenTypeKeyword;
+
+typedef TokenTypeKeyword Keyword;
+typedef TokenTypeKeyword TokenType;
 
 typedef enum {
   START,
@@ -125,11 +125,10 @@ typedef union {
   char *string;
   int integer;
   double decimal;
-  Keyword keyword;
 } Attribute;
 
 typedef struct {
-  TokenType type;
+  TokenTypeKeyword type;
   Attribute att;
 } token_t;
 
@@ -146,7 +145,7 @@ typedef struct {
  * @return int EXIT_SUCCESS on success, INTERN_ERR on failure
  */
 int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
-                          TokenType type);
+                          TokenTypeKeyword type);
 
 /**
  * @brief Initializes the hash table with keywords.
