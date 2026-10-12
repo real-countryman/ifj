@@ -12,63 +12,63 @@
 #define MAX_INDENTS 100
 
 typedef enum {
-  TYPE_IDENTIFIER,
-  TYPE_INT,
-  TYPE_DOUBLE,
-  TYPE_STRING,
-  TYPE_UNIT,
-  TYPE_EOF,
-  TYPE_LF,
-  TYPE_SEPERATOR,
-  TYPE_INDENT,
-  TYPE_DEDENT,
-  TYPE_COLON,
-  TYPE_DOT,
-  TYPE_SEMICOLON,
-  TYPE_AT,
-  TYPE_ARROW,
+  TYPE_IDENTIFIER, // foo
+  TYPE_INT,        // 67
+  TYPE_DOUBLE,     // 3.14
+  TYPE_STRING,     // "loremipsum"
+  TYPE_UNIT,       // unused "()" is LPAREN RPAREN
+  TYPE_EOF,        // EOF
+  TYPE_LF,         // \n
+  TYPE_SEPERATOR,  // ,
+  TYPE_INDENT,     //  text
+  TYPE_DEDENT,     // text
+  TYPE_COLON,      // :
+  TYPE_DOT,        // .
+  TYPE_SEMICOLON,  // ;
+  TYPE_AT,         // @
+  TYPE_ARROW,      // <-
   // Operators
-  TYPE_PLUS,
-  TYPE_MINUS,
-  TYPE_MUL,
-  TYPE_DIV,
-  TYPE_LT,
-  TYPE_LEQ,
-  TYPE_GT,
-  TYPE_GEQ,
-  TYPE_EQ,
-  TYPE_NEQ,
-  TYPE_ASSIGN,
-  TYPE_LPAREN,
-  TYPE_RPAREN,
-  TYPE_NOT,
-  TYPE_AND,
-  TYPE_OR,
+  TYPE_PLUS,   // +
+  TYPE_MINUS,  // -
+  TYPE_MUL,    // *
+  TYPE_DIV,    // /
+  TYPE_LT,     // <
+  TYPE_LEQ,    // <=
+  TYPE_GT,     // >
+  TYPE_GEQ,    // >=
+  TYPE_EQ,     // ==
+  TYPE_NEQ,    // !=
+  TYPE_ASSIGN, // =
+  TYPE_LPAREN, // (
+  TYPE_RPAREN, // )
+  TYPE_NOT,    // !
+  TYPE_AND,    // &&
+  TYPE_OR,     // ||
   // Keywords
-  KEYWORD_DEF,
-  KEYWORD_DO,
-  KEYWORD_DOUBLE,
-  KEYWORD_ELSE,
-  KEYWORD_IF,
-  KEYWORD_IMPORT,
-  KEYWORD_INT,
-  KEYWORD_RETURN,
-  KEYWORD_STRING,
-  KEYWORD_THEN,
-  KEYWORD_UNIT,
-  KEYWORD_VAL,
-  KEYWORD_VAR,
-  KEYWORD_WHILE,
-  KEYWORD_CASE,
-  KEYWORD_CLASS,
-  KEYWORD_MATCH,
-  KEYWORD_TYPE,
-  KEYWORD_LIST,
-  KEYWORD_BOOLEAN,
-  KEYWORD_TRUE,
-  KEYWORD_FALSE,
-  KEYWORD_FOR,
-  KEYWORD_EXTENSION
+  KEYWORD_DEF,      // def
+  KEYWORD_DO,       // do
+  KEYWORD_DOUBLE,   // Double
+  KEYWORD_ELSE,     // else
+  KEYWORD_IF,       // if
+  KEYWORD_IMPORT,   // import
+  KEYWORD_INT,      // Int
+  KEYWORD_RETURN,   // return
+  KEYWORD_STRING,   // String
+  KEYWORD_THEN,     // then
+  KEYWORD_UNIT,     // Unit
+  KEYWORD_VAL,      // val
+  KEYWORD_VAR,      // var
+  KEYWORD_WHILE,    // while
+  KEYWORD_CASE,     // case
+  KEYWORD_CLASS,    // class
+  KEYWORD_MATCH,    // match
+  KEYWORD_TYPE,     // type
+  KEYWORD_LIST,     // List
+  KEYWORD_BOOLEAN,  // Boolean
+  KEYWORD_TRUE,     // true
+  KEYWORD_FALSE,    // false
+  KEYWORD_FOR,      // for
+  KEYWORD_EXTENSION // extension
 } TokenTypeKeyword;
 
 typedef TokenTypeKeyword Keyword;
@@ -77,45 +77,45 @@ typedef TokenTypeKeyword TokenType;
 typedef enum {
   START,
   // Identifier
-  STATE_IDENTIFIER,
-  STATE_UNDERSCORE,
+  STATE_IDENTIFIER, // foo
+  STATE_UNDERSCORE, // _
   // Operator
-  GREATER_THAN,
-  LESS_THAN,
-  FIRST_EQ,
-  EXCLAMATION_MARK,
-  FIRST_AMPERSAND,
-  FIRST_VERTILINE,
+  GREATER_THAN,     // >
+  LESS_THAN,        // <
+  FIRST_EQ,         // =
+  EXCLAMATION_MARK, // !
+  FIRST_AMPERSAND,  // &
+  FIRST_VERTILINE,  // |
 
   // Number literals
-  NUM_ZERO,
-  DOT,
-  NUM_INT,
-  UNDERSCORE_INT,
-  EXPONENTIAL,
-  EXPONENT,
-  AFTER_EXP_NUM,
-  SIGN_EXP,
-  DOUBLE_SUFIX,
-  UNDERSCORE_EXP,
-  UNDERSCORE_AFTER_EXP,
+  NUM_ZERO,             // 0
+  DOT,                  // . (1.)
+  NUM_INT,              // 67
+  UNDERSCORE_INT,       // 1_
+  EXPONENTIAL,          // 3.14
+  EXPONENT,             // 1e
+  AFTER_EXP_NUM,        // 1e5
+  SIGN_EXP,             // 1e+
+  DOUBLE_SUFIX,         // 1.5d
+  UNDERSCORE_EXP,       // 3.1_
+  UNDERSCORE_AFTER_EXP, // 1e5_
   // String literals
-  FIRST_QUOTES,
-  SECOND_QUOTES,
-  FIRST_QUOTES_END,
-  SECOND_QUOTES_END,
-  IN_MULTILINE_STRING,
-  IN_STRING,
-  ESCAPE,
-  STRING_FINAL,
-  MULTILINE_STRING_FINAL,
+  FIRST_QUOTES,           // "
+  SECOND_QUOTES,          // ""
+  FIRST_QUOTES_END,       // """abc"
+  SECOND_QUOTES_END,      // """abc""
+  IN_MULTILINE_STRING,    // """abc
+  IN_STRING,              // "abc
+  ESCAPE,                 // "abc\  //
+  STRING_FINAL,           // "abc"
+  MULTILINE_STRING_FINAL, // """abc"""
   // Comments
-  FIRST_SLASH,
-  IN_ONELINE_COM,
-  IN_BLOCK_COM,
-  BLOCK_COM_STAR,
-  BLOCK_COM_SLASH,
-  BLOCK_COM_END
+  FIRST_SLASH,     // /
+  IN_ONELINE_COM,  // e.g.: // text
+  IN_BLOCK_COM,    // /* text
+  BLOCK_COM_STAR,  // /* text *
+  BLOCK_COM_SLASH, // /* text /
+  BLOCK_COM_END    // /* a\nb */
 } State;
 
 #define KEYWORD_CNT 24
