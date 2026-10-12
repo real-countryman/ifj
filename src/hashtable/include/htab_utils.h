@@ -3,8 +3,7 @@
 
 #include <stdbool.h> // bool
 #include <string.h>  // size_t
-
-#include "./../error.h"
+#include "../../error.h"
 #include "htab_p.h"
 
 /**
