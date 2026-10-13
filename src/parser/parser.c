@@ -235,7 +235,6 @@ RULE(subprogram,
     )
 
 RULE(expression, 
-    
         CASE(
             TYPE_INTEGER,
             TERMINAL(TYPE_INTEGER);
@@ -249,7 +248,7 @@ RULE(expression,
         CASE(
             TYPE_STRING,
             TERMINAL(TYPE_STRING);
-            NON_TERMINAL(expr_op);
+            NON_TERMINAL(string_expr_op);
         )
         CASE(
             TYPE_IDENTIFIER,
@@ -264,7 +263,6 @@ RULE(expression,
             NON_TERMINAL(expr_op); 
         )
 )
-
 
 RULE(expr_op,
         CASE(
@@ -288,12 +286,91 @@ RULE(expr_op,
             NON_TERMINAL(expression);
         )
         CASE(
-            TYPE_RPAREN,
+            TYPE_LT, 
+            
+            TERMINAL(TYPE_LT); 
+            NON_TERMINAL(expression);
         )
         CASE(
-            TYPE_LF,
-        
+            TYPE_LEQ, 
+            
+            TERMINAL(TYPE_LEQ); 
+            NON_TERMINAL(expression);
         )
+        CASE(
+            TYPE_GT, 
+            
+            TERMINAL(TYPE_GT); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_GEQ, 
+            
+            TERMINAL(TYPE_GEQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_EQ, 
+            
+            TERMINAL(TYPE_EQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_NEQ, 
+            
+            TERMINAL(TYPE_NEQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(TYPE_RPAREN,)
+        CASE(TYPE_LF,)
+        CASE(TYPE_SEPERATOR,)
+)
+RULE(string_expr_op,
+        CASE(
+            TYPE_PLUS,
+
+            TERMINAL(TYPE_PLUS);
+            NON_TERMINAL(expression); 
+        )
+        CASE(
+            TYPE_LT, 
+            
+            TERMINAL(TYPE_LT); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_LEQ, 
+            
+            TERMINAL(TYPE_LEQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_GT, 
+            
+            TERMINAL(TYPE_GT); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_GEQ, 
+            
+            TERMINAL(TYPE_GEQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_EQ, 
+            
+            TERMINAL(TYPE_EQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_NEQ, 
+            
+            TERMINAL(TYPE_NEQ); 
+            NON_TERMINAL(expression);
+        )
+        CASE(TYPE_RPAREN,)
+        CASE(TYPE_LF,)
+        CASE(TYPE_SEPERATOR,)
 )
 // clang-format on
 
