@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -g -std=c11 -Wall -Wextra -Werror
 LDFLAGS =
 TARGET = ./build/main
-SRC = $(wildcard src/*/*/*.c src/*/*/*.h src/*.c src/*.h)
+SRC = $(wildcard src/*/*/*.c src/*/*/*.h src/*.c src/*.h src/parser/*)
 
 .PHONY: all run clean format format-check
 
