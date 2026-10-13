@@ -9,6 +9,8 @@
  * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma | TYPE_RPAREN
  * comma -> TYPE_SEPERATOR parameters | TYPE_RPAREN
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT | TYPE_IDENTIFIER
+ * for KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF TYPE_INDENT subprogram
+ * subprogram -> func_call | var_definition| val_definition | for | if_statement | while | case
  */
 
 #include <stdio.h>
@@ -51,17 +53,20 @@ RULE(def_or_main,
             TERMINAL(TYPE_AT);
             TERMINAL(KEYWORD_STRING);
             TERMINAL(KEYWORD_DEF);
+            NON_TERMINAL(def_function);
         )
         CASE(
             KEYWORD_DEF,
 
             TERMINAL(KEYWORD_DEF);
+            NON_TERMINAL(def_function);
         )
     )
 
 RULE(def_function,
         CASE(
             TYPE_IDENTIFIER,
+
             TERMINAL(TYPE_IDENTIFIER);
             NON_TERMINAL(parentheses);
             TERMINAL(TYPE_COLON);
@@ -98,6 +103,53 @@ RULE(parameters,
             TYPE_RPAREN
         )
     )
+
+RULE(type,
+        CASE(
+            KEYWORD_INT,
+
+            TERMINAL(KEYWORD_INT);
+        )
+        CASE(
+            KEYWORD_STRING,
+
+            TERMINAL(KEYWORD_STRING);
+        )
+        CASE(
+            KEYWORD_BOOLEAN,
+
+            TERMINAL(KEYWORD_BOOLEAN);
+        )
+        CASE(
+            KEYWORD_DOUBLE,
+
+            TERMINAL(KEYWORD_DOUBLE);
+        )
+        CASE(
+            KEYWORD_UNIT,
+
+            TERMINAL(KEYWORD_UNIT);
+        )
+    )
+
+RULE(comma, 
+        CASE(
+            TYPE_SEPERATOR,
+
+            TERMINAL(TYPE_SEPERATOR);
+            NON_TERMINAL(parameters);
+        )
+        CASE(
+            TYPE_RPAREN,
+
+            TERMINAL(TYPE_RPAREN);
+        )
+    )    
+
+RULE(expression, 
+        CASE(
+
+        ))
 
 static token_t cur_token;
 static token_t next_token;
