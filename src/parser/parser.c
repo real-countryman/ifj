@@ -33,6 +33,12 @@
  * 
  * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL expression
  * | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
+ * 
+ * function_call -> TYPE_ID TYPE_LPAREN argument_list TYPE_RPAREN
+ * 
+ * argument_list -> TYPE_INT expression argument_tail | TYPE_DOUBLE expression argument_tail
+ * | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER expression argument_tail
+ * | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
  */
 
 #include "../error.h"
@@ -67,7 +73,7 @@ RULE(import,
         KEYWORD_IMPORT,
 
         TERMINAL(KEYWORD_IMPORT);
-        TERMINAL(TYPE_STRING); 
+        TERMINAL_STRING("ifj26"); 
         TERMINAL(TYPE_DOT); 
         TERMINAL(TYPE_MUL);
         TERMINAL(TYPE_LF); 
@@ -80,7 +86,7 @@ RULE(def_or_main,
         TYPE_AT,
 
         TERMINAL(TYPE_AT);
-        TERMINAL(KEYWORD_STRING); 
+        TERMINAL_STRING("main") 
         TERMINAL(KEYWORD_DEF);
         NON_TERMINAL(def_function);
         )
@@ -103,6 +109,68 @@ RULE(def_function,
         NON_TERMINAL(type);
         TERMINAL(TYPE_ASSIGN); 
         NON_TERMINAL(expression);
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT);
+        NON_TERMINAL(subprogram);
+        TERMINAL(TYPE_DEDENT);
+        NON_TERMINAL(def_or_main)
+        )
+    )
+
+RULE(function_call,
+        CASE(
+            TYPE_IDENTIFIER,
+
+            TERMINAL(TYPE_IDENTIFIER);
+            TERMINAL(TYPE_LPAREN),
+            NON_TERMINAL(argument_list);
+            TERMINAL(TYPE_RPAREN);
+        )
+    )
+
+RULE(argument_list,
+        CASE(
+            TYPE_INT,
+            NON_TERMINAL(expression);       
+            NON_TERMINAL(argument_tail);   
+        )
+        CASE(
+            TYPE_DOUBLE,
+            NON_TERMINAL(expression);
+            NON_TERMINAL(argument_tail);
+        )
+        CASE(
+            TYPE_STRING,
+            NON_TERMINAL(expression);
+            NON_TERMINAL(argument_tail);
+        )
+        CASE(
+            TYPE_IDENTIFIER,
+            NON_TERMINAL(expression);
+            NON_TERMINAL(argument_tail);
+        )
+        CASE(
+            TYPE_LPAREN,
+            NON_TERMINAL(expression);
+            NON_TERMINAL(argument_tail);
+        )
+        
+        CASE(
+            TYPE_RPAREN,
+            
+        )
+    )   
+
+RULE(argument_tail,
+        CASE(
+            TYPE_SEPERATOR,
+            TERMINAL(TYPE_SEPERATOR);
+            NON_TERMINAL(expression);
+            NON_TERMINAL(argument_list);
+        )
+        CASE(
+            TYPE_RPAREN,
+            
         )
     )
 
@@ -185,9 +253,9 @@ RULE(for_loop,
         TERMINAL(TYPE_IDENTIFIER); 
         TERMINAL(TYPE_ARROW); 
         TERMINAL(TYPE_INT);
-        TERMINAL(TYPE_STRING); 
+        TERMINAL_STRING("to");
         TERMINAL(TYPE_INT); 
-        TERMINAL(TYPE_STRING); 
+        TERMINAL_STRING("by") 
         TERMINAL(TYPE_INT);
         TERMINAL(KEYWORD_DO); 
         TERMINAL(TYPE_LF);
@@ -254,7 +322,7 @@ RULE(expression,
         CASE(
             TYPE_STRING,
             TERMINAL(TYPE_STRING);
-            NON_TERMINAL(string_expr_op);
+            NON_TERMINAL(expr_op);
         )
         CASE(
             TYPE_IDENTIFIER,
@@ -267,6 +335,9 @@ RULE(expression,
             NON_TERMINAL(expression);
             TERMINAL(TYPE_RPAREN);
             NON_TERMINAL(expr_op); 
+        )
+        CASE(
+            TYPE_LF,
         )
 )
 
@@ -331,53 +402,7 @@ RULE(expr_op,
         CASE(TYPE_LF,)
         CASE(TYPE_SEPERATOR,)
 )
-RULE(string_expr_op,
-        CASE(
-            TYPE_PLUS,
 
-            TERMINAL(TYPE_PLUS);
-            NON_TERMINAL(expression); 
-        )
-        CASE(
-            TYPE_LT, 
-            
-            TERMINAL(TYPE_LT); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_LEQ, 
-            
-            TERMINAL(TYPE_LEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_GT, 
-            
-            TERMINAL(TYPE_GT); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_GEQ, 
-            
-            TERMINAL(TYPE_GEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_EQ, 
-            
-            TERMINAL(TYPE_EQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_NEQ, 
-            
-            TERMINAL(TYPE_NEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(TYPE_RPAREN,)
-        CASE(TYPE_LF,)
-        CASE(TYPE_SEPERATOR,)
-)
 // clang-format on
 
 static token_t next_token;
