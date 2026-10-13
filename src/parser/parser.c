@@ -165,6 +165,69 @@ RULE(comma,
         )
     )
 
+RULE(for, 
+    CASE(
+        KEYWORD_FOR,
+
+        TERMINAL(KEYWORD_FOR);
+        TERMINAL(TYPE_IDENTIFIER); 
+        TERMINAL(TYPE_ARROW); 
+        TERMINAL(TYPE_INT);
+        TERMINAL(TYPE_STRING); 
+        TERMINAL(TYPE_INT); 
+        TERMINAL(TYPE_STRING); 
+        TERMINAL(TYPE_INT);
+        TERMINAL(KEYWORD_DO); 
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT); 
+        NON_TERMINAL(subprogram);
+        )
+    )
+
+RULE(subprogram, 
+    CASE(
+        TYPE_IDENTIFIER,
+
+        NON_TERMINAL(func_call);
+        ) 
+
+    CASE(
+        KEYWORD_VAR,
+
+        NON_TERMINAL(var_definition);
+        )
+
+    CASE(
+        KEYWORD_VAL,
+
+        NON_TERMINAL(val_definition);
+        )
+
+    CASE(
+        KEYWORD_FOR,
+
+        NON_TERMINAL(for);
+        )
+
+    CASE(
+        KEYWORD_IF,
+
+        NON_TERMINAL(if_statement);
+        )
+
+    CASE(
+        KEYWORD_WHILE,
+
+        NON_TERMINAL(while);
+        )
+
+    CASE(
+        KEYWORD_CASE,
+
+        NON_TERMINAL(case);
+        )
+    )
+
 RULE(expression, 
     CASE(
 
