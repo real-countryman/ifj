@@ -49,7 +49,13 @@ static void syntax_error(const char *msg) {
 }
 
 static int match(TokenTypeKeyword token) {
-  if (token == cur_token.type) {
+  if (token == next_token.type) {
+
+    // todo: don't exit right away, write out every error
+    if (get_next_token(&next_token) != EXIT_SUCCESS) {
+      exit(SCANNER_ERR);
+    };
+
     return EXIT_SUCCESS;
   }
   exit(SYNTAX_ERR);
@@ -236,8 +242,8 @@ RULE(subprogram,
 
 RULE(expression, 
         CASE(
-            TYPE_INTEGER,
-            TERMINAL(TYPE_INTEGER);
+            TYPE_INT,
+            TERMINAL(TYPE_INT);
             NON_TERMINAL(expr_op);
         )
         CASE(
@@ -374,10 +380,13 @@ RULE(string_expr_op,
 )
 // clang-format on
 
-static token_t cur_token;
 static token_t next_token;
 
+// todo: don't exit right away!
 int parse() {
-  while (get_next_token(&next_token) == EXIT_SUCCESS) {
-  }
+  if (get_next_token(&next_token) != EXIT_SUCCESS) {
+    exit(SCANNER_ERR);
+  };
+
+  parse_import();
 }
