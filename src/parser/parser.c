@@ -2,10 +2,11 @@
 
 // Rules:
 /**
- * import -> KEYWORD_IMPORT TYPE_STRING(ifj26) TYPE_DOT TYPE_MUL TYPE_LF def_or_main
+ * import -> KEYWORD_IMPORT TYPE_STRING(ifj26) TYPE_DOT TYPE_MUL TYPE_LF
+ * def_or_main
  *
- * def_or_main -> TYPE_AT KEYWORD_STRING(main) KEYWORD_DEF subprogram | KEYWORD_DEF
- * def_function
+ * def_or_main -> TYPE_AT KEYWORD_STRING(main) KEYWORD_DEF subprogram |
+ * KEYWORD_DEF def_function
  *
  * def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type
  * TYPE_ASSIGN expression
@@ -25,28 +26,32 @@
  * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
  * TYPE_INDENT subprogram
  *
- * subprogram -> func_call | var_definition| val_definition | for_loop | if_statement
- * | while_loop | case
- * 
- * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING expr_op
- * | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN expr_op
- * 
+ * subprogram -> func_call | var_definition| val_definition | for_loop |
+ * if_statement | while_loop | case
+ *
+ * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
+ * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
+ * expr_op
+ *
  * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL expression
  * | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
- * 
+ *
  * function_call -> TYPE_ID TYPE_LPAREN argument_list TYPE_RPAREN
- * 
- * argument_list -> TYPE_INT expression argument_tail | TYPE_DOUBLE expression argument_tail
- * | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER expression argument_tail
- * | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
+ *
+ * argument_list -> TYPE_INT expression argument_tail | TYPE_DOUBLE expression
+ * argument_tail | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER
+ * expression argument_tail | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
  */
 
 #include "../error.h"
 #include "../scanner.h"
+#include "parser_p.h"
 #include "parser_utils.h"
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
+
+static token_t next_token;
 
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
@@ -86,7 +91,7 @@ RULE(def_or_main,
         TYPE_AT,
 
         TERMINAL(TYPE_AT);
-        TERMINAL_STRING("main") 
+        TERMINAL_STRING("main");
         TERMINAL(KEYWORD_DEF);
         NON_TERMINAL(def_function);
         )
@@ -113,7 +118,7 @@ RULE(def_function,
         TERMINAL(TYPE_INDENT);
         NON_TERMINAL(subprogram);
         TERMINAL(TYPE_DEDENT);
-        NON_TERMINAL(def_or_main)
+        NON_TERMINAL(def_or_main);
         )
     )
 
@@ -122,7 +127,7 @@ RULE(function_call,
             TYPE_IDENTIFIER,
 
             TERMINAL(TYPE_IDENTIFIER);
-            TERMINAL(TYPE_LPAREN),
+            TERMINAL(TYPE_LPAREN);
             NON_TERMINAL(argument_list);
             TERMINAL(TYPE_RPAREN);
         )
@@ -156,7 +161,7 @@ RULE(argument_list,
         )
         
         CASE(
-            TYPE_RPAREN,
+            TYPE_RPAREN
             
         )
     )   
@@ -169,7 +174,7 @@ RULE(argument_tail,
             NON_TERMINAL(argument_list);
         )
         CASE(
-            TYPE_RPAREN,
+            TYPE_RPAREN
             
         )
     )
@@ -255,7 +260,7 @@ RULE(for_loop,
         TERMINAL(TYPE_INT);
         TERMINAL_STRING("to");
         TERMINAL(TYPE_INT); 
-        TERMINAL_STRING("by") 
+        TERMINAL_STRING("by");
         TERMINAL(TYPE_INT);
         TERMINAL(KEYWORD_DO); 
         TERMINAL(TYPE_LF);
@@ -268,7 +273,7 @@ RULE(subprogram,
     CASE(
         TYPE_IDENTIFIER,
 
-        NON_TERMINAL(func_call);
+        NON_TERMINAL(function_call);
         ) 
 
     CASE(
@@ -405,8 +410,6 @@ RULE(expr_op,
 
 // clang-format on
 
-static token_t next_token;
-
 // todo: don't exit right away!
 int parse() {
   if (get_next_token(&next_token) != EXIT_SUCCESS) {
@@ -414,4 +417,6 @@ int parse() {
   };
 
   parse_import();
+
+  return EXIT_SUCCESS;
 }

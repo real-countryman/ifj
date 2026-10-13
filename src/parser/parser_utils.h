@@ -48,7 +48,7 @@
 
 #define TERMINAL_STRING(expected_string)                                       \
   do {                                                                         \
-    if (next_token.att != TYPE_STRING ||                                       \
+    if (next_token.type != TYPE_STRING ||                                      \
         strcmp((expected_string), next_token.att.string) != 0) {               \
       syntax_error("Unexpected string");                                       \
     } else {                                                                   \
