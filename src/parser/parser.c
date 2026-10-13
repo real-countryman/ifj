@@ -1,24 +1,26 @@
-//authors: Marek Ivan, Dávid Novák
+// authors: Marek Ivan, Dávid Novák
 
 // Rules:
 /**
  * import -> KEYWORD_IMPORT TYPE_STRING TYPE_DOT TYPE_MUL TYPE_LF def_or_main
- * def_or_main -> TYPE_AT KEYWORD_STRING KEYWORD_DEF subprogram | KEYWORD_DEF def_function
- * def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type TYPE_ASSIGN expression
- * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN parentheses | TYPE_COLON
- * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma | TYPE_RPAREN
- * comma -> TYPE_SEPERATOR parameters | TYPE_RPAREN
- * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT | TYPE_IDENTIFIER
- * for KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF TYPE_INDENT subprogram
- * subprogram -> func_call | var_definition| val_definition | for | if_statement | while | case
+ * def_or_main -> TYPE_AT KEYWORD_STRING KEYWORD_DEF subprogram | KEYWORD_DEF
+ * def_function def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type
+ * TYPE_ASSIGN expression parentheses -> TYPE_LPAREN parameters TYPE_RPAREN
+ * parentheses | TYPE_COLON parameters -> TYPE_IDENTIFIER TYPE_COLON type comma
+ * | TYPE_RPAREN comma -> TYPE_SEPERATOR parameters | TYPE_RPAREN type ->
+ * KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
+ * TYPE_IDENTIFIER for KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
+ * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
+ * TYPE_INDENT subprogram subprogram -> func_call | var_definition|
+ * val_definition | for | if_statement | while | case
  */
 
-#include <stdio.h>
-#include <stdbool.h>
-#include <errno.h>
 #include "../error.h"
-#include "parser_utils.h"
 #include "../scanner.h"
+#include "parser_utils.h"
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
 
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
@@ -27,136 +29,76 @@ static void syntax_error(const char *msg) {
 }
 
 static int match(TokenTypeKeyword token) {
-    if (token == cur_token.type) {
-        return EXIT_SUCCESS;
-    }
-    exit(SYNTAX_ERR);
+  if (token == cur_token.type) {
+    return EXIT_SUCCESS;
+  }
+  exit(SYNTAX_ERR);
 }
 
-RULE(import, 
-        CASE(
-            KEYWORD_IMPORT,
+RULE(import, CASE(KEYWORD_IMPORT,
 
-            TERMINAL(KEYWORD_IMPORT);
-            TERMINAL(TYPE_STRING);
-            TERMINAL(TYPE_DOT);
-            TERMINAL(TYPE_MUL);
-            TERMINAL(TYPE_LF);
-            NON_TERMINAL(def_or_main);
-        )
-    )
+                  TERMINAL(KEYWORD_IMPORT);
+                  TERMINAL(TYPE_STRING); TERMINAL(TYPE_DOT); TERMINAL(TYPE_MUL);
+                  TERMINAL(TYPE_LF); NON_TERMINAL(def_or_main);))
 
 RULE(def_or_main,
-        CASE(
-            TYPE_AT,
+     CASE(TYPE_AT,
 
-            TERMINAL(TYPE_AT);
-            TERMINAL(KEYWORD_STRING);
-            TERMINAL(KEYWORD_DEF);
-            NON_TERMINAL(def_function);
-        )
-        CASE(
-            KEYWORD_DEF,
+          TERMINAL(TYPE_AT);
+          TERMINAL(KEYWORD_STRING); TERMINAL(KEYWORD_DEF);
+          NON_TERMINAL(def_function);) CASE(KEYWORD_DEF,
 
-            TERMINAL(KEYWORD_DEF);
-            NON_TERMINAL(def_function);
-        )
-    )
+                                            TERMINAL(KEYWORD_DEF);
+                                            NON_TERMINAL(def_function);))
 
 RULE(def_function,
-        CASE(
-            TYPE_IDENTIFIER,
+     CASE(TYPE_IDENTIFIER,
 
-            TERMINAL(TYPE_IDENTIFIER);
-            NON_TERMINAL(parentheses);
-            TERMINAL(TYPE_COLON);
-            NON_TERMINAL(type);
-            TERMINAL(TYPE_ASSIGN);
-            NON_TERMINAL(expression);
-        )
-)
+          TERMINAL(TYPE_IDENTIFIER);
+          NON_TERMINAL(parentheses); TERMINAL(TYPE_COLON); NON_TERMINAL(type);
+          TERMINAL(TYPE_ASSIGN); NON_TERMINAL(expression);))
 
-RULE(parentheses,
-        CASE(
-            TYPE_LPAREN,
+RULE(parentheses, CASE(TYPE_LPAREN,
 
-            TERMINAL(TYPE_LPAREN);
-            NON_TERMINAL(parameters);
-            TERMINAL(TYPE_RPAREN);
-            NON_TERMINAL(parentheses);
-        )
-        CASE(
-            TYPE_COLON
-        )
-)
+                       TERMINAL(TYPE_LPAREN);
+                       NON_TERMINAL(parameters); TERMINAL(TYPE_RPAREN);
+                       NON_TERMINAL(parentheses);) CASE(TYPE_COLON))
 
-RULE(parameters,
-        CASE(
-            TYPE_IDENTIFIER,
+RULE(parameters, CASE(TYPE_IDENTIFIER,
 
-            TERMINAL(TYPE_IDENTIFIER);
-            TERMINAL(TYPE_COLON);
-            NON_TERMINAL(type);
-            NON_TERMINAL(comma);
-        )
-        CASE(
-            TYPE_RPAREN
-        )
-    )
+                      TERMINAL(TYPE_IDENTIFIER);
+                      TERMINAL(TYPE_COLON); NON_TERMINAL(type);
+                      NON_TERMINAL(comma);) CASE(TYPE_RPAREN))
 
-RULE(type,
-        CASE(
-            KEYWORD_INT,
+RULE(type, CASE(KEYWORD_INT,
 
-            TERMINAL(KEYWORD_INT);
-        )
-        CASE(
-            KEYWORD_STRING,
+                TERMINAL(KEYWORD_INT);) CASE(KEYWORD_STRING,
 
-            TERMINAL(KEYWORD_STRING);
-        )
-        CASE(
-            KEYWORD_BOOLEAN,
+                                             TERMINAL(KEYWORD_STRING);)
+               CASE(KEYWORD_BOOLEAN,
 
-            TERMINAL(KEYWORD_BOOLEAN);
-        )
-        CASE(
-            KEYWORD_DOUBLE,
+                    TERMINAL(KEYWORD_BOOLEAN);) CASE(KEYWORD_DOUBLE,
 
-            TERMINAL(KEYWORD_DOUBLE);
-        )
-        CASE(
-            KEYWORD_UNIT,
+                                                     TERMINAL(KEYWORD_DOUBLE);)
+                   CASE(KEYWORD_UNIT,
 
-            TERMINAL(KEYWORD_UNIT);
-        )
-    )
+                        TERMINAL(KEYWORD_UNIT);))
 
-RULE(comma, 
-        CASE(
-            TYPE_SEPERATOR,
+RULE(comma, CASE(TYPE_SEPERATOR,
 
-            TERMINAL(TYPE_SEPERATOR);
-            NON_TERMINAL(parameters);
-        )
-        CASE(
-            TYPE_RPAREN,
+                 TERMINAL(TYPE_SEPERATOR);
+                 NON_TERMINAL(parameters);) CASE(TYPE_RPAREN,
 
-            TERMINAL(TYPE_RPAREN);
-        )
-    )    
+                                                 TERMINAL(TYPE_RPAREN);))
 
-RULE(expression, 
-        CASE(
+RULE(expression, CASE(
 
-        ))
+                     ))
 
 static token_t cur_token;
 static token_t next_token;
 
 int parse() {
-    while (get_next_token(&next_token) == EXIT_SUCCESS) {
-
-    }
+  while (get_next_token(&next_token) == EXIT_SUCCESS) {
+  }
 }
-
