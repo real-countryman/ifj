@@ -49,65 +49,128 @@ static int match(TokenTypeKeyword token) {
   exit(SYNTAX_ERR);
 }
 
-RULE(import, CASE(KEYWORD_IMPORT,
+// clang-format off
+RULE(import, 
+    CASE(
+        KEYWORD_IMPORT,
 
-                  TERMINAL(KEYWORD_IMPORT);
-                  TERMINAL(TYPE_STRING); TERMINAL(TYPE_DOT); TERMINAL(TYPE_MUL);
-                  TERMINAL(TYPE_LF); NON_TERMINAL(def_or_main);))
+        TERMINAL(KEYWORD_IMPORT);
+        TERMINAL(TYPE_STRING); 
+        TERMINAL(TYPE_DOT); 
+        TERMINAL(TYPE_MUL);
+        TERMINAL(TYPE_LF); 
+        NON_TERMINAL(def_or_main);
+        )
+    )
 
 RULE(def_or_main,
-     CASE(TYPE_AT,
+    CASE(
+        TYPE_AT,
 
-          TERMINAL(TYPE_AT);
-          TERMINAL(KEYWORD_STRING); TERMINAL(KEYWORD_DEF);
-          NON_TERMINAL(def_function);) CASE(KEYWORD_DEF,
+        TERMINAL(TYPE_AT);
+        TERMINAL(KEYWORD_STRING); 
+        TERMINAL(KEYWORD_DEF);
+        NON_TERMINAL(def_function);
+        )
 
-                                            TERMINAL(KEYWORD_DEF);
-                                            NON_TERMINAL(def_function);))
+    CASE(
+        KEYWORD_DEF,
+
+        TERMINAL(KEYWORD_DEF);
+        NON_TERMINAL(def_function);
+        )
+    )
 
 RULE(def_function,
-     CASE(TYPE_IDENTIFIER,
+    CASE(
+        TYPE_IDENTIFIER,
 
-          TERMINAL(TYPE_IDENTIFIER);
-          NON_TERMINAL(parentheses); TERMINAL(TYPE_COLON); NON_TERMINAL(type);
-          TERMINAL(TYPE_ASSIGN); NON_TERMINAL(expression);))
+        TERMINAL(TYPE_IDENTIFIER);
+        NON_TERMINAL(parentheses); 
+        TERMINAL(TYPE_COLON); 
+        NON_TERMINAL(type);
+        TERMINAL(TYPE_ASSIGN); 
+        NON_TERMINAL(expression);
+        )
+    )
 
-RULE(parentheses, CASE(TYPE_LPAREN,
+RULE(parentheses, 
+    CASE(
+        TYPE_LPAREN,
 
-                       TERMINAL(TYPE_LPAREN);
-                       NON_TERMINAL(parameters); TERMINAL(TYPE_RPAREN);
-                       NON_TERMINAL(parentheses);) CASE(TYPE_COLON))
+        TERMINAL(TYPE_LPAREN);
+        NON_TERMINAL(parameters); 
+        TERMINAL(TYPE_RPAREN);
+        NON_TERMINAL(parentheses);
+        ) 
 
-RULE(parameters, CASE(TYPE_IDENTIFIER,
+    CASE(
+        TYPE_COLON // epsilon rule
+        )
+    )
 
-                      TERMINAL(TYPE_IDENTIFIER);
-                      TERMINAL(TYPE_COLON); NON_TERMINAL(type);
-                      NON_TERMINAL(comma);) CASE(TYPE_RPAREN))
+RULE(parameters, 
+    CASE(
+        TYPE_IDENTIFIER,
 
-RULE(type, CASE(KEYWORD_INT,
+        TERMINAL(TYPE_IDENTIFIER);
+        TERMINAL(TYPE_COLON); 
+        NON_TERMINAL(type);
+        NON_TERMINAL(comma);
+        ) 
+    CASE(
+        TYPE_RPAREN
+        )
+    )
 
-                TERMINAL(KEYWORD_INT);) CASE(KEYWORD_STRING,
+RULE(type, 
+    CASE(KEYWORD_INT,
 
-                                             TERMINAL(KEYWORD_STRING);)
-               CASE(KEYWORD_BOOLEAN,
+        TERMINAL(KEYWORD_INT);
+        ) 
+        
+    CASE(KEYWORD_STRING,
 
-                    TERMINAL(KEYWORD_BOOLEAN);) CASE(KEYWORD_DOUBLE,
+        TERMINAL(KEYWORD_STRING);
+        )
+        
+    CASE(KEYWORD_BOOLEAN,
 
-                                                     TERMINAL(KEYWORD_DOUBLE);)
-                   CASE(KEYWORD_UNIT,
+        TERMINAL(KEYWORD_BOOLEAN);
+        )
 
-                        TERMINAL(KEYWORD_UNIT);))
+    CASE(KEYWORD_DOUBLE,
 
-RULE(comma, CASE(TYPE_SEPERATOR,
+        TERMINAL(KEYWORD_DOUBLE);
+        )
 
-                 TERMINAL(TYPE_SEPERATOR);
-                 NON_TERMINAL(parameters);) CASE(TYPE_RPAREN,
+    CASE(KEYWORD_UNIT,
 
-                                                 TERMINAL(TYPE_RPAREN);))
+        TERMINAL(KEYWORD_UNIT);
+        )
+    )
 
-RULE(expression, CASE(
+RULE(comma, 
+    CASE(
+        TYPE_SEPERATOR,
 
-                     ))
+        TERMINAL(TYPE_SEPERATOR);
+        NON_TERMINAL(parameters);
+        )
+
+    CASE(
+        TYPE_RPAREN,
+
+        TERMINAL(TYPE_RPAREN);
+        )
+    )
+
+RULE(expression, 
+    CASE(
+
+        )
+    )
+// clang-format on
 
 static token_t cur_token;
 static token_t next_token;
