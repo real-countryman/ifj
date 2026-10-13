@@ -41,6 +41,15 @@
  * argument_list -> TYPE_INT expression argument_tail | TYPE_DOUBLE expression
  * argument_tail | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER
  * expression argument_tail | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
+ *
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN    
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
+ * 
+ * 
+ * 
+ * 
+ * 
  */
 
 #include "../error.h"
@@ -406,7 +415,41 @@ RULE(expr_op,
         CASE(TYPE_RPAREN,)
         CASE(TYPE_LF,)
         CASE(TYPE_SEPERATOR,)
-)
+    )
+
+RULE(var_definition,
+        CASE(
+            KEYWORD_VAR,
+
+            TERMINAL(KEYWORD_VAR);
+            TERMINAL(TYPE_IDENTIFIER);
+            NON_TERMINAL(var_val_ids);
+            TERMINAL(TYPE_ASSIGN);
+        )
+    )
+
+RULE(val_definition,
+        CASE(
+            KEYWORD_VAL,
+
+            TERMINAL(KEYWORD_VAL);
+            TERMINAL(TYPE_IDENTIFIER);
+            NON_TERMINAL(var_val_ids);
+            TERMINAL(TYPE_ASSIGN);
+        )
+    )
+
+RULE(var_val_ids,
+        CASE(
+            TYPE_COLON,
+
+            TERMINAL(TYPE_COLON);
+            NON_TERMINAL(type);
+        )
+        CASE(
+            TYPE_ASSIGN
+        )
+    )
 
 // clang-format on
 
