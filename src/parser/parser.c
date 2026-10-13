@@ -2,9 +2,9 @@
 
 // Rules:
 /**
- * import -> KEYWORD_IMPORT TYPE_STRING TYPE_DOT TYPE_MUL TYPE_LF def_or_main
+ * import -> KEYWORD_IMPORT TYPE_STRING(ifj26) TYPE_DOT TYPE_MUL TYPE_LF def_or_main
  *
- * def_or_main -> TYPE_AT KEYWORD_STRING KEYWORD_DEF subprogram | KEYWORD_DEF
+ * def_or_main -> TYPE_AT KEYWORD_STRING(main) KEYWORD_DEF subprogram | KEYWORD_DEF
  * def_function
  *
  * def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type
@@ -21,12 +21,18 @@
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
  * TYPE_IDENTIFIER
  *
- * for -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
+ * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
  * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
  * TYPE_INDENT subprogram
  *
- * subprogram -> func_call | var_definition| val_definition | for | if_statement
- * | while | case
+ * subprogram -> func_call | var_definition| val_definition | for_loop | if_statement
+ * | while_loop | case
+ * 
+ * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING expr_op
+ * | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN expr_op
+ * 
+ * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL expression
+ * | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
  */
 
 #include "../error.h"
@@ -165,7 +171,7 @@ RULE(comma,
         )
     )
 
-RULE(for, 
+RULE(for_loop, 
     CASE(
         KEYWORD_FOR,
 
@@ -206,7 +212,7 @@ RULE(subprogram,
     CASE(
         KEYWORD_FOR,
 
-        NON_TERMINAL(for);
+        NON_TERMINAL(for_loop);
         )
 
     CASE(
@@ -218,7 +224,7 @@ RULE(subprogram,
     CASE(
         KEYWORD_WHILE,
 
-        NON_TERMINAL(while);
+        NON_TERMINAL(while_loop);
         )
 
     CASE(
@@ -229,10 +235,66 @@ RULE(subprogram,
     )
 
 RULE(expression, 
-    CASE(
-
+    
+        CASE(
+            TYPE_INTEGER,
+            TERMINAL(TYPE_INTEGER);
+            NON_TERMINAL(expr_op);
         )
-    )
+        CASE(
+            TYPE_DOUBLE,
+            TERMINAL(TYPE_DOUBLE);
+            NON_TERMINAL(expr_op);
+        )
+        CASE(
+            TYPE_STRING,
+            TERMINAL(TYPE_STRING);
+            NON_TERMINAL(expr_op);
+        )
+        CASE(
+            TYPE_IDENTIFIER,
+            TERMINAL(TYPE_IDENTIFIER);
+            NON_TERMINAL(expr_op);
+        )
+        CASE(
+            TYPE_LPAREN,
+            TERMINAL(TYPE_LPAREN);
+            NON_TERMINAL(expression);
+            TERMINAL(TYPE_RPAREN);
+            NON_TERMINAL(expr_op); 
+        )
+)
+
+
+RULE(expr_op,
+        CASE(
+            TYPE_PLUS, 
+            TERMINAL(TYPE_PLUS);
+            NON_TERMINAL(expression); 
+        )
+        CASE(
+            TYPE_MINUS,
+            TERMINAL(TYPE_MINUS);
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_MUL,
+            TERMINAL(TYPE_MUL);
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_DIV,
+            TERMINAL(TYPE_DIV);
+            NON_TERMINAL(expression);
+        )
+        CASE(
+            TYPE_RPAREN,
+        )
+        CASE(
+            TYPE_LF,
+        
+        )
+)
 // clang-format on
 
 static token_t cur_token;
