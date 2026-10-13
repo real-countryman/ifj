@@ -52,7 +52,7 @@
  * )
  * 
  */
-#define RULE_NO_TERMINALS(name, ...) \
+#define RULE_NO_CASES(name, ...) \
   static void parse_##name(void) {\
     __VA_ARGS__ \
   }
