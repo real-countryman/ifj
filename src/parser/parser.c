@@ -1,5 +1,16 @@
 //authors: Marek Ivan, Dávid Novák
 
+// Rules:
+/**
+ * import -> KEYWORD_IMPORT TYPE_STRING TYPE_DOT TYPE_MUL TYPE_LF def_or_main
+ * def_or_main -> TYPE_AT KEYWORD_STRING KEYWORD_DEF subprogram | KEYWORD_DEF def_function
+ * def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type TYPE_ASSIGN expression
+ * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN parentheses | TYPE_COLON
+ * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma | TYPE_RPAREN
+ * comma -> TYPE_SEPERATOR parameters | TYPE_RPAREN
+ * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT | TYPE_IDENTIFIER
+ */
+
 #include <stdio.h>
 #include <stdbool.h>
 #include <errno.h>
