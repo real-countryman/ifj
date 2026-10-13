@@ -42,8 +42,8 @@
  * argument_tail | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER
  * expression argument_tail | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
  *
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN    
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression      
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  * 
  * 
@@ -351,6 +351,11 @@ RULE(expression,
             NON_TERMINAL(expr_op); 
         )
         CASE(
+            KEYWORD_IF,
+
+            NON_TERMINAL(if_statement);
+        )
+        CASE(
             TYPE_LF,
         )
 )
@@ -417,6 +422,51 @@ RULE(expr_op,
         CASE(TYPE_SEPERATOR,)
     )
 
+RULE(if_statement,
+        CASE(
+            KEYWORD_IF,
+
+            TERMINAL(KEYWORD_IF);
+            NON_TERMINAL(expression);
+            TERMINAL(KEYWORD_THEN);
+            NON_TERMINAL(if_body);
+            TERMINAL(KEYWORD_ELSE);
+            NON_TERMINAL(if_body);
+        )
+    )
+
+RULE(if_body,
+    
+    CASE(
+        TYPE_INTEGER,
+        NON_TERMINAL(expression);
+    )
+    CASE(
+        TYPE_DOUBLE,
+        NON_TERMINAL(expression);
+    )
+    CASE(
+        TYPE_STRING,
+        NON_TERMINAL(expression);
+    )
+    CASE(
+        TYPE_IDENTIFIER,
+        NON_TERMINAL(expression);
+    )
+    CASE(
+        TYPE_LPAREN,
+        NON_TERMINAL(expression);
+    )
+    
+    CASE(
+        TYPE_LF,
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT);
+        NON_TERMINAL(subprogram); 
+        TERMINAL(TYPE_DEDENT);
+    )
+)
+
 RULE(var_definition,
         CASE(
             KEYWORD_VAR,
@@ -425,6 +475,7 @@ RULE(var_definition,
             TERMINAL(TYPE_IDENTIFIER);
             NON_TERMINAL(var_val_ids);
             TERMINAL(TYPE_ASSIGN);
+            NON_TERMINAL(expression);
         )
     )
 
@@ -436,6 +487,7 @@ RULE(val_definition,
             TERMINAL(TYPE_IDENTIFIER);
             NON_TERMINAL(var_val_ids);
             TERMINAL(TYPE_ASSIGN);
+            NON_TERMINAL(expression);
         )
     )
 
