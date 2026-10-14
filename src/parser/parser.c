@@ -438,7 +438,7 @@ RULE(if_statement,
 RULE(if_body,
     
     CASE(
-        TYPE_INTEGER,
+        TYPE_INT,
         NON_TERMINAL(expression);
     )
     CASE(

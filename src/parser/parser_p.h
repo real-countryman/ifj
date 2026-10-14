@@ -22,5 +22,12 @@ static void parse_for_loop(void);
 static void parse_subprogram(void);
 static void parse_expression(void);
 static void parse_expr_op(void);
+static void parse_var_definition(void);
+static void parse_val_definition(void);
+static void parse_if_statement(void);
+static void parse_var_val_ids(void);
+static void parse_while_loop(void);
+static void parse_case(void);
+static void parse_if_body(void);
 
 #endif
