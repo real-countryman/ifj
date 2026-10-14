@@ -27,12 +27,13 @@
  * TYPE_INDENT subprogram
  *
  * subprogram -> func_call | var_definition| val_definition | for_loop |
- * if_statement | while_loop | case
+ * if_statement | while_loop
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
  * expr_op
  *
+ * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for simplicity
  * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL expression
  * | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
  *
@@ -46,7 +47,7 @@
  * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  * 
- * 
+ * while_loop -> 
  * 
  * 
  * 
@@ -266,16 +267,17 @@ RULE(for_loop,
         TERMINAL(KEYWORD_FOR);
         TERMINAL(TYPE_IDENTIFIER); 
         TERMINAL(TYPE_ARROW); 
-        TERMINAL(TYPE_INT);
+        TERMINAL(TYPE_INT); // should be expression_or_id
         TERMINAL_STRING("to");
-        TERMINAL(TYPE_INT); 
+        TERMINAL(TYPE_INT); // expression or id
         TERMINAL_STRING("by");
-        TERMINAL(TYPE_INT);
+        TERMINAL(TYPE_INT); // expression or id
         TERMINAL(KEYWORD_DO); 
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT); 
         NON_TERMINAL(subprogram);
         )
+    // another case for multiline for
     )
 
 RULE(subprogram, 
@@ -313,12 +315,6 @@ RULE(subprogram,
         KEYWORD_WHILE,
 
         NON_TERMINAL(while_loop);
-        )
-
-    CASE(
-        KEYWORD_CASE,
-
-        NON_TERMINAL(case);
         )
     )
 
@@ -503,6 +499,20 @@ RULE(var_val_ids,
         )
     )
 
+RULE(while_loop,
+        CASE(
+            KEYWORD_WHILE,
+
+            TERMINAL(KEYWORD_WHILE);
+            NON_TERMINAL(expression);
+            TERMINAL(KEYWORD_DO);
+            TERMINAL(TYPE_LF);
+            TERMINAL(TYPE_INDENT);
+            NON_TERMINAL(subprogram);
+        )
+
+    )
+    
 // clang-format on
 
 // todo: don't exit right away!
