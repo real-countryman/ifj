@@ -33,9 +33,9 @@
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
  * expr_op
  *
- * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for simplicity
- * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL expression
- * | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
+ * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for
+ * simplicity expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
+ * expression | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
  *
  * function_call -> TYPE_ID TYPE_LPAREN argument_list TYPE_RPAREN
  *
@@ -43,14 +43,14 @@
  * argument_tail | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER
  * expression argument_tail | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
  *
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression      
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
- * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
- * 
- * while_loop -> 
- * 
- * 
- * 
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * expression val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
+ * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
+ *
+ * while_loop ->
+ *
+ *
+ *
  */
 
 #include "../error.h"
@@ -88,9 +88,7 @@ RULE(import,
         KEYWORD_IMPORT,
 
         TERMINAL(KEYWORD_IMPORT);
-        TERMINAL_STRING("ifj26"); 
-        TERMINAL(TYPE_DOT); 
-        TERMINAL(TYPE_MUL);
+        TERMINAL_IDENTIFIER("ifj26.*");
         TERMINAL(TYPE_LF); 
         NON_TERMINAL(def_or_main);
         )
@@ -512,7 +510,7 @@ RULE(while_loop,
         )
 
     )
-    
+
 // clang-format on
 
 // todo: don't exit right away!
