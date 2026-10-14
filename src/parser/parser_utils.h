@@ -70,7 +70,7 @@
 
 #define TERMINAL_IDENTIFIER(expected_identifier)                               \
   do {                                                                         \
-    if (next_token.type != TYPE_STRING ||                                      \
+    if (next_token.type != TYPE_IDENTIFIER ||                                      \
         strcmp((expected_identifier), next_token.att.string) != 0) {           \
       syntax_error("Unexpected identifier");                                   \
     } else {                                                                   \

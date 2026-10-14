@@ -2,36 +2,37 @@
 
 // Rules:
 /**
- * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_LF def_or_main
+ * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_DOT TYPE_MUL TYPE_LF
+ * def_or_main
  *
  * ---------------------------------------------------------------------
- * 
+ *
  * // todo | type
  * def_or_main -> def_main | def_non_main
  *
  * // number of parameters handles semantic analyzer
  * def_main -> TYPE_AT TYPE_IDENTIFIER("main") lf_or_def
- * 
+ *
  * lf_or_def -> TYPE_LF def_non_main | def_non_main
- * 
+ *
  * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses TYPE_COLON type
  * TYPE_ASSIGN block_or_oneline
- * 
+ *
  * ---------------------------------------------------------------------
  *
  * parentheses -> TYPE_LPAREN parameters parentheses_or_eps
- * 
+ *
  * parentheses_or_eps -> parentheses | eps
  *
  * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma_or_rparen
- * 
+ *
  * // todo def(x, newline_y, newline_z,)
  * comma_or_rparen -> TYPE_SEPERATOR parameters | TYPE_RPAREN
- * 
+ *
  * parentheses_or_eps -> parentheses | eps
- * 
+ *
  * block_or_oneline -> TYPE_LF block | expression
- * 
+ *
  * ---------------------------------------------------------------------
  *
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
@@ -99,6 +100,8 @@ static int match(TokenTypeKeyword token) {
 RULE_NO_CASES(prolog,
     TERMINAL(KEYWORD_IMPORT);
     TERMINAL_IDENTIFIER("ifj26");
+    TERMINAL(TYPE_DOT);
+    TERMINAL(TYPE_MUL);
     TERMINAL(TYPE_LF);
     NON_TERMINAL(def_or_main);
 )
