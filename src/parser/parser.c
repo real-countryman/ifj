@@ -2,36 +2,51 @@
 
 // Rules:
 /**
- * import -> KEYWORD_IMPORT TYPE_STRING(ifj26) TYPE_DOT TYPE_MUL TYPE_LF
- * def_or_main
+ * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_LF def_or_main
  *
- * def_or_main -> TYPE_AT KEYWORD_STRING(main) KEYWORD_DEF subprogram |
- * KEYWORD_DEF def_function
+ * ---------------------------------------------------------------------
+ * 
+ * // todo | type
+ * def_or_main -> def_main | def_non_main
  *
- * def_function -> TYPE_IDENTIFIER parentheses TYPE_COLON type
- * TYPE_ASSIGN expression
+ * // number of parameters handles semantic analyzer
+ * def_main -> TYPE_AT TYPE_IDENTIFIER("main") lf_or_def
+ * 
+ * lf_or_def -> TYPE_LF def_non_main | def_non_main
+ * 
+ * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses TYPE_COLON type
+ * TYPE_ASSIGN block_or_oneline
+ * 
+ * ---------------------------------------------------------------------
  *
- * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN
- * parentheses | TYPE_COLON
+ * parentheses -> TYPE_LPAREN parameters parentheses_or_eps
+ * 
+ * parentheses_or_eps -> parentheses | eps
  *
- * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma
- * | TYPE_RPAREN
- *
- * comma -> TYPE_SEPERATOR parameters | TYPE_RPAREN
+ * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma_or_rparen
+ * 
+ * // todo def(x, newline_y, newline_z,)
+ * comma_or_rparen -> TYPE_SEPERATOR parameters | TYPE_RPAREN
+ * 
+ * parentheses_or_eps -> parentheses | eps
+ * 
+ * block_or_oneline -> TYPE_LF block | expression
+ * 
+ * ---------------------------------------------------------------------
  *
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
  * TYPE_IDENTIFIER
  *
  * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
  * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
- * TYPE_INDENT subprogram
+ * TYPE_INDENT block
  *
- * subprogram -> func_call | var_definition| val_definition | for_loop |
+ * block -> function_call | var_definition| val_definition | for_loop |
  * if_statement | while_loop
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
- * expr_op
+ * expr_op | function_call expr_op
  *
  * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for
  * simplicity expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
@@ -48,8 +63,6 @@
  * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
  * while_loop ->
- *
- *
  *
  */
 
@@ -83,52 +96,147 @@ static int match(TokenTypeKeyword token) {
 }
 
 // clang-format off
-RULE(import, 
-    CASE(
-        KEYWORD_IMPORT,
+RULE_NO_CASES(prolog,
+    TERMINAL(KEYWORD_IMPORT);
+    TERMINAL_IDENTIFIER("ifj26");
+    TERMINAL(TYPE_LF);
+    NON_TERMINAL(def_or_main);
+)
 
-        TERMINAL(KEYWORD_IMPORT);
-        TERMINAL_IDENTIFIER("ifj26.*");
-        TERMINAL(TYPE_LF); 
-        NON_TERMINAL(def_or_main);
-        )
-    )
-
-RULE(def_or_main,
+RULE(def_or_main, 
     CASE(
         TYPE_AT,
 
-        TERMINAL(TYPE_AT);
-        TERMINAL_STRING("main");
-        TERMINAL(KEYWORD_DEF);
-        NON_TERMINAL(def_function);
+        NON_TERMINAL(def_main);
         )
 
     CASE(
         KEYWORD_DEF,
 
-        TERMINAL(KEYWORD_DEF);
-        NON_TERMINAL(def_function);
-        )
+        NON_TERMINAL(def_non_main);
+    )
     )
 
-RULE(def_function,
+RULE_NO_CASES(def_main,
+    TERMINAL(TYPE_AT);
+    TERMINAL_IDENTIFIER("main");
+    NON_TERMINAL(lf_or_def);
+)
+
+RULE(lf_or_def,
+    CASE(
+        TYPE_LF,
+
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(def_non_main);
+    )
+
+    CASE(
+        KEYWORD_DEF,
+
+        NON_TERMINAL(def_non_main);
+    )
+)
+
+RULE_NO_CASES(def_non_main,
+    TERMINAL(KEYWORD_DEF);
+    TERMINAL(TYPE_IDENTIFIER);
+    NON_TERMINAL(parentheses);
+    TERMINAL(TYPE_COLON);
+    NON_TERMINAL(type);
+    TERMINAL(TYPE_ASSIGN); 
+    NON_TERMINAL(block_or_oneline);
+)
+
+RULE_NO_CASES(parentheses, 
+    TERMINAL(TYPE_LPAREN);
+    NON_TERMINAL(parameters); 
+    TERMINAL(TYPE_RPAREN);
+    NON_TERMINAL(parentheses_or_eps);
+)
+
+RULE(parentheses_or_eps,
+    CASE(
+        TYPE_LPAREN,
+        
+        NON_TERMINAL(parentheses);
+    )
+
+    CASE(
+        TYPE_COLON // eps rule
+    )
+)
+
+// we do not implement LIST for now
+RULE(type, 
+    CASE(
+        KEYWORD_INT,
+
+        TERMINAL(KEYWORD_INT);
+        ) 
+        
+    CASE(
+        KEYWORD_STRING,
+
+        TERMINAL(KEYWORD_STRING);
+        )
+
+    CASE(
+        KEYWORD_DOUBLE,
+
+        TERMINAL(KEYWORD_DOUBLE);
+        )
+
+    CASE(
+        KEYWORD_UNIT,
+
+        TERMINAL(KEYWORD_UNIT);
+        )
+
+    CASE(
+        KEYWORD_BOOLEAN,
+
+        TERMINAL(KEYWORD_BOOLEAN);
+    )
+)
+
+RULE(block_or_oneline,
+    CASE(
+        TYPE_LF,
+
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(block);
+    )
+
+    CASE(
+        TYPE_INT,
+        NON_TERMINAL(expression);
+    )
+
+    CASE(
+        TYPE_DOUBLE,
+
+        NON_TERMINAL(expression);
+    )
+
+    CASE(
+        TYPE_STRING,
+
+        NON_TERMINAL(expression);
+    )
+
     CASE(
         TYPE_IDENTIFIER,
 
-        TERMINAL(TYPE_IDENTIFIER);
-        NON_TERMINAL(parentheses); 
-        TERMINAL(TYPE_COLON); 
-        NON_TERMINAL(type);
-        TERMINAL(TYPE_ASSIGN); 
         NON_TERMINAL(expression);
-        TERMINAL(TYPE_LF);
-        TERMINAL(TYPE_INDENT);
-        NON_TERMINAL(subprogram);
-        TERMINAL(TYPE_DEDENT);
-        NON_TERMINAL(def_or_main);
-        )
     )
+
+    CASE(
+        TYPE_LPAREN,
+
+        NON_TERMINAL(expression);
+    )
+)
 
 RULE(function_call,
         CASE(
@@ -187,21 +295,6 @@ RULE(argument_tail,
         )
     )
 
-RULE(parentheses, 
-    CASE(
-        TYPE_LPAREN,
-
-        TERMINAL(TYPE_LPAREN);
-        NON_TERMINAL(parameters); 
-        TERMINAL(TYPE_RPAREN);
-        NON_TERMINAL(parentheses);
-        ) 
-
-    CASE(
-        TYPE_COLON // epsilon rule
-        )
-    )
-
 RULE(parameters, 
     CASE(
         TYPE_IDENTIFIER,
@@ -213,33 +306,6 @@ RULE(parameters,
         ) 
     CASE(
         TYPE_RPAREN
-        )
-    )
-
-RULE(type, 
-    CASE(KEYWORD_INT,
-
-        TERMINAL(KEYWORD_INT);
-        ) 
-        
-    CASE(KEYWORD_STRING,
-
-        TERMINAL(KEYWORD_STRING);
-        )
-        
-    CASE(KEYWORD_BOOLEAN,
-
-        TERMINAL(KEYWORD_BOOLEAN);
-        )
-
-    CASE(KEYWORD_DOUBLE,
-
-        TERMINAL(KEYWORD_DOUBLE);
-        )
-
-    CASE(KEYWORD_UNIT,
-
-        TERMINAL(KEYWORD_UNIT);
         )
     )
 
@@ -273,12 +339,12 @@ RULE(for_loop,
         TERMINAL(KEYWORD_DO); 
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT); 
-        NON_TERMINAL(subprogram);
+        NON_TERMINAL(block);
         )
     // another case for multiline for
     )
 
-RULE(subprogram, 
+RULE(block, 
     CASE(
         TYPE_IDENTIFIER,
 
@@ -456,7 +522,7 @@ RULE(if_body,
         TYPE_LF,
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT);
-        NON_TERMINAL(subprogram); 
+        NON_TERMINAL(block); 
         TERMINAL(TYPE_DEDENT);
     )
 )
@@ -506,7 +572,7 @@ RULE(while_loop,
             TERMINAL(KEYWORD_DO);
             TERMINAL(TYPE_LF);
             TERMINAL(TYPE_INDENT);
-            NON_TERMINAL(subprogram);
+            NON_TERMINAL(block);
         )
 
     )
@@ -519,7 +585,7 @@ int parse() {
     exit(SCANNER_ERR);
   };
 
-  parse_import();
+  parse_prolog();
 
   return EXIT_SUCCESS;
 }
