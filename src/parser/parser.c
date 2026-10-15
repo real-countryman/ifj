@@ -17,53 +17,70 @@
  *
  * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses omit_return_type
  * TYPE_ASSIGN block_or_oneline
- * 
+ *
  * omit_return_type -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
  * ---------------------------------------------------------------------
  *
- * parentheses -> TYPE_LPAREN parameters parentheses_or_eps
+ * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN parentheses_or_eps
  *
- * parentheses_or_eps -> parentheses | epsilon(TYPE_COLON)
+ * parentheses_or_eps -> parentheses | epsilon(TYPE_COLON) |
+ *                    epsilon(TYPE_ASSIGN) // return type ommited
  *
- * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma_or_rparen | TYPE_RPAREN
+ * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma | epsilon(TYPE_RPAREN)
  *
  * // todo def(x, newline_y, newline_z,)
- * comma_or_rparen -> TYPE_SEPERATOR parameters | TYPE_RPAREN
+ * comma -> TYPE_SEPERATOR parameters | epsilon(TYPE_RPAREN)
  *
  * block_or_oneline -> TYPE_LF block | expression
  *
  * ---------------------------------------------------------------------
  *
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
- * TYPE_IDENTIFIER
  *
  * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
  * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
  * TYPE_INDENT block
  *
- * block -> function_call | var_definition| val_definition | for_loop |
+ * block -> function_call | var_definition | val_definition | for_loop |
  * if_statement | while_loop
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
- * expr_op | function_call expr_op | epsilon(TYPE_RPAREN)
+ * expr_op | TYPE_LPAREN TYPE_RPAREN expr_op | function_call expr_op |
+ * epsilon(TYPE_LF)
  *
  * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for
- * simplicity expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
- * expression | TYPE_DIV expression | TYPE_RPAREN | TYPE_LF
+ * // simplicity
+ * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
+ *            expression | TYPE_DIV expression | TYPE_LT expression | TYPE_LEQ
+ *            expression | TYPE_GT expression | TYPE_GEQ expression | TYPE_EQ
+ *            expression | TYPE_NEQ expression | epxilon(TYPE_RPAREN) |
+ *            epsilon(TYPE_LF) | epsilon(TYPE_SEPARATOR)
  *
- * function_call -> TYPE_ID TYPE_LPAREN argument_list TYPE_RPAREN
+ * function_call -> TYPE_IDENTIFIER TYPE_LPAREN argument_list TYPE_RPAREN
  *
- * argument_list -> TYPE_INT expression argument_tail | TYPE_DOUBLE expression
- * argument_tail | TYPE_STRING expression argument_tail | TYPE_IDENTIFIER
- * expression argument_tail | TYPE_LPAREN expression argument_tail | TYPE_RPAREN
+ * argument_list -> expression argument_tail | epsilon(TYPE_RPAREN)
+ *
+ * argument_tail -> TYPE_SEPARATOR expression argument_list |
+ * epsilon(TYPE_RPAREN)
  *
  * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
  * expression val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
  * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
- * while_loop ->
+ * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body KEYWORD_ELSE if_body
+ * 
+ * if_body -> expression | TYPE_LF TYPE_INDENT block TYPE_DEDENT
+ * 
+ * // refactor
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
+ * 
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
+ * 
+ * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
+ * 
+ * while_loop -> KEYWORD_WHILE expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
  */
 
@@ -434,6 +451,8 @@ RULE(expression,
 
             NON_TERMINAL(if_statement);
         )
+
+        // todo function_call expr_op CASE
         CASE(
             TYPE_LF,
         )
