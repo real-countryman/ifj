@@ -405,7 +405,9 @@ RULE(expression,
         CASE(
             TYPE_LPAREN,
             TERMINAL(TYPE_LPAREN);
-            NON_TERMINAL(expression);
+            if (next_token.type != TYPE_RPAREN) {
+                NON_TERMINAL(expression);
+            }
             TERMINAL(TYPE_RPAREN);
             NON_TERMINAL(expr_op); 
         )
@@ -416,9 +418,6 @@ RULE(expression,
         )
         CASE(
             TYPE_LF,
-        )
-        CASE(
-            TYPE_RPAREN,
         )
 )
 
