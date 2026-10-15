@@ -284,6 +284,11 @@ RULE(block_or_oneline,
 
         NON_TERMINAL(expression);
     )
+
+    CASE(
+        TYPE_MINUS,
+        NON_TERMINAL(expression);
+    )
 )
 
 RULE(function_call,
@@ -464,6 +469,12 @@ RULE(expression,
             NON_TERMINAL(if_statement);
         )
 
+        CASE(
+            TYPE_MINUS,
+            TERMINAL(TYPE_MINUS);
+            NON_TERMINAL(expression);
+            NON_TERMINAL(expr_op); 
+        )
         // todo function_call expr_op CASE
         CASE(
             TYPE_LF,
