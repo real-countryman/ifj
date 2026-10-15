@@ -13,6 +13,7 @@ static void parse_prolog(void);
 static void parse_def_or_main(void);
 static void parse_def_main(void);
 static void parse_def_non_main(void);
+static void parse_omit_return_type(void);
 
 static void parse_lf_or_def(void);
 static void parse_block_or_oneline(void);

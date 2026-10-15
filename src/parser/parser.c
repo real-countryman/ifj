@@ -15,8 +15,10 @@
  *
  * lf_or_def -> TYPE_LF def_non_main | def_non_main
  *
- * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses TYPE_COLON type
+ * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses omit_return_type
  * TYPE_ASSIGN block_or_oneline
+ * 
+ * omit_return_type -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
  * ---------------------------------------------------------------------
  *
@@ -143,10 +145,22 @@ RULE_NO_CASES(def_non_main,
     TERMINAL(KEYWORD_DEF);
     TERMINAL(TYPE_IDENTIFIER);
     NON_TERMINAL(parentheses);
-    TERMINAL(TYPE_COLON);
-    NON_TERMINAL(type);
-    TERMINAL(TYPE_ASSIGN); 
+    NON_TERMINAL(omit_return_type);
+    TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(block_or_oneline);
+)
+
+RULE(omit_return_type,
+    CASE(
+        TYPE_COLON,
+
+        TERMINAL(TYPE_COLON);
+        NON_TERMINAL(type);
+    )
+
+    CASE(
+        TYPE_ASSIGN
+    )
 )
 
 RULE_NO_CASES(parentheses, 
@@ -165,6 +179,10 @@ RULE(parentheses_or_eps,
 
     CASE(
         TYPE_COLON // eps rule
+    )
+
+    CASE(
+        TYPE_ASSIGN // return type omited
     )
 )
 
