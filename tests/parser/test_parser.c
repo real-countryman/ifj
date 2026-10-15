@@ -26,7 +26,7 @@
  *     a string token there)
  */
 
-#include "error.h"
+#include "../../src/error.h"
 #include "mock_scanner.h"
 #include "scanner.h"
 #include <check.h>
