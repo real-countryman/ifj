@@ -22,14 +22,12 @@
  *
  * parentheses -> TYPE_LPAREN parameters parentheses_or_eps
  *
- * parentheses_or_eps -> parentheses | eps
+ * parentheses_or_eps -> parentheses | epsilon(TYPE_COLON)
  *
- * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma_or_rparen
+ * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma_or_rparen | TYPE_RPAREN
  *
  * // todo def(x, newline_y, newline_z,)
  * comma_or_rparen -> TYPE_SEPERATOR parameters | TYPE_RPAREN
- *
- * parentheses_or_eps -> parentheses | eps
  *
  * block_or_oneline -> TYPE_LF block | expression
  *
@@ -47,7 +45,7 @@
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
- * expr_op | function_call expr_op
+ * expr_op | function_call expr_op | epsilon(TYPE_RPAREN)
  *
  * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for
  * simplicity expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
@@ -419,7 +417,7 @@ RULE(expression,
             NON_TERMINAL(if_statement);
         )
         CASE(
-            TYPE_LF,
+            TYPE_RPAREN,
         )
 )
 
@@ -480,9 +478,9 @@ RULE(expr_op,
             TERMINAL(TYPE_NEQ); 
             NON_TERMINAL(expression);
         )
-        CASE(TYPE_RPAREN,)
-        CASE(TYPE_LF,)
-        CASE(TYPE_SEPERATOR,)
+        CASE(TYPE_RPAREN)
+        CASE(TYPE_LF)
+        CASE(TYPE_SEPERATOR)
     )
 
 RULE(if_statement,
