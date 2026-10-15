@@ -128,14 +128,25 @@ RULE(def_or_main,
         TYPE_AT,
 
         NON_TERMINAL(def_main);
+        NON_TERMINAL(def_or_main);
         )
 
     CASE(
         KEYWORD_DEF,
 
         NON_TERMINAL(def_non_main);
+        NON_TERMINAL(def_or_main);
     )
+    CASE(
+        TYPE_LF,
+
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(def_or_main);
     )
+    CASE(
+        TYPE_EOF,
+    )
+)
 
 RULE_NO_CASES(def_main,
     TERMINAL(TYPE_AT);
@@ -165,6 +176,7 @@ RULE_NO_CASES(def_non_main,
     NON_TERMINAL(omit_return_type);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(block_or_oneline);
+    
 )
 
 RULE(omit_return_type,
