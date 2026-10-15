@@ -320,8 +320,6 @@ RULE(comma,
 
     CASE(
         TYPE_RPAREN,
-
-        TERMINAL(TYPE_RPAREN);
         )
     )
 
@@ -415,6 +413,9 @@ RULE(expression,
             KEYWORD_IF,
 
             NON_TERMINAL(if_statement);
+        )
+        CASE(
+            TYPE_LF,
         )
         CASE(
             TYPE_RPAREN,
