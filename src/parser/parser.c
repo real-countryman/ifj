@@ -408,7 +408,7 @@ RULE(block,
     CASE(
         TYPE_IDENTIFIER,
 
-        NON_TERMINAL(expression);
+        NON_TERMINAL(identifier_statement);
         NON_TERMINAL(block_tail);
     ) 
 
@@ -444,7 +444,7 @@ RULE(block,
         KEYWORD_WHILE,
 
         NON_TERMINAL(while_loop);
-        NON_TERMINAL(block_tail);
+        
     )
 
     CASE(
@@ -493,6 +493,48 @@ RULE(block_tail,
     CASE(
         TYPE_DEDENT,
     )
+)
+
+RULE(identifier_statement,
+    CASE(
+        TYPE_IDENTIFIER,
+        TERMINAL(TYPE_IDENTIFIER); 
+        NON_TERMINAL(identifier_tail); 
+    )
+)
+
+RULE(identifier_tail,
+    CASE(
+        TYPE_ASSIGN,
+        TERMINAL(TYPE_ASSIGN);    
+        NON_TERMINAL(expression); 
+    )
+    
+    CASE(
+        TYPE_PLUS,
+        NON_TERMINAL(expr_op);
+    )
+    CASE(
+        TYPE_MINUS,
+        NON_TERMINAL(expr_op);
+    )
+    CASE(
+        TYPE_MUL,
+        NON_TERMINAL(expr_op);
+    )
+    CASE(
+        TYPE_DIV,
+        NON_TERMINAL(expr_op);
+    )
+    CASE(
+        TYPE_LF,
+        
+    )
+    CASE(
+        TYPE_SEMICOLON,
+        
+    )
+    
 )
 
 RULE(expression, 
@@ -694,8 +736,8 @@ RULE(while_loop,
             TERMINAL(TYPE_LF);
             TERMINAL(TYPE_INDENT);
             NON_TERMINAL(block);
+           
         )
-
     )
 
 // clang-format on

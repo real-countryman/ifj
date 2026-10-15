@@ -37,5 +37,6 @@ static void parse_var_val_ids(void);
 static void parse_while_loop(void);
 static void parse_if_body(void);
 static void parse_block_tail(void);
-
+static void parse_identifier_statement(void);
+static void parse_identifier_tail(void);
 #endif
