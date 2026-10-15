@@ -44,6 +44,8 @@
  *
  * block -> function_call | var_definition | val_definition | for_loop |
  * if_statement | while_loop
+ * 
+ * block_tail -> TYPE_LF block | TYPE_SEMICOLON block | epsilon(TYPE_DEDENT)
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
  * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
@@ -396,42 +398,102 @@ RULE(for_loop,
     )
 
 RULE(block, 
+
+    CASE(
+        TYPE_INDENT,
+        TERMINAL(TYPE_INDENT); 
+        NON_TERMINAL(block);   
+    )
+
     CASE(
         TYPE_IDENTIFIER,
 
-        NON_TERMINAL(function_call);
-        ) 
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    ) 
 
     CASE(
         KEYWORD_VAR,
 
         NON_TERMINAL(var_definition);
-        )
+        NON_TERMINAL(block_tail);
+    )
 
     CASE(
         KEYWORD_VAL,
 
         NON_TERMINAL(val_definition);
-        )
+        NON_TERMINAL(block_tail);
+    )
 
     CASE(
         KEYWORD_FOR,
 
         NON_TERMINAL(for_loop);
-        )
+        NON_TERMINAL(block_tail);
+    )
 
     CASE(
         KEYWORD_IF,
 
         NON_TERMINAL(if_statement);
-        )
+        NON_TERMINAL(block_tail);
+    )
 
     CASE(
         KEYWORD_WHILE,
 
         NON_TERMINAL(while_loop);
-        )
+        NON_TERMINAL(block_tail);
     )
+
+    CASE(
+        TYPE_INT,
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    )
+    CASE(
+        TYPE_DOUBLE,
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    )
+    CASE(
+        TYPE_STRING,
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    )
+    CASE(
+        TYPE_LPAREN,
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    )
+    CASE(
+        TYPE_MINUS,
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    )
+    CASE(
+        TYPE_DEDENT,
+
+        TERMINAL(TYPE_DEDENT);
+    )
+)
+
+RULE(block_tail,
+    CASE(
+        TYPE_LF,
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(block); 
+    )
+    CASE(
+        TYPE_SEMICOLON,
+        TERMINAL(TYPE_SEMICOLON);
+        NON_TERMINAL(block); 
+    )
+    CASE(
+        TYPE_DEDENT,
+    )
+)
 
 RULE(expression, 
         CASE(
@@ -538,6 +600,7 @@ RULE(expr_op,
         CASE(TYPE_RPAREN)
         CASE(TYPE_LF)
         CASE(TYPE_SEPERATOR)
+        CASE(TYPE_EOF);
     )
 
 RULE(if_statement,
