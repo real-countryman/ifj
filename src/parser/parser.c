@@ -476,9 +476,6 @@ RULE(expression,
             NON_TERMINAL(expr_op); 
         )
         // todo function_call expr_op CASE
-        CASE(
-            TYPE_LF,
-        )
 )
 
 RULE(expr_op,
