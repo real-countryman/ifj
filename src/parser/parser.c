@@ -38,13 +38,13 @@
  *
  * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
  *
- * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_INT
- * TYPE_STRING(to) TYPE_INT TYPE_STRING(by) TYPE_INT KEYWORD_DO TYPE_LF
- * TYPE_INDENT block
+ * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_IDENTIFIER
+ * TYPE_IDENTIFIER("to") expression TYPE_IDENTIFIER("by") expression KEYWORD_DO
+ * TYPE_LF TYPE_INDENT block
  *
  * block -> function_call | var_definition | val_definition | for_loop |
  * if_statement | while_loop
- * 
+ *
  * block_tail -> TYPE_LF block | TYPE_SEMICOLON block | epsilon(TYPE_DEDENT)
  *
  * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
@@ -71,17 +71,20 @@
  * expression val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
  * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
- * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body KEYWORD_ELSE if_body
- * 
+ * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body KEYWORD_ELSE
+ * if_body
+ *
  * if_body -> expression | TYPE_LF TYPE_INDENT block TYPE_DEDENT
- * 
+ *
  * // refactor
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
- * 
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN expression
- * 
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * expression
+ *
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * expression
+ *
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
- * 
+ *
  * while_loop -> KEYWORD_WHILE expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
  */
@@ -384,11 +387,11 @@ RULE(for_loop,
         TERMINAL(KEYWORD_FOR);
         TERMINAL(TYPE_IDENTIFIER); 
         TERMINAL(TYPE_ARROW); 
-        TERMINAL(TYPE_INT); // should be expression_or_id
-        TERMINAL_STRING("to");
-        TERMINAL(TYPE_INT); // expression or id
-        TERMINAL_STRING("by");
-        TERMINAL(TYPE_INT); // expression or id
+        TERMINAL(TYPE_IDENTIFIER);
+        TERMINAL_IDENTIFIER("to");
+        NON_TERMINAL(expression);
+        TERMINAL_IDENTIFIER("by");
+        NON_TERMINAL(expression);
         TERMINAL(KEYWORD_DO); 
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT); 
