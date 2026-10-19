@@ -47,26 +47,6 @@
  *
  * block_tail -> TYPE_LF block | TYPE_SEMICOLON block | epsilon(TYPE_DEDENT)
  *
- * expression -> TYPE_INTEGER expr_op | TYPE_DOUBLE expr_op | TYPE_STRING
- * expr_op | TYPE_IDENTIFIER expr_op | TYPE_LPAREN expression TYPE_RPAREN
- * expr_op | TYPE_LPAREN TYPE_RPAREN expr_op | function_call expr_op |
- * epsilon(TYPE_LF)
- *
- * // add boolean operators. +,-,*,/,||... should be a NON_TERMINAL for
- * // simplicity
- * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression | TYPE_MUL
- *            expression | TYPE_DIV expression | TYPE_LT expression | TYPE_LEQ
- *            expression | TYPE_GT expression | TYPE_GEQ expression | TYPE_EQ
- *            expression | TYPE_NEQ expression | epxilon(TYPE_RPAREN) |
- *            epsilon(TYPE_LF) | epsilon(TYPE_SEPARATOR)
- *
- * function_call -> TYPE_IDENTIFIER TYPE_LPAREN argument_list TYPE_RPAREN
- *
- * argument_list -> expression argument_tail | epsilon(TYPE_RPAREN)
- *
- * argument_tail -> TYPE_SEPARATOR expression argument_list |
- * epsilon(TYPE_RPAREN)
- *
  * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
  * expression val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
  * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
