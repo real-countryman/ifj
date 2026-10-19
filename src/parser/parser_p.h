@@ -30,7 +30,7 @@ static void parse_type(void);
 static void parse_comma(void);
 static void parse_for_loop(void);
 static void parse_block(void);
-static void parse_expression(void);
+static int parse_expression(void);
 static void parse_expr_op(void);
 static void parse_var_definition(void);
 static void parse_val_definition(void);
