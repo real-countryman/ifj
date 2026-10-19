@@ -4,6 +4,8 @@
 #include "../scanner.h"
 #include "parser.h"
 
+extern token_t next_token;
+
 static void syntax_error(const char *msg);
 
 static int match(TokenTypeKeyword token);

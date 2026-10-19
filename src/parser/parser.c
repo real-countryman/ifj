@@ -97,7 +97,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-static token_t next_token;
+token_t next_token; // extern global variable
 
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
