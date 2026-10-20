@@ -1,10 +1,10 @@
 #ifndef HTAB_UTILS_H__
 #define HTAB_UTILS_H__
 
-#include <stdbool.h> // bool
-#include <string.h>  // size_t
 #include "../../error.h"
 #include "htab_p.h"
+#include <stdbool.h> // bool
+#include <string.h>  // size_t
 
 /**
  * @brief Determines if unsigned long is prime

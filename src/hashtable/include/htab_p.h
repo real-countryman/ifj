@@ -15,6 +15,7 @@ typedef enum state_flag { EMPTY, DELETED, OCCUPIED } H_ITEM_STATE;
 typedef struct htab_item {
   H_ITEM_STATE STATE;
   htab_pair_t key_val;
+  bool owned;
 } htab_item_t;
 
 /**
@@ -22,10 +23,9 @@ typedef struct htab_item {
  *
  */
 struct htab {
-  size_t bucket_cnt;        // capacity
-  size_t stored_cnt;        // cur stored elements
-  alloc_list_t *alloc_list; // pointer to allocator
-  htab_item_t item[];       // pointers to different data types of the table
+  size_t bucket_cnt;  // capacity
+  size_t stored_cnt;  // cur stored elements
+  htab_item_t item[]; // pointers to different data types of the table
 };
 
 /**
@@ -36,8 +36,7 @@ struct htab {
  */
 size_t htab_hash_function(htab_key_t key);
 
-htab_value_ptr_t realloc_and_memcpy_helper(htab_t *tab,
-                                           htab_value_ptr_t old_ptr,
+htab_value_ptr_t realloc_and_memcpy_helper(htab_value_ptr_t old_ptr,
                                            htab_value_ptr_t data_to_cpy,
                                            size_t val_size_bytes);
 
