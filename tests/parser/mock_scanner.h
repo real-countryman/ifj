@@ -20,6 +20,10 @@ void mock_push(token_t tok);
 /** Make the idx-th (0-based) call of get_next_token return SCANNER_ERR. */
 void mock_fail_at(long idx);
 
+/** Make the idx-th (0-based) call of get_next_token return `code`
+ *  (e.g. INTERN_ERR). */
+void mock_fail_with(long idx, int code);
+
 /** Number of scripted tokens the parser has NOT been handed yet. */
 size_t mock_unread(void);
 
