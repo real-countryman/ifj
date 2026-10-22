@@ -400,6 +400,14 @@ RULE(for_loop,
     // another case for multiline for
     )
 
+RULE_NO_CASES(return_statement,
+    TERMINAL(KEYWORD_RETURN);
+    if (next_token.type != TYPE_LF && next_token.type != TYPE_SEMICOLON &&
+        next_token.type != TYPE_DEDENT && next_token.type != TYPE_EOF) {
+        NON_TERMINAL(expression);
+    }
+)
+
 RULE(block, 
 
     CASE(
@@ -440,13 +448,14 @@ RULE(block,
         KEYWORD_IF,
 
         NON_TERMINAL(if_statement);
-        NON_TERMINAL(block_tail);
+        NON_TERMINAL(block);
     )
 
     CASE(
         KEYWORD_WHILE,
 
         NON_TERMINAL(while_loop);
+        NON_TERMINAL(block);
         
     )
 
@@ -475,6 +484,14 @@ RULE(block,
         NON_TERMINAL(expression);
         NON_TERMINAL(block_tail);
     )
+
+    CASE(
+        KEYWORD_RETURN,
+
+        NON_TERMINAL(return_statement);
+        NON_TERMINAL(block_tail);
+    )
+    
     CASE(
         TYPE_DEDENT,
 
@@ -645,6 +662,11 @@ RULE(expr_op,
         CASE(TYPE_RPAREN)
         CASE(TYPE_LF)
         CASE(TYPE_SEPERATOR)
+        CASE(KEYWORD_DO)
+        CASE(KEYWORD_THEN)
+        CASE(KEYWORD_ELSE)
+        CASE(TYPE_SEMICOLON)
+        CASE(TYPE_DEDENT)
         CASE(TYPE_EOF);
     )
 
@@ -689,7 +711,7 @@ RULE(if_body,
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT);
         NON_TERMINAL(block); 
-        TERMINAL(TYPE_DEDENT);
+        
     )
 )
 
