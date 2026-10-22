@@ -42,4 +42,6 @@ static void parse_block_tail(void);
 static void parse_identifier_statement(void);
 static void parse_identifier_tail(void);
 static void parse_return_statement(void);
+static void parse_call_args(void);
+static void parse_block_cont(void);
 #endif

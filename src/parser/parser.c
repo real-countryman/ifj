@@ -204,6 +204,12 @@ RULE_NO_CASES(parentheses,
     NON_TERMINAL(parentheses_or_eps);
 )
 
+RULE_NO_CASES(call_args,
+    TERMINAL(TYPE_LPAREN);
+    NON_TERMINAL(argument_list);
+    TERMINAL(TYPE_RPAREN);
+)
+
 RULE(parentheses_or_eps,
     CASE(
         TYPE_LPAREN,
@@ -258,6 +264,7 @@ RULE(block_or_oneline,
         TYPE_LF,
 
         TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT);
         NON_TERMINAL(block);
     )
 
@@ -345,7 +352,7 @@ RULE(argument_tail,
             TYPE_SEPERATOR,
             TERMINAL(TYPE_SEPERATOR);
             NON_TERMINAL(expression);
-            NON_TERMINAL(argument_list);
+            NON_TERMINAL(argument_tail);
         )
         CASE(
             TYPE_RPAREN
@@ -411,12 +418,6 @@ RULE_NO_CASES(return_statement,
 RULE(block, 
 
     CASE(
-        TYPE_INDENT,
-        TERMINAL(TYPE_INDENT); 
-        NON_TERMINAL(block);   
-    )
-
-    CASE(
         TYPE_IDENTIFIER,
 
         NON_TERMINAL(identifier_statement);
@@ -441,21 +442,21 @@ RULE(block,
         KEYWORD_FOR,
 
         NON_TERMINAL(for_loop);
-        NON_TERMINAL(block_tail);
+        NON_TERMINAL(block_cont);
     )
 
     CASE(
         KEYWORD_IF,
 
         NON_TERMINAL(if_statement);
-        NON_TERMINAL(block);
+        NON_TERMINAL(block_cont);
     )
 
     CASE(
         KEYWORD_WHILE,
 
         NON_TERMINAL(while_loop);
-        NON_TERMINAL(block);
+        NON_TERMINAL(block_cont);
         
     )
 
@@ -491,19 +492,15 @@ RULE(block,
         NON_TERMINAL(return_statement);
         NON_TERMINAL(block_tail);
     )
-    
-    CASE(
-        TYPE_DEDENT,
 
-        TERMINAL(TYPE_DEDENT);
-    )
+    
 )
 
 RULE(block_tail,
     CASE(
         TYPE_LF,
         TERMINAL(TYPE_LF);
-        NON_TERMINAL(block); 
+        NON_TERMINAL(block_cont); 
     )
     CASE(
         TYPE_SEMICOLON,
@@ -512,7 +509,36 @@ RULE(block_tail,
     )
     CASE(
         TYPE_DEDENT,
+        TERMINAL(TYPE_DEDENT);
     )
+)
+
+RULE_NO_CASES(block_cont,
+    switch (next_token.type) {
+    case TYPE_LF:
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(block_cont);
+        break;
+    case TYPE_DEDENT:
+        TERMINAL(TYPE_DEDENT);
+        break;
+    case TYPE_IDENTIFIER: 
+    case KEYWORD_VAR: 
+    case KEYWORD_VAL:
+    case KEYWORD_RETURN: 
+    case KEYWORD_FOR: 
+    case KEYWORD_IF:
+    case KEYWORD_WHILE: 
+    case TYPE_INT: 
+    case TYPE_DOUBLE:
+    case TYPE_STRING: 
+    case TYPE_LPAREN: 
+    case TYPE_MINUS:
+        NON_TERMINAL(block);
+        break;
+    default:
+        syntax_error("block_cont");
+    }
 )
 
 RULE(identifier_statement,
@@ -528,6 +554,11 @@ RULE(identifier_tail,
         TYPE_ASSIGN,
         TERMINAL(TYPE_ASSIGN);    
         NON_TERMINAL(expression); 
+    )
+    CASE(
+        TYPE_LPAREN,
+        NON_TERMINAL(call_args);
+        NON_TERMINAL(expr_op);
     )
     
     CASE(
@@ -576,6 +607,9 @@ RULE(expression,
         CASE(
             TYPE_IDENTIFIER,
             TERMINAL(TYPE_IDENTIFIER);
+            if (next_token.type == TYPE_LPAREN) {
+                NON_TERMINAL(call_args);
+            }
             NON_TERMINAL(expr_op);
         )
         CASE(
