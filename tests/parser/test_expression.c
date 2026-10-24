@@ -36,7 +36,7 @@
 
 /* public interface of src/parser/expression.h + the shared lookahead */
 int parse_expression(void);
-extern token_t next_token;
+token_t next_token;
 
 #define SENTINEL ID("__sentinel__")
 

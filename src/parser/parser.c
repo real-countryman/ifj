@@ -77,7 +77,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-token_t next_token; // extern global variable
+token_t next_token;
 
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
@@ -518,51 +518,6 @@ RULE(identifier_tail,
         
     )
     
-)
-
-RULE(expression, 
-        CASE(
-            TYPE_INT,
-            TERMINAL(TYPE_INT);
-            NON_TERMINAL(expr_op);
-        )
-        CASE(
-            TYPE_DOUBLE,
-            TERMINAL(TYPE_DOUBLE);
-            NON_TERMINAL(expr_op);
-        )
-        CASE(
-            TYPE_STRING,
-            TERMINAL(TYPE_STRING);
-            NON_TERMINAL(expr_op);
-        )
-        CASE(
-            TYPE_IDENTIFIER,
-            TERMINAL(TYPE_IDENTIFIER);
-            NON_TERMINAL(expr_op);
-        )
-        CASE(
-            TYPE_LPAREN,
-            TERMINAL(TYPE_LPAREN);
-            if (next_token.type != TYPE_RPAREN) {
-                NON_TERMINAL(expression);
-            }
-            TERMINAL(TYPE_RPAREN);
-            NON_TERMINAL(expr_op); 
-        )
-        CASE(
-            KEYWORD_IF,
-
-            NON_TERMINAL(if_statement);
-        )
-
-        CASE(
-            TYPE_MINUS,
-            TERMINAL(TYPE_MINUS);
-            NON_TERMINAL(expression);
-            NON_TERMINAL(expr_op); 
-        )
-        // todo function_call expr_op CASE
 )
 
 RULE(expr_op,
