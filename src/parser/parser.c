@@ -48,7 +48,9 @@
  * block_tail -> TYPE_LF block | TYPE_SEMICOLON block | epsilon(TYPE_DEDENT)
  *
  * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- * expression val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
+ * expression 
+ * 
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
  * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
  * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body KEYWORD_ELSE

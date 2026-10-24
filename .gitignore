@@ -3,3 +3,4 @@
 /tests/hashtable/test_htab_destroy
 /tests/stack/test_stack
 /tests/parser/build
+/tests/parser_expression_mocking/build
