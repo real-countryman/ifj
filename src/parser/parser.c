@@ -1,22 +1,24 @@
 // authors: Marek Ivan, Dávid Novák
 
-// Rules:
+// Rules (kept in sync with the RULE macros below):
 /**
  * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_DOT TYPE_MUL TYPE_LF
- * def_or_main
+ *           def_or_main
  *
  * ---------------------------------------------------------------------
  *
- * // todo | type
- * def_or_main -> def_main | def_non_main
+ * def_or_main -> def_main def_or_main
+ *              | def_non_main def_or_main
+ *              | TYPE_LF def_or_main
+ *              | epsilon(TYPE_EOF)
  *
- * // number of parameters handles semantic analyzer
+ * // number of parameters is checked by the semantic analyzer
  * def_main -> TYPE_AT TYPE_IDENTIFIER("main") lf_or_def
  *
  * lf_or_def -> TYPE_LF def_non_main | def_non_main
  *
  * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses omit_return_type
- * TYPE_ASSIGN block_or_oneline
+ *                 TYPE_ASSIGN block_or_oneline
  *
  * omit_return_type -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  *
@@ -24,51 +26,101 @@
  *
  * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN parentheses_or_eps
  *
- * parentheses_or_eps -> parentheses | epsilon(TYPE_COLON) |
- *                    epsilon(TYPE_ASSIGN) // return type ommited
+ * parentheses_or_eps -> parentheses
+ *                     | epsilon(TYPE_COLON)
+ *                     | epsilon(TYPE_ASSIGN) // return type omitted
  *
  * parameters -> TYPE_IDENTIFIER TYPE_COLON type comma | epsilon(TYPE_RPAREN)
  *
- * // todo def(x, newline_y, newline_z,)
  * comma -> TYPE_SEPERATOR parameters | epsilon(TYPE_RPAREN)
  *
- * block_or_oneline -> TYPE_LF block | expression
+ * // expression start = TYPE_INT | TYPE_DOUBLE | TYPE_STRING |
+ * //                    TYPE_IDENTIFIER | TYPE_LPAREN | TYPE_MINUS
+ * block_or_oneline -> TYPE_LF TYPE_INDENT block | expression
  *
  * ---------------------------------------------------------------------
  *
- * type -> KEYWORD_INT | KEYWORD_DOUBLE | KEYWORD_STRING | KEYWORD_UNIT |
+ * // LIST is not implemented for now
+ * type -> KEYWORD_INT | KEYWORD_STRING | KEYWORD_DOUBLE | KEYWORD_UNIT
+ *       | KEYWORD_BOOLEAN
+ *
+ * ---------------------------------------------------------------------
+ *
+ * function_call -> TYPE_IDENTIFIER TYPE_LPAREN argument_list TYPE_RPAREN
+ *
+ * call_args -> TYPE_LPAREN argument_list TYPE_RPAREN
+ *
+ * argument_list -> expression argument_tail | epsilon(TYPE_RPAREN)
+ *
+ * argument_tail -> TYPE_SEPERATOR expression argument_tail
+ *                | epsilon(TYPE_RPAREN)
+ *
+ * ---------------------------------------------------------------------
+ *
+ * block -> identifier_statement block_tail
+ *        | var_definition block_tail
+ *        | val_definition block_tail
+ *        | return_statement block_tail
+ *        | expression block_tail      // not starting with TYPE_IDENTIFIER
+ *        | for_loop block_cont
+ *        | if_statement block_cont
+ *        | while_loop block_cont
+ *
+ * block_tail -> TYPE_LF block_cont
+ *             | TYPE_SEMICOLON block
+ *             | TYPE_DEDENT
+ *
+ * block_cont -> TYPE_LF block_cont
+ *             | TYPE_DEDENT
+ *             | block
+ *
+ * return_statement -> KEYWORD_RETURN expression
+ *                   | KEYWORD_RETURN // followed by LF, ';', DEDENT or EOF
+ *
+ * ---------------------------------------------------------------------
+ *
+ * identifier_statement -> TYPE_IDENTIFIER identifier_tail
+ *
+ * identifier_tail -> TYPE_ASSIGN expression
+ *                  | call_args expr_op
+ *                  | expr_op          // on TYPE_PLUS/MINUS/MUL/DIV
+ *                  | epsilon(TYPE_LF)
+ *                  | epsilon(TYPE_SEMICOLON)
+ * 
+ * // TODO: delete this! this will be handeled in expression.c
+ * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression
+ *          | TYPE_MUL expression  | TYPE_DIV expression
+ *          | TYPE_LT expression   | TYPE_LEQ expression
+ *          | TYPE_GT expression   | TYPE_GEQ expression
+ *          | TYPE_EQ expression   | TYPE_NEQ expression
+ *          | epsilon(TYPE_RPAREN, TYPE_LF, TYPE_SEPERATOR, KEYWORD_DO,
+ *                    KEYWORD_THEN, KEYWORD_ELSE, TYPE_SEMICOLON,
+ *                    TYPE_DEDENT, TYPE_EOF)
+ *
+ * ---------------------------------------------------------------------
  *
  * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_IDENTIFIER
- * TYPE_IDENTIFIER("to") expression TYPE_IDENTIFIER("by") expression KEYWORD_DO
- * TYPE_LF TYPE_INDENT block
- *
- * block -> function_call | var_definition | val_definition | for_loop |
- * if_statement | while_loop
- *
- * block_tail -> TYPE_LF block | TYPE_SEMICOLON block | epsilon(TYPE_DEDENT)
- *
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- * expression 
- * 
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids
- * TYPE_ASSIGN expression var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
- *
- * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body KEYWORD_ELSE
- * if_body
- *
- * if_body -> expression | TYPE_LF TYPE_INDENT block TYPE_DEDENT
- *
- * // refactor
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- * expression
- *
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- * expression
- *
- * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
+ *             TYPE_IDENTIFIER("to") expression TYPE_IDENTIFIER("by")
+ *             expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
  * while_loop -> KEYWORD_WHILE expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
+ * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body
+ *                 KEYWORD_ELSE if_body
+ *
+ * // expression here = TYPE_INT | TYPE_DOUBLE | TYPE_STRING |
+ * //                   TYPE_IDENTIFIER | TYPE_LPAREN
+ * if_body -> expression | TYPE_LF TYPE_INDENT block
+ *
+ * ---------------------------------------------------------------------
+ *
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ *                   expression
+ *
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ *                   expression
+ *
+ * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
  */
 
 #include "../error.h"
