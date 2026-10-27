@@ -11,6 +11,7 @@ static void syntax_error(const char *msg);
 static int match(TokenTypeKeyword token);
 
 static void parse_prolog(void);
+static void parse_lf_or_eof(void);
 
 static void parse_def_or_main(void);
 static void parse_def_main(void);

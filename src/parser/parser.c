@@ -2,15 +2,16 @@
 
 // Rules (kept in sync with the RULE macros below):
 /**
- * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_DOT TYPE_MUL TYPE_LF
- *           def_or_main
+ * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_DOT TYPE_MUL lf_or_eof
  *
+ * lf_or_eof -> TYPE_EOF // program ends right away
+ *            | TYPE_LF def_or_main
+ * 
  * ---------------------------------------------------------------------
  *
  * def_or_main -> def_main def_or_main
  *              | def_non_main def_or_main
  *              | TYPE_LF def_or_main
- *              | epsilon(TYPE_EOF)
  *
  * // number of parameters is checked by the semantic analyzer
  * def_main -> TYPE_AT TYPE_IDENTIFIER("main") lf_or_def
@@ -46,10 +47,6 @@
  *
  * ---------------------------------------------------------------------
  *
- * function_call -> TYPE_IDENTIFIER TYPE_LPAREN argument_list TYPE_RPAREN
- *
- * call_args -> TYPE_LPAREN argument_list TYPE_RPAREN
- *
  * argument_list -> expression argument_tail | epsilon(TYPE_RPAREN)
  *
  * argument_tail -> TYPE_SEPERATOR expression argument_tail
@@ -79,23 +76,7 @@
  *
  * ---------------------------------------------------------------------
  *
- * identifier_statement -> TYPE_IDENTIFIER identifier_tail
- *
- * identifier_tail -> TYPE_ASSIGN expression
- *                  | call_args expr_op
- *                  | expr_op          // on TYPE_PLUS/MINUS/MUL/DIV
- *                  | epsilon(TYPE_LF)
- *                  | epsilon(TYPE_SEMICOLON)
- * 
- * // TODO: delete this! this will be handeled in expression.c
- * expr_op -> TYPE_PLUS expression | TYPE_MINUS expression
- *          | TYPE_MUL expression  | TYPE_DIV expression
- *          | TYPE_LT expression   | TYPE_LEQ expression
- *          | TYPE_GT expression   | TYPE_GEQ expression
- *          | TYPE_EQ expression   | TYPE_NEQ expression
- *          | epsilon(TYPE_RPAREN, TYPE_LF, TYPE_SEPERATOR, KEYWORD_DO,
- *                    KEYWORD_THEN, KEYWORD_ELSE, TYPE_SEMICOLON,
- *                    TYPE_DEDENT, TYPE_EOF)
+ * identifier_statement -> TYPE_IDENTIFIER TYPE_ASSIGN expression
  *
  * ---------------------------------------------------------------------
  *
@@ -114,10 +95,10 @@
  *
  * ---------------------------------------------------------------------
  *
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids omit_type TYPE_ASSIGN
  *                   expression
  *
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids omit_type TYPE_ASSIGN
  *                   expression
  *
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
@@ -125,6 +106,7 @@
 
 #include "../error.h"
 #include "../scanner.h"
+#include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
 #include <errno.h>
@@ -158,8 +140,20 @@ RULE_NO_CASES(prolog,
     TERMINAL_IDENTIFIER("ifj26");
     TERMINAL(TYPE_DOT);
     TERMINAL(TYPE_MUL);
-    TERMINAL(TYPE_LF);
-    NON_TERMINAL(def_or_main);
+    NON_TERMINAL(lf_or_eof);
+)
+
+RULE(lf_or_eof,
+    CASE(
+        TYPE_EOF,
+        TERMINAL(TYPE_EOF);
+    )
+    CASE(
+        TYPE_LF,
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(def_or_main);
+    )
+
 )
 
 RULE(def_or_main, 
@@ -236,12 +230,6 @@ RULE_NO_CASES(parentheses,
     NON_TERMINAL(parameters); 
     TERMINAL(TYPE_RPAREN);
     NON_TERMINAL(parentheses_or_eps);
-)
-
-RULE_NO_CASES(call_args,
-    TERMINAL(TYPE_LPAREN);
-    NON_TERMINAL(argument_list);
-    TERMINAL(TYPE_RPAREN);
 )
 
 RULE(parentheses_or_eps,
@@ -336,17 +324,6 @@ RULE(block_or_oneline,
         NON_TERMINAL(expression);
     )
 )
-
-RULE(function_call,
-        CASE(
-            TYPE_IDENTIFIER,
-
-            TERMINAL(TYPE_IDENTIFIER);
-            TERMINAL(TYPE_LPAREN);
-            NON_TERMINAL(argument_list);
-            TERMINAL(TYPE_RPAREN);
-        )
-    )
 
 RULE(argument_list,
         CASE(
@@ -579,116 +556,10 @@ RULE(identifier_statement,
     CASE(
         TYPE_IDENTIFIER,
         TERMINAL(TYPE_IDENTIFIER); 
-        NON_TERMINAL(identifier_tail); 
+        TERMINAL(TYPE_ASSIGN);
+        NON_TERMINAL(expression);
     )
 )
-
-RULE(identifier_tail,
-    CASE(
-        TYPE_ASSIGN,
-        TERMINAL(TYPE_ASSIGN);    
-        NON_TERMINAL(expression); 
-    )
-    CASE(
-        TYPE_LPAREN,
-        NON_TERMINAL(call_args);
-        NON_TERMINAL(expr_op);
-    )
-    
-    CASE(
-        TYPE_PLUS,
-        NON_TERMINAL(expr_op);
-    )
-    CASE(
-        TYPE_MINUS,
-        NON_TERMINAL(expr_op);
-    )
-    CASE(
-        TYPE_MUL,
-        NON_TERMINAL(expr_op);
-    )
-    CASE(
-        TYPE_DIV,
-        NON_TERMINAL(expr_op);
-    )
-    CASE(
-        TYPE_LF,
-        
-    )
-    CASE(
-        TYPE_SEMICOLON,
-        
-    )
-    
-)
-
-RULE(expr_op,
-        CASE(
-            TYPE_PLUS, 
-            TERMINAL(TYPE_PLUS);
-            NON_TERMINAL(expression); 
-        )
-        CASE(
-            TYPE_MINUS,
-            TERMINAL(TYPE_MINUS);
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_MUL,
-            TERMINAL(TYPE_MUL);
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_DIV,
-            TERMINAL(TYPE_DIV);
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_LT, 
-            
-            TERMINAL(TYPE_LT); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_LEQ, 
-            
-            TERMINAL(TYPE_LEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_GT, 
-            
-            TERMINAL(TYPE_GT); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_GEQ, 
-            
-            TERMINAL(TYPE_GEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_EQ, 
-            
-            TERMINAL(TYPE_EQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(
-            TYPE_NEQ, 
-            
-            TERMINAL(TYPE_NEQ); 
-            NON_TERMINAL(expression);
-        )
-        CASE(TYPE_RPAREN)
-        CASE(TYPE_LF)
-        CASE(TYPE_SEPERATOR)
-        CASE(KEYWORD_DO)
-        CASE(KEYWORD_THEN)
-        CASE(KEYWORD_ELSE)
-        CASE(TYPE_SEMICOLON)
-        CASE(TYPE_DEDENT)
-        CASE(TYPE_EOF);
-    )
 
 RULE(if_statement,
         CASE(
