@@ -83,7 +83,8 @@
  * while_loop -> KEYWORD_WHILE expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
  * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body
- *                 KEYWORD_ELSE if_body
+ *                 | KEYWORD_IF expression KEYWORD_THEN if_body
+ *                   KEYWORD_ELSE if_statement   // else if
  *
  * if_body -> TYPE_LF TYPE_INDENT block | expression
  *
@@ -443,8 +444,14 @@ RULE(if_statement,
             NON_TERMINAL(expression);
             TERMINAL(KEYWORD_THEN);
             NON_TERMINAL(if_body);
-            TERMINAL(KEYWORD_ELSE);
-            NON_TERMINAL(if_body);
+            if (next_token.type == KEYWORD_ELSE) {
+                TERMINAL(KEYWORD_ELSE);
+                if (next_token.type == KEYWORD_IF) {
+                    NON_TERMINAL(if_statement); // else if
+                } else {
+                    NON_TERMINAL(if_body);
+                }
+            }
         )
     )
 
