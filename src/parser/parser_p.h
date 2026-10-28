@@ -40,4 +40,8 @@ static void parse_identifier_statement(void);
 static void parse_identifier_statement_tail(void);
 static void parse_return_statement(void);
 static void parse_block_cont(void);
+
+// CONTROL
+static void parse_ternary_or_expression(void);
+static void parse_omit_lf_expression(void);
 #endif

@@ -99,12 +99,19 @@
  * ---------------------------------------------------------------------
  *
  * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- *                   expression
+ *                   ternary_or_expression
  *
  * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
- *                   expression
+ *                   ternary_or_expression
  *
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
+ * 
+ * ternary_or_expression -> expression
+ *                        | KEYWORD_IF expression KEYWORD_THEN omit_lf_expression
+ *                          KEYWORD_ELSE omit_lf_expression
+ * 
+ * omit_lf_expression -> TYPE_LF TYPE_INDENT expression 
+ *                     | expression
  */
 
 #include "../error.h"
@@ -543,7 +550,7 @@ RULE(var_definition,
             TERMINAL(TYPE_IDENTIFIER);
             NON_TERMINAL(var_val_ids);
             TERMINAL(TYPE_ASSIGN);
-            NON_TERMINAL(expression);
+            NON_TERMINAL(ternary_or_expression);
         )
     )
 
@@ -555,7 +562,7 @@ RULE(val_definition,
             TERMINAL(TYPE_IDENTIFIER);
             NON_TERMINAL(var_val_ids);
             TERMINAL(TYPE_ASSIGN);
-            NON_TERMINAL(expression);
+            NON_TERMINAL(ternary_or_expression);
         )
     )
 
@@ -584,6 +591,30 @@ RULE(while_loop,
            
         )
     )
+
+// CONTROL
+RULE_NO_CASES(ternary_or_expression,
+    if (next_token.type == KEYWORD_IF) {
+        TERMINAL(KEYWORD_IF);
+        NON_TERMINAL(expression);
+        TERMINAL(KEYWORD_THEN);
+        NON_TERMINAL(omit_lf_expression);
+        TERMINAL(KEYWORD_ELSE);
+        NON_TERMINAL(omit_lf_expression);
+    } else {
+        NON_TERMINAL(expression);
+    }
+)
+
+RULE_NO_CASES(omit_lf_expression,
+    if (next_token.type == TYPE_LF) {
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT);
+        NON_TERMINAL(expression);
+    } else {
+        NON_TERMINAL(expression);
+    }
+)
 
 // clang-format on
 
