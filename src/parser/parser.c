@@ -36,7 +36,7 @@
  * comma -> TYPE_SEPERATOR parameters | epsilon(TYPE_RPAREN)
  *
  * // expression = whole expression, parsed by expression.c
- * block_or_oneline -> TYPE_LF TYPE_INDENT block | expression
+ * block_or_oneline -> TYPE_LF TYPE_INDENT block | ternary_or_expression
  *
  * ---------------------------------------------------------------------
  *
@@ -303,7 +303,7 @@ RULE_NO_CASES(block_or_oneline,
         TERMINAL(TYPE_INDENT);
         NON_TERMINAL(block);
     } else {
-        NON_TERMINAL(expression);
+        NON_TERMINAL(ternary_or_expression);
     }
 )
 
