@@ -76,9 +76,12 @@
  *
  * ---------------------------------------------------------------------
  *
- * for_loop -> KEYWORD_FOR TYPE_IDENTIFIER TYPE_ARROW TYPE_IDENTIFIER
- *             TYPE_IDENTIFIER("to") expression TYPE_IDENTIFIER("by")
- *             expression KEYWORD_DO TYPE_LF TYPE_INDENT block
+ * for_loop -> for_loop -> KEYWORD_FOR for_rest
+ * 
+ * for_rest -> TYPE_LF TYPE_INDENT IDENTIFIER ARROW expression (to | until) expression [by expression] TYPE_LF { IF expression TYPE_LF } 
+ *             TYPE_DEDENT KEYWORD_DO (TYPE_LF TYPE_INDENT block | expression)
+ *             | IDENTIFIER ARROW expression (to | until) expression [by expression] KEYWORD_DO (TYPE_LF TYPE_INDENT block | expression) 
+ * 
  *
  * while_loop -> KEYWORD_WHILE expression KEYWORD_DO TYPE_LF TYPE_INDENT block
  *
