@@ -64,7 +64,7 @@
  *             | TYPE_DEDENT
  *             | block
  *
- * return_statement -> KEYWORD_RETURN expression
+ * return_statement -> KEYWORD_RETURN ternary_or_expression
  *                   | KEYWORD_RETURN // followed by LF, ';', DEDENT or EOF
  *
  * ---------------------------------------------------------------------
@@ -416,7 +416,7 @@ RULE_NO_CASES(return_statement,
     TERMINAL(KEYWORD_RETURN);
     if (next_token.type != TYPE_LF && next_token.type != TYPE_SEMICOLON &&
         next_token.type != TYPE_DEDENT && next_token.type != TYPE_EOF) {
-        NON_TERMINAL(expression);
+        NON_TERMINAL(ternary_or_expression);
     }
 )
 
