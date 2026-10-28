@@ -35,8 +35,7 @@
  *
  * comma -> TYPE_SEPERATOR parameters | epsilon(TYPE_RPAREN)
  *
- * // expression start = TYPE_INT | TYPE_DOUBLE | TYPE_STRING |
- * //                    TYPE_IDENTIFIER | TYPE_LPAREN | TYPE_MINUS
+ * // expression = whole expression, parsed by expression.c
  * block_or_oneline -> TYPE_LF TYPE_INDENT block | expression
  *
  * ---------------------------------------------------------------------
@@ -47,18 +46,11 @@
  *
  * ---------------------------------------------------------------------
  *
- * argument_list -> expression argument_tail | epsilon(TYPE_RPAREN)
- *
- * argument_tail -> TYPE_SEPERATOR expression argument_tail
- *                | epsilon(TYPE_RPAREN)
- *
- * ---------------------------------------------------------------------
- *
  * block -> identifier_statement block_tail
  *        | var_definition block_tail
  *        | val_definition block_tail
  *        | return_statement block_tail
- *        | expression block_tail      // not starting with TYPE_IDENTIFIER
+ *        | expression block_tail      // anything else
  *        | for_loop block_cont
  *        | if_statement block_cont
  *        | while_loop block_cont
@@ -76,7 +68,11 @@
  *
  * ---------------------------------------------------------------------
  *
- * identifier_statement -> TYPE_IDENTIFIER TYPE_ASSIGN expression
+ * // starts with an identifier: assignment, call or expression. The whole
+ * // statement is given to expression.c; if it stops on '=', it was an
+ * // assignment and the right side is another expression.
+ * identifier_statement -> expression
+ *                       | expression TYPE_ASSIGN expression
  *
  * ---------------------------------------------------------------------
  *
@@ -89,16 +85,14 @@
  * if_statement -> KEYWORD_IF expression KEYWORD_THEN if_body
  *                 KEYWORD_ELSE if_body
  *
- * // expression here = TYPE_INT | TYPE_DOUBLE | TYPE_STRING |
- * //                   TYPE_IDENTIFIER | TYPE_LPAREN
- * if_body -> expression | TYPE_LF TYPE_INDENT block
+ * if_body -> TYPE_LF TYPE_INDENT block | expression
  *
  * ---------------------------------------------------------------------
  *
- * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids omit_type TYPE_ASSIGN
+ * var_definition -> KEYWORD_VAR TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
  *                   expression
  *
- * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids omit_type TYPE_ASSIGN
+ * val_definition -> KEYWORD_VAL TYPE_IDENTIFIER var_val_ids TYPE_ASSIGN
  *                   expression
  *
  * var_val_ids -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
@@ -281,95 +275,15 @@ RULE(type,
     )
 )
 
-RULE(block_or_oneline,
-    CASE(
-        TYPE_LF,
-
+RULE_NO_CASES(block_or_oneline,
+    if (next_token.type == TYPE_LF) {
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT);
         NON_TERMINAL(block);
-    )
-
-    CASE(
-        TYPE_INT,
+    } else {
         NON_TERMINAL(expression);
-    )
-
-    CASE(
-        TYPE_DOUBLE,
-
-        NON_TERMINAL(expression);
-    )
-
-    CASE(
-        TYPE_STRING,
-
-        NON_TERMINAL(expression);
-    )
-
-    CASE(
-        TYPE_IDENTIFIER,
-
-        NON_TERMINAL(expression);
-    )
-
-    CASE(
-        TYPE_LPAREN,
-
-        NON_TERMINAL(expression);
-    )
-
-    CASE(
-        TYPE_MINUS,
-        NON_TERMINAL(expression);
-    )
+    }
 )
-
-RULE(argument_list,
-        CASE(
-            TYPE_INT,
-            NON_TERMINAL(expression);       
-            NON_TERMINAL(argument_tail);   
-        )
-        CASE(
-            TYPE_DOUBLE,
-            NON_TERMINAL(expression);
-            NON_TERMINAL(argument_tail);
-        )
-        CASE(
-            TYPE_STRING,
-            NON_TERMINAL(expression);
-            NON_TERMINAL(argument_tail);
-        )
-        CASE(
-            TYPE_IDENTIFIER,
-            NON_TERMINAL(expression);
-            NON_TERMINAL(argument_tail);
-        )
-        CASE(
-            TYPE_LPAREN,
-            NON_TERMINAL(expression);
-            NON_TERMINAL(argument_tail);
-        )
-        
-        CASE(
-            TYPE_RPAREN
-            
-        )
-    )   
-
-RULE(argument_tail,
-        CASE(
-            TYPE_SEPERATOR,
-            TERMINAL(TYPE_SEPERATOR);
-            NON_TERMINAL(expression);
-            NON_TERMINAL(argument_tail);
-        )
-        CASE(
-            TYPE_RPAREN
-            
-        )
-    )
 
 RULE(parameters, 
     CASE(
@@ -426,14 +340,14 @@ RULE_NO_CASES(return_statement,
     }
 )
 
-RULE(block, 
-
+RULE_NO_CASES(block,
+    switch (next_token.type) {
     CASE(
         TYPE_IDENTIFIER,
 
         NON_TERMINAL(identifier_statement);
         NON_TERMINAL(block_tail);
-    ) 
+    )
 
     CASE(
         KEYWORD_VAR,
@@ -468,33 +382,6 @@ RULE(block,
 
         NON_TERMINAL(while_loop);
         NON_TERMINAL(block_cont);
-        
-    )
-
-    CASE(
-        TYPE_INT,
-        NON_TERMINAL(expression);
-        NON_TERMINAL(block_tail);
-    )
-    CASE(
-        TYPE_DOUBLE,
-        NON_TERMINAL(expression);
-        NON_TERMINAL(block_tail);
-    )
-    CASE(
-        TYPE_STRING,
-        NON_TERMINAL(expression);
-        NON_TERMINAL(block_tail);
-    )
-    CASE(
-        TYPE_LPAREN,
-        NON_TERMINAL(expression);
-        NON_TERMINAL(block_tail);
-    )
-    CASE(
-        TYPE_MINUS,
-        NON_TERMINAL(expression);
-        NON_TERMINAL(block_tail);
     )
 
     CASE(
@@ -504,7 +391,10 @@ RULE(block,
         NON_TERMINAL(block_tail);
     )
 
-    
+    default: // anything else is up to expression.c
+        NON_TERMINAL(expression);
+        NON_TERMINAL(block_tail);
+    }
 )
 
 RULE(block_tail,
@@ -525,40 +415,22 @@ RULE(block_tail,
 )
 
 RULE_NO_CASES(block_cont,
-    switch (next_token.type) {
-    case TYPE_LF:
+    if (next_token.type == TYPE_LF) {
         TERMINAL(TYPE_LF);
         NON_TERMINAL(block_cont);
-        break;
-    case TYPE_DEDENT:
+    } else if (next_token.type == TYPE_DEDENT) {
         TERMINAL(TYPE_DEDENT);
-        break;
-    case TYPE_IDENTIFIER: 
-    case KEYWORD_VAR: 
-    case KEYWORD_VAL:
-    case KEYWORD_RETURN: 
-    case KEYWORD_FOR: 
-    case KEYWORD_IF:
-    case KEYWORD_WHILE: 
-    case TYPE_INT: 
-    case TYPE_DOUBLE:
-    case TYPE_STRING: 
-    case TYPE_LPAREN: 
-    case TYPE_MINUS:
+    } else {
         NON_TERMINAL(block);
-        break;
-    default:
-        syntax_error("block_cont");
     }
 )
 
-RULE(identifier_statement,
-    CASE(
-        TYPE_IDENTIFIER,
-        TERMINAL(TYPE_IDENTIFIER); 
+RULE_NO_CASES(identifier_statement,
+    NON_TERMINAL(expression);
+    if (next_token.type == TYPE_ASSIGN) {
         TERMINAL(TYPE_ASSIGN);
         NON_TERMINAL(expression);
-    )
+    }
 )
 
 RULE(if_statement,
@@ -574,36 +446,14 @@ RULE(if_statement,
         )
     )
 
-RULE(if_body,
-    
-    CASE(
-        TYPE_INT,
-        NON_TERMINAL(expression);
-    )
-    CASE(
-        TYPE_DOUBLE,
-        NON_TERMINAL(expression);
-    )
-    CASE(
-        TYPE_STRING,
-        NON_TERMINAL(expression);
-    )
-    CASE(
-        TYPE_IDENTIFIER,
-        NON_TERMINAL(expression);
-    )
-    CASE(
-        TYPE_LPAREN,
-        NON_TERMINAL(expression);
-    )
-    
-    CASE(
-        TYPE_LF,
+RULE_NO_CASES(if_body,
+    if (next_token.type == TYPE_LF) {
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT);
-        NON_TERMINAL(block); 
-        
-    )
+        NON_TERMINAL(block);
+    } else {
+        NON_TERMINAL(expression);
+    }
 )
 
 RULE(var_definition,
