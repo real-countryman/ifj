@@ -4,7 +4,8 @@
 #include "parser_p.h"
 
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
-// token_t next_token; extern global var defined in parser.c (extern in parser_p.h)
+// token_t next_token; extern global var defined in parser.c (extern in
+// parser_p.h)
 
 // these are global, because one expression uses
 static stack_t *stack;
@@ -288,7 +289,8 @@ int parse_expression(void) {
   init_parse_table();
   stack = stack_init(STACK_INIT_CAPACITY);
 
-  grammar_symbol_t expression = {.grammar_symbol.non_terminal = NT_EXPR, .terminal = false};
+  grammar_symbol_t expression = {.grammar_symbol.non_terminal = NT_EXPR,
+                                 .terminal = false};
   // TODO
   // make stack that copies grammar_symbol_t, not pointers
   stack_push(stack, allocate_grammar_symbol(expression));

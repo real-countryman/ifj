@@ -49,9 +49,9 @@ static void apply_production(int production);
   do {                                                                         \
     grammar_symbol_t gs;                                                       \
     if ((is_terminal)) {                                                       \
-      gs.grammar_symbol.token_kw = ((TokenTypeKeyword)SYMBOL);                                   \
+      gs.grammar_symbol.token_kw = ((TokenTypeKeyword)SYMBOL);                 \
     } else {                                                                   \
-      gs.grammar_symbol.non_terminal = ((NON_TERMINAL_T)SYMBOL);                               \
+      gs.grammar_symbol.non_terminal = ((NON_TERMINAL_T)SYMBOL);               \
     }                                                                          \
     gs.terminal = (is_terminal);                                               \
     stack_push(stack, allocate_grammar_symbol(gs));                            \

@@ -6,7 +6,7 @@
  *
  * lf_or_eof -> TYPE_EOF // program ends right away
  *            | TYPE_LF def_or_main
- * 
+ *
  * ---------------------------------------------------------------------
  *
  * def_or_main -> def_main def_or_main
@@ -50,7 +50,8 @@
  *        | var_definition block_tail
  *        | val_definition block_tail
  *        | return_statement block_tail
- *        | expression block_tail      // anything else
+ *        | expression block_tail      // starts with INT, DOUBLE, STRING,
+ *                                     // LPAREN or MINUS (not an identifier)
  *        | for_loop block_cont
  *        | if_statement block_cont
  *        | while_loop block_cont
@@ -68,11 +69,11 @@
  *
  * ---------------------------------------------------------------------
  *
- * // starts with an identifier: assignment, call or expression. The whole
- * // statement is given to expression.c; if it stops on '=', it was an
- * // assignment and the right side is another expression.
- * identifier_statement -> expression
- *                       | expression TYPE_ASSIGN expression
+ * identifier_statement -> TYPE_IDENTIFIER identifier_statement_tail
+ *
+ * identifier_statement_tail -> TYPE_ASSIGN expression  // assignment
+ *                          // anything else: print(x), ommited return, etc.
+ *                            | expression_after_id
  *
  * ---------------------------------------------------------------------
  *
@@ -489,6 +490,10 @@ RULE_NO_CASES(block_cont,
 
 RULE_NO_CASES(identifier_statement,
     TERMINAL(TYPE_IDENTIFIER);
+    NON_TERMINAL(identifier_statement_tail);
+)
+
+RULE_NO_CASES(identifier_statement_tail,
     if (next_token.type == TYPE_ASSIGN) {
         TERMINAL(TYPE_ASSIGN);
         NON_TERMINAL(expression);

@@ -2,8 +2,8 @@
 #define PARSER_P_H__
 
 #include "../scanner.h"
-#include "parser.h"
 #include "expression.h" // int parse_expression(void), defined in expression.c
+#include "parser.h"
 
 extern token_t next_token;
 
@@ -37,6 +37,7 @@ static void parse_while_loop(void);
 static void parse_if_body(void);
 static void parse_block_tail(void);
 static void parse_identifier_statement(void);
+static void parse_identifier_statement_tail(void);
 static void parse_return_statement(void);
 static void parse_block_cont(void);
 #endif
