@@ -312,34 +312,84 @@ RULE(comma,
         TYPE_RPAREN,
         )
     )
-
-RULE(for_loop, 
+RULE(for_rest,
     CASE(
-        KEYWORD_FOR,
-
-        TERMINAL(KEYWORD_FOR);
+        TYPE_LF, // NEW LINE AFTER KEYWORD FOR
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_INDENT);
+        
         TERMINAL(TYPE_IDENTIFIER); 
-        TERMINAL(TYPE_ARROW); 
-        NON_TERMINAL(expression);
-        TERMINAL_IDENTIFIER("to");
-        NON_TERMINAL(expression);
+        TERMINAL(TYPE_ARROW);      
+        NON_TERMINAL(expression); 
+        
+        if (next_token.type == TYPE_IDENTIFIER && strcmp(next_token.att.string, "to") == 0) {
+            TERMINAL_IDENTIFIER("to");
+        } else {
+            TERMINAL_IDENTIFIER("until");
+        }
+        NON_TERMINAL(expression);  
+        
+        if (next_token.type != TYPE_LF) {
+            TERMINAL_IDENTIFIER("by");
+            NON_TERMINAL(expression);
+        }
+        TERMINAL(TYPE_LF);
+
+        while (next_token.type == KEYWORD_IF) { 
+            TERMINAL(KEYWORD_IF);
+            NON_TERMINAL(expression);
+            TERMINAL(TYPE_LF);
+        }
+
+        TERMINAL(TYPE_DEDENT);
+        TERMINAL(KEYWORD_DO);
+        
+        if (next_token.type == TYPE_LF) { //EXPRESSIONS ON NEW LINE, DEDENT
+            TERMINAL(TYPE_LF);
+            TERMINAL(TYPE_INDENT);
+            NON_TERMINAL(block);
+        } else {
+            NON_TERMINAL(expression);     //ONE LINE FOR LOOP
+        }
+    )
+
+    CASE(
+        TYPE_IDENTIFIER, // CONDITIONS IN SAME LINE AS FOR KEYWORD
+        TERMINAL(TYPE_IDENTIFIER); 
+        TERMINAL(TYPE_ARROW);      
+        NON_TERMINAL(expression);  
+        
+        if (next_token.type == TYPE_IDENTIFIER && strcmp(next_token.att.string, "to") == 0) {
+            TERMINAL_IDENTIFIER("to");
+        } else {
+            TERMINAL_IDENTIFIER("until");
+        }
+        NON_TERMINAL(expression);  
         
         if (next_token.type != KEYWORD_DO && next_token.type != TYPE_LF) {
             TERMINAL_IDENTIFIER("by");
-            NON_TERMINAL(expression); // výraz pre krok
+            NON_TERMINAL(expression); 
         }
 
         TERMINAL(KEYWORD_DO); 
+        
         if (next_token.type == TYPE_LF) {
             TERMINAL(TYPE_LF);
             TERMINAL(TYPE_INDENT);
             NON_TERMINAL(block);
         } else {
-            NON_TERMINAL(block); // prípadne jednoradkové telo cyklu
+            NON_TERMINAL(expression); 
         }
-        )
-    // another case for multiline for
     )
+)
+
+RULE(for_loop,
+    CASE(
+        KEYWORD_FOR,
+        TERMINAL(KEYWORD_FOR);
+        NON_TERMINAL(for_rest);
+    )
+)
 
 RULE_NO_CASES(return_statement,
     TERMINAL(KEYWORD_RETURN);
