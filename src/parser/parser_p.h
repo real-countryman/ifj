@@ -44,4 +44,6 @@ static void parse_block_cont(void);
 // CONTROL
 static void parse_ternary_or_expression(void);
 static void parse_omit_lf_expression(void);
+static void parse_end_on_indent(void);
+static void parse_omit_lf_else(void);
 #endif

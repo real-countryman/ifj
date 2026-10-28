@@ -108,10 +108,16 @@
  * 
  * ternary_or_expression -> expression
  *                        | KEYWORD_IF expression KEYWORD_THEN omit_lf_expression
- *                          KEYWORD_ELSE omit_lf_expression
+ *                          omit_lf_else omit_lf_expression end_on_indent
  * 
  * omit_lf_expression -> TYPE_LF TYPE_INDENT expression 
  *                     | expression
+ * 
+ * omit_lf_else -> KEYWORD_ELSE
+ *               | TYPE_LF TYPE_DEDENT KEYWORD_ELSE
+ * 
+ * end_on_indent -> if yes, then EOF | LF, DEDENT
+ *                  if not, then eps
  */
 
 #include "../error.h"
@@ -593,14 +599,17 @@ RULE(while_loop,
     )
 
 // CONTROL
+static bool ternary_end_on_indent = false;
+
 RULE_NO_CASES(ternary_or_expression,
     if (next_token.type == KEYWORD_IF) {
         TERMINAL(KEYWORD_IF);
         NON_TERMINAL(expression);
         TERMINAL(KEYWORD_THEN);
         NON_TERMINAL(omit_lf_expression);
-        TERMINAL(KEYWORD_ELSE);
+        NON_TERMINAL(omit_lf_else);
         NON_TERMINAL(omit_lf_expression);
+        NON_TERMINAL(end_on_indent);
     } else {
         NON_TERMINAL(expression);
     }
@@ -611,8 +620,44 @@ RULE_NO_CASES(omit_lf_expression,
         TERMINAL(TYPE_LF);
         TERMINAL(TYPE_INDENT);
         NON_TERMINAL(expression);
+
+        ternary_end_on_indent = true;
     } else {
         NON_TERMINAL(expression);
+
+        ternary_end_on_indent = false;
+    }
+)
+
+RULE(omit_lf_else,
+    CASE(KEYWORD_ELSE,
+        TERMINAL(KEYWORD_ELSE);
+    )
+    CASE(TYPE_LF,
+        TERMINAL(TYPE_LF);
+        TERMINAL(TYPE_DEDENT);
+        TERMINAL(KEYWORD_ELSE);
+    )
+)
+
+RULE_NO_CASES(end_on_indent,
+    if (ternary_end_on_indent) {
+        switch (next_token.type) {
+        CASE(TYPE_EOF,
+            TERMINAL(TYPE_EOF);
+        )
+
+        CASE(TYPE_LF,
+            TERMINAL(TYPE_LF);
+            TERMINAL(TYPE_DEDENT);
+            next_token.type = TYPE_LF;
+        )
+
+        default:
+            syntax_error("end_on_indent");
+        }
+    } else {
+        // continue
     }
 )
 
