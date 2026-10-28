@@ -71,7 +71,7 @@
  *
  * identifier_statement -> TYPE_IDENTIFIER identifier_statement_tail
  *
- * identifier_statement_tail -> TYPE_ASSIGN expression  // assignment
+ * identifier_statement_tail -> TYPE_ASSIGN ternary_or_expression  // assignment
  *                          // anything else: print(x), ommited return, etc.
  *                            | expression_after_id
  *
@@ -513,7 +513,7 @@ RULE_NO_CASES(identifier_statement,
 RULE_NO_CASES(identifier_statement_tail,
     if (next_token.type == TYPE_ASSIGN) {
         TERMINAL(TYPE_ASSIGN);
-        NON_TERMINAL(expression);
+        NON_TERMINAL(ternary_or_expression);
     } else {
         NON_TERMINAL(expression_after_id);
     }
