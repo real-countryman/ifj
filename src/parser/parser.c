@@ -426,10 +426,12 @@ RULE_NO_CASES(block_cont,
 )
 
 RULE_NO_CASES(identifier_statement,
-    NON_TERMINAL(expression);
+    TERMINAL(TYPE_IDENTIFIER);
     if (next_token.type == TYPE_ASSIGN) {
         TERMINAL(TYPE_ASSIGN);
         NON_TERMINAL(expression);
+    } else {
+        NON_TERMINAL(expression_after_id);
     }
 )
 

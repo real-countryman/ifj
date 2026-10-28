@@ -8,7 +8,9 @@
 #include <string.h>
 
 int parse_expression(void); /* the symbol parser.c links against */
-extern token_t next_token;  /* defined in parser.c */
+extern token_t next_token;
+
+int parse_expression_after_id(void);/* defined in parser.c */
 
 #define FAKE_MAX_CALLS 4096
 
@@ -24,6 +26,8 @@ const fake_expr_call_t *fake_expr_call(size_t idx) {
     return NULL;
   return &call_log[idx];
 }
+
+
 
 const fake_expr_call_t *fake_expr_started_at_id(const char *name) {
   for (size_t i = 0; i < call_count && i < FAKE_MAX_CALLS; i++) {
@@ -147,6 +151,27 @@ int parse_expression(void) {
   if (idx < FAKE_MAX_CALLS)
     call_log[idx].first = next_token;
   expr();
+  if (idx < FAKE_MAX_CALLS)
+    call_log[idx].stop = next_token;
+  return EXIT_SUCCESS;
+}
+
+int parse_expression_after_id(void) {
+  size_t idx = call_count++;
+  if (idx < FAKE_MAX_CALLS)
+    call_log[idx].first = next_token;
+  while (is(TYPE_LPAREN))
+    args();
+  while (is(TYPE_DOT)) {
+    adv();
+    expect(TYPE_IDENTIFIER);
+    while (is(TYPE_LPAREN))
+      args();
+  }
+  while (is_binary_op()) {
+    adv();
+    operand();
+  }
   if (idx < FAKE_MAX_CALLS)
     call_log[idx].stop = next_token;
   return EXIT_SUCCESS;

@@ -258,15 +258,8 @@ static void apply_production(int production) {
   }
 }
 
-int parse_expression(void) {
-  init_parse_table();
-  stack = stack_init(STACK_INIT_CAPACITY);
-
-  grammar_symbol_t expression = {.grammar_symbol.non_terminal = NT_EXPR, .terminal = false};
-  // TODO
-  // make stack that copies grammar_symbol_t, not pointers
-  stack_push(stack, allocate_grammar_symbol(expression));
-
+// main loop of the predictive parser: runs until the stack is empty
+static int run_parser(void) {
   while (stack_stored_cnt(stack) != 0) {
     grammar_symbol_t *symbol = stack_get_top(stack);
 
@@ -289,4 +282,37 @@ int parse_expression(void) {
 
   stack_destroy(stack);
   return EXIT_SUCCESS;
+}
+
+int parse_expression(void) {
+  init_parse_table();
+  stack = stack_init(STACK_INIT_CAPACITY);
+
+  grammar_symbol_t expression = {.grammar_symbol.non_terminal = NT_EXPR, .terminal = false};
+  // TODO
+  // make stack that copies grammar_symbol_t, not pointers
+  stack_push(stack, allocate_grammar_symbol(expression));
+
+  return run_parser();
+}
+// Same as parse_expression(), but the caller (parser.c) has already consumed
+// the first token of the expression, which was a TYPE_IDENTIFIER; next_token
+// is the token after it.
+//
+// Instead of NT_EXPR, the stack gets what is left of
+//   expr -> term term_tail  ->  unary factor factor_tail term_tail
+//   factor -> TYPE_IDENTIFIER id_or_func
+// after the identifier: id_or_func factor_tail term_tail
+// (pushed in reverse order, id_or_func is on top).
+// Whenever a nonterminal is added above term_tail in the grammar (relational
+// operators ...), its tail belongs here under NT_TERM_TAIL.
+int parse_expression_after_id(void) {
+  init_parse_table();
+  stack = stack_init(STACK_INIT_CAPACITY);
+
+  PUSH_SYMBOL(NT_TERM_TAIL, false);
+  PUSH_SYMBOL(NT_FACTOR_TAIL, false);
+  PUSH_SYMBOL(NT_ID_OR_FUNC, false);
+
+  return run_parser();
 }
