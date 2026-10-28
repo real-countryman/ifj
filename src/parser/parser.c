@@ -320,15 +320,23 @@ RULE(for_loop,
         TERMINAL(KEYWORD_FOR);
         TERMINAL(TYPE_IDENTIFIER); 
         TERMINAL(TYPE_ARROW); 
-        TERMINAL(TYPE_IDENTIFIER);
+        NON_TERMINAL(expression);
         TERMINAL_IDENTIFIER("to");
         NON_TERMINAL(expression);
-        TERMINAL_IDENTIFIER("by");
-        NON_TERMINAL(expression);
+        
+        if (next_token.type != KEYWORD_DO && next_token.type != TYPE_LF) {
+            TERMINAL_IDENTIFIER("by");
+            NON_TERMINAL(expression); // výraz pre krok
+        }
+
         TERMINAL(KEYWORD_DO); 
-        TERMINAL(TYPE_LF);
-        TERMINAL(TYPE_INDENT); 
-        NON_TERMINAL(block);
+        if (next_token.type == TYPE_LF) {
+            TERMINAL(TYPE_LF);
+            TERMINAL(TYPE_INDENT);
+            NON_TERMINAL(block);
+        } else {
+            NON_TERMINAL(block); // prípadne jednoradkové telo cyklu
+        }
         )
     // another case for multiline for
     )
