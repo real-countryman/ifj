@@ -157,12 +157,10 @@ static void syntax_error(const char *msg) {
 
 static int match(TokenTypeKeyword token) {
   if (token == next_token.type) {
-
-    // todo: don't exit right away, write out every error
-    if (get_next_token(&next_token) != EXIT_SUCCESS) {
-      exit(SCANNER_ERR);
-    };
-
+    int rc = get_next_token(&next_token);
+    if (rc != EXIT_SUCCESS) {
+      exit(rc);               // pass through SCANNER_ERR / INTERN_ERR
+    }
     return EXIT_SUCCESS;
   }
   exit(SYNTAX_ERR);
@@ -740,11 +738,11 @@ RULE_NO_CASES(end_on_indent,
 
 // todo: don't exit right away!
 int parse() {
-  if (get_next_token(&next_token) != EXIT_SUCCESS) {
-    exit(SCANNER_ERR);
-  };
+  int rc = get_next_token(&next_token);
+  if (rc != EXIT_SUCCESS) {
+    exit(rc);
+  }
 
   parse_prolog();
-
   return EXIT_SUCCESS;
 }
