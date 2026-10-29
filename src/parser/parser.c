@@ -159,7 +159,7 @@ static int match(TokenTypeKeyword token) {
   if (token == next_token.type) {
     int rc = get_next_token(&next_token);
     if (rc != EXIT_SUCCESS) {
-      exit(rc);               // pass through SCANNER_ERR / INTERN_ERR
+      exit(rc);               
     }
     return EXIT_SUCCESS;
   }
@@ -294,7 +294,7 @@ RULE(lf_or_def,
 RULE_NO_CASES(def_non_main,
     TERMINAL(KEYWORD_DEF);
     TERMINAL(TYPE_IDENTIFIER);
-    NON_TERMINAL(parentheses);
+    NON_TERMINAL(omit_parentheses);
     NON_TERMINAL(omit_return_type);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(block_or_oneline);
