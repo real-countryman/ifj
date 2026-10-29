@@ -5,13 +5,15 @@
  * prolog -> KEYWORD_IMPORT TYPE_IDENTIFIER("ifj26") TYPE_DOT TYPE_MUL lf_or_eof
  *
  * lf_or_eof -> TYPE_EOF // program ends right away
- *            | TYPE_LF def_or_main
+ *            | TYPE_LF def_or_main_or_extension
  *
  * ---------------------------------------------------------------------
  *
- * def_or_main -> def_main def_or_main
- *              | def_non_main def_or_main
- *              | TYPE_LF def_or_main
+ * def_or_main_or_extension -> def_main def_or_main_or_extension
+ *                           | def_non_main def_or_main_or_extension
+ *                           | extension def_or_main_or_extension
+ *                           | TYPE_LF def_or_main_or_extension
+ *                           | TYPE_EOF
  *
  * // number of parameters is checked by the semantic analyzer
  * def_main -> TYPE_AT TYPE_IDENTIFIER("main") lf_or_def
@@ -22,7 +24,22 @@
  *                 TYPE_ASSIGN block_or_oneline
  *
  * omit_return_type -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
- *
+ * 
+ * ---------------------------------------------------------------------
+ * 
+ * extension -> KEYWORD_EXTENSION extension_paren TYPE_LF TYPE_INDENT methods
+ * 
+ * extension_paren -> TYPE_LPAREN TYPE_IDENTIFIER TYPE_COLON type TYPE_RPAREN
+ * 
+ * methods -> extension_def methods_tail
+ * 
+ * methods_tail -> methods | TYPE_DEDENT def_or_main_or_extension | TYPE_LF methods_tail
+ * 
+ * extension_def -> KEYWORD_DEF TYPE_IDENTIFIER omit_parentheses omit_return_type
+ *                  TYPE_ASSIGN block_or_oneline 
+ * 
+ * omit_parentheses -> parentheses | eps(TYPE_COLON | TYPE_ASSIGN)
+ * 
  * ---------------------------------------------------------------------
  *
  * parentheses -> TYPE_LPAREN parameters TYPE_RPAREN parentheses_or_eps
@@ -77,7 +94,7 @@
  *
  * ---------------------------------------------------------------------
  *
- * for_loop -> for_loop -> KEYWORD_FOR for_rest
+ * for_loop -> KEYWORD_FOR for_rest
  *
  * for_rest -> TYPE_LF TYPE_INDENT IDENTIFIER ARROW expression (to | until)
  *             expression [by expression] TYPE_LF { IF expression TYPE_LF }
@@ -116,6 +133,7 @@
  * omit_lf_else -> KEYWORD_ELSE
  *               | TYPE_LF TYPE_DEDENT KEYWORD_ELSE
  * 
+ * // TODO: BUG ON TEST 666, overwrited next_token is never parsed!
  * end_on_indent -> if yes, then EOF | LF, DEDENT
  *                  if not, then eps
  */
@@ -167,34 +185,91 @@ RULE(lf_or_eof,
     CASE(
         TYPE_LF,
         TERMINAL(TYPE_LF);
-        NON_TERMINAL(def_or_main);
+        NON_TERMINAL(def_or_main_or_extension);
     )
 
 )
 
-RULE(def_or_main, 
+RULE(def_or_main_or_extension, 
     CASE(
         TYPE_AT,
 
         NON_TERMINAL(def_main);
-        NON_TERMINAL(def_or_main);
+        NON_TERMINAL(def_or_main_or_extension);
         )
 
     CASE(
         KEYWORD_DEF,
 
         NON_TERMINAL(def_non_main);
-        NON_TERMINAL(def_or_main);
+        NON_TERMINAL(def_or_main_or_extension);
     )
     CASE(
         TYPE_LF,
 
         TERMINAL(TYPE_LF);
-        NON_TERMINAL(def_or_main);
+        NON_TERMINAL(def_or_main_or_extension);
+    )
+    CASE(KEYWORD_EXTENSION,
+        NON_TERMINAL(extension);
+        NON_TERMINAL(def_or_main_or_extension);
     )
     CASE(
         TYPE_EOF,
+        TERMINAL(TYPE_EOF);
     )
+)
+
+RULE_NO_CASES(extension,
+    TERMINAL(KEYWORD_EXTENSION);
+    NON_TERMINAL(extension_paren);
+    TERMINAL(TYPE_LF);
+    TERMINAL(TYPE_INDENT);
+    NON_TERMINAL(methods);
+)
+
+RULE_NO_CASES(extension_paren,
+    TERMINAL(TYPE_LPAREN);
+    TERMINAL(TYPE_IDENTIFIER);
+    TERMINAL(TYPE_COLON);
+    NON_TERMINAL(type);
+    TERMINAL(TYPE_RPAREN);
+)
+
+RULE_NO_CASES(methods,
+    NON_TERMINAL(extension_def);
+    NON_TERMINAL(methods_tail);
+)
+
+RULE(methods_tail,
+    CASE(KEYWORD_DEF,
+        NON_TERMINAL(methods);
+    )
+    CASE(TYPE_DEDENT,
+        TERMINAL(TYPE_DEDENT);
+        NON_TERMINAL(def_or_main_or_extension);
+    )
+    CASE(TYPE_LF,
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(methods_tail);
+    )
+)
+
+RULE_NO_CASES(extension_def,
+    TERMINAL(KEYWORD_DEF);
+    TERMINAL(TYPE_IDENTIFIER);
+    NON_TERMINAL(omit_parentheses);
+    NON_TERMINAL(omit_return_type);
+    TERMINAL(TYPE_ASSIGN);
+    NON_TERMINAL(block_or_oneline);
+)
+
+RULE(omit_parentheses,
+    CASE(TYPE_LPAREN,
+        NON_TERMINAL(parentheses);
+    )
+    CASE(TYPE_COLON) // eps
+    CASE(TYPE_ASSIGN) // eps
 )
 
 RULE_NO_CASES(def_main,

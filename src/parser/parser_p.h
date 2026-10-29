@@ -14,7 +14,7 @@ static int match(TokenTypeKeyword token);
 static void parse_prolog(void);
 static void parse_lf_or_eof(void);
 
-static void parse_def_or_main(void);
+static void parse_def_or_main_or_extension(void);
 static void parse_def_main(void);
 static void parse_def_non_main(void);
 static void parse_omit_return_type(void);
@@ -46,4 +46,13 @@ static void parse_ternary_or_expression(void);
 static void parse_omit_lf_expression(void);
 static void parse_end_on_indent(void);
 static void parse_omit_lf_else(void);
+
+// EXTKW
+static void parse_extension(void);
+static void parse_methods(void);
+static void parse_methods_tail(void);
+static void parse_extension_def(void);
+static void parse_omit_parentheses(void);
+static void parse_extension_paren(void);
+
 #endif
