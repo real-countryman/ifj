@@ -20,7 +20,7 @@
  *
  * lf_or_def -> TYPE_LF def_non_main | def_non_main
  *
- * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER parentheses omit_return_type
+ * def_non_main -> KEYWORD_DEF TYPE_IDENTIFIER omit_parentheses omit_return_type
  *                 TYPE_ASSIGN block_or_oneline
  *
  * omit_return_type -> TYPE_COLON type | epsilon(TYPE_ASSIGN)
@@ -125,7 +125,10 @@
  * 
  * ternary_or_expression -> expression
  *                        | KEYWORD_IF expression KEYWORD_THEN omit_lf_expression
- *                          omit_lf_else omit_lf_expression end_on_indent
+ *                          omit_lf_else else_branch
+ *
+ *          else_branch -> ternary_or_expression   // when next is KEYWORD_IF   (part of the ternary_or_expression)
+ *                         | omit_lf_expression end_on_indent
  * 
  * omit_lf_expression -> TYPE_LF TYPE_INDENT expression 
  *                     | expression
