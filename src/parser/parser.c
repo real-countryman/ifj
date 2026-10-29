@@ -681,8 +681,14 @@ RULE_NO_CASES(ternary_or_expression,
         TERMINAL(KEYWORD_THEN);
         NON_TERMINAL(omit_lf_expression);
         NON_TERMINAL(omit_lf_else);
-        NON_TERMINAL(omit_lf_expression);
-        NON_TERMINAL(end_on_indent);
+
+        if (next_token.type == KEYWORD_IF) {
+            // else if: the nested ternary handles its own end_on_indent
+            NON_TERMINAL(ternary_or_expression);
+        } else {
+            NON_TERMINAL(omit_lf_expression);
+            NON_TERMINAL(end_on_indent);
+        }
     } else {
         NON_TERMINAL(expression);
     }
