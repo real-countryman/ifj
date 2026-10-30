@@ -136,9 +136,11 @@
  * omit_lf_else -> KEYWORD_ELSE
  *               | TYPE_LF TYPE_DEDENT KEYWORD_ELSE
  * 
- * // TODO: BUG ON TEST 666, overwrited next_token is never parsed!
- * end_on_indent -> if yes, then EOF | LF, DEDENT
+ * end_on_indent -> if yes, then EOF | block_cont
  *                  if not, then eps
+ * 
+ * else_end_on_indent -> TYPE_LF else_end_on_indent
+ *                     | TYPE_DEDENT block
  */
 
 #include "../error.h"
@@ -496,6 +498,8 @@ RULE_NO_CASES(return_statement,
     }
 )
 
+static bool ternary_end_on_indent = false;
+
 RULE_NO_CASES(block,
     switch (next_token.type) {
     CASE(
@@ -516,7 +520,11 @@ RULE_NO_CASES(block,
         KEYWORD_VAL,
 
         NON_TERMINAL(val_definition);
-        NON_TERMINAL(block_tail);
+        if (ternary_end_on_indent) {
+            NON_TERMINAL(block_cont);
+        } else {
+            NON_TERMINAL(block_tail);
+        }
     )
 
     CASE(
@@ -675,9 +683,8 @@ RULE(while_loop,
     )
 
 // CONTROL
-static bool ternary_end_on_indent = false;
-
 RULE_NO_CASES(ternary_or_expression,
+    ternary_end_on_indent = false;
     if (next_token.type == KEYWORD_IF) {
         TERMINAL(KEYWORD_IF);
         NON_TERMINAL(expression);
@@ -730,9 +737,7 @@ RULE_NO_CASES(end_on_indent,
         )
 
         CASE(TYPE_LF,
-            TERMINAL(TYPE_LF);
-            TERMINAL(TYPE_DEDENT);
-            next_token.type = TYPE_LF;
+            NON_TERMINAL(else_end_on_indent);
         )
 
         default:
@@ -741,6 +746,16 @@ RULE_NO_CASES(end_on_indent,
     } else {
         // continue
     }
+)
+
+RULE(else_end_on_indent,
+    CASE(TYPE_LF,
+        TERMINAL(TYPE_LF);
+        NON_TERMINAL(else_end_on_indent);
+    )
+    CASE(TYPE_DEDENT,
+        TERMINAL(TYPE_DEDENT);
+    )
 )
 
 // clang-format on

@@ -46,6 +46,7 @@ static void parse_ternary_or_expression(void);
 static void parse_omit_lf_expression(void);
 static void parse_end_on_indent(void);
 static void parse_omit_lf_else(void);
+static void parse_else_end_on_indent(void);
 
 // EXTKW
 static void parse_extension(void);
