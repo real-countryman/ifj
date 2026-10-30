@@ -267,8 +267,7 @@ static int run_parser(void) {
     if (symbol->terminal) {
       match_grammar_symbol(*symbol);
     } else if (!symbol->terminal) {
-      int rule =
-          parse_table[symbol->grammar_symbol.non_terminal][token->type];
+      int rule = parse_table[symbol->grammar_symbol.non_terminal][token->type];
 
       if (rule == NO_RULE) {
         exit(SYNTAX_ERR);
