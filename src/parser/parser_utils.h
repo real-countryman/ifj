@@ -28,33 +28,6 @@
 
 #include <string.h> // strcmp
 
-#define RULE(name, ...)                                                        \
-  static void parse_##name(void) {                                             \
-    switch (next_token.type) {                                                 \
-      __VA_ARGS__                                                              \
-    default:                                                                   \
-      syntax_error(#name);                                                     \
-    }                                                                          \
-  }
-
-#define CASE(token, ...)                                                       \
-  case token: {                                                                \
-    __VA_ARGS__                                                                \
-    break;                                                                     \
-  }
-
-/**
- * example use:
- *
- * RULE_NO_TERMINALS(name_of_rule,
- *  NON_TERMINAL(TYPE_INT);
- *  NON_TERMINAL(TYPE_STRING);
- * )
- *
- */
-#define RULE_NO_CASES(name, ...)                                               \
-  static void parse_##name(void) { __VA_ARGS__ }
-
 #define TERMINAL(token) match(token)
 #define NON_TERMINAL(name) parse_##name()
 
