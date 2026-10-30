@@ -7,10 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-int parse_expression(void); /* the symbol parser.c links against */
-extern token_t next_token;
+#include "expression.h" /* the prototypes parser.c links against */
 
-int parse_expression_after_id(void);/* defined in parser.c */
+/* the caller's lookahead token, set on entry to parse_expression(_after_id) */
+static token_t *tok;
+
 
 #define FAKE_MAX_CALLS 4096
 
@@ -42,12 +43,12 @@ const fake_expr_call_t *fake_expr_started_at_id(const char *name) {
 /* ---------------- tiny permissive expression reader ---------------- */
 
 static void adv(void) {
-  int rc = get_next_token(&next_token);
+  int rc = get_next_token(tok);
   if (rc != EXIT_SUCCESS)
     exit(rc);
 }
 
-static bool is(TokenType t) { return next_token.type == t; }
+static bool is(TokenType t) { return tok->type == t; }
 
 static void expect(TokenType t) {
   if (!is(t))
@@ -56,7 +57,7 @@ static void expect(TokenType t) {
 }
 
 static bool is_binary_op(void) {
-  switch (next_token.type) {
+  switch (tok->type) {
   case TYPE_PLUS:
   case TYPE_MINUS:
   case TYPE_MUL:
@@ -97,7 +98,7 @@ static void operand(void) {
   while (is(TYPE_MINUS) || is(TYPE_NOT))
     adv();
 
-  switch (next_token.type) {
+  switch (tok->type) {
   case TYPE_INT:
   case TYPE_DOUBLE:
   case TYPE_STRING:
@@ -106,8 +107,8 @@ static void operand(void) {
     adv();
     break;
   case TYPE_IDENTIFIER: {
-    bool maybe_interp = next_token.att.string &&
-                        strcmp(next_token.att.string, "s") == 0;
+    bool maybe_interp = tok->att.string &&
+                        strcmp(tok->att.string, "s") == 0;
     adv();
     if (maybe_interp && is(TYPE_STRING)) {
       adv();
@@ -146,20 +147,22 @@ static void expr(void) {
   }
 }
 
-int parse_expression(void) {
+int parse_expression(token_t *next_token) {
+  tok = next_token;
   size_t idx = call_count++;
   if (idx < FAKE_MAX_CALLS)
-    call_log[idx].first = next_token;
+    call_log[idx].first = *tok;
   expr();
   if (idx < FAKE_MAX_CALLS)
-    call_log[idx].stop = next_token;
+    call_log[idx].stop = *tok;
   return EXIT_SUCCESS;
 }
 
-int parse_expression_after_id(void) {
+int parse_expression_after_id(token_t *next_token) {
+  tok = next_token;
   size_t idx = call_count++;
   if (idx < FAKE_MAX_CALLS)
-    call_log[idx].first = next_token;
+    call_log[idx].first = *tok;
   while (is(TYPE_LPAREN))
     args();
   while (is(TYPE_DOT)) {
@@ -173,6 +176,6 @@ int parse_expression_after_id(void) {
     operand();
   }
   if (idx < FAKE_MAX_CALLS)
-    call_log[idx].stop = next_token;
+    call_log[idx].stop = *tok;
   return EXIT_SUCCESS;
 }

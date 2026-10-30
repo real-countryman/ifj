@@ -153,26 +153,24 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-token_t next_token;
-
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
   fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
   exit(SYNTAX_ERR);
 }
 
-static int match(TokenTypeKeyword token) {
-  if (token == next_token.type) {
-    int rc = get_next_token(&next_token);
-    if (rc != EXIT_SUCCESS) {
-      exit(rc);
-    }
-    return EXIT_SUCCESS;
+static void match(TokenTypeKeyword token, token_t *next_token) {
+  if (token != next_token->type) {
+    exit(SYNTAX_ERR);
   }
-  exit(SYNTAX_ERR);
+
+  int rc = get_next_token(next_token);
+  if (rc != EXIT_SUCCESS) {
+    exit(rc);
+  }
 }
 
-static void parse_prolog() {
+static void parse_prolog(token_t *next_token) {
   TERMINAL(KEYWORD_IMPORT);
   TERMINAL_IDENTIFIER("ifj26");
   TERMINAL(TYPE_DOT);
@@ -180,8 +178,8 @@ static void parse_prolog() {
   NON_TERMINAL(lf_or_eof);
 }
 
-static void parse_lf_or_eof() {
-  switch (next_token.type) {
+static void parse_lf_or_eof(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_EOF:
     TERMINAL(TYPE_EOF);
     break;
@@ -194,8 +192,8 @@ static void parse_lf_or_eof() {
   }
 }
 
-static void parse_def_or_main_or_extension(void) {
-  switch (next_token.type) {
+static void parse_def_or_main_or_extension(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_AT:
     NON_TERMINAL(def_main);
     NON_TERMINAL(def_or_main_or_extension);
@@ -221,7 +219,7 @@ static void parse_def_or_main_or_extension(void) {
   }
 }
 
-static void parse_extension(void) {
+static void parse_extension(token_t *next_token) {
   TERMINAL(KEYWORD_EXTENSION);
   NON_TERMINAL(extension_paren);
   TERMINAL(TYPE_LF);
@@ -229,7 +227,7 @@ static void parse_extension(void) {
   NON_TERMINAL(methods);
 }
 
-static void parse_extension_paren(void) {
+static void parse_extension_paren(token_t *next_token) {
   TERMINAL(TYPE_LPAREN);
   TERMINAL(TYPE_IDENTIFIER);
   TERMINAL(TYPE_COLON);
@@ -237,13 +235,13 @@ static void parse_extension_paren(void) {
   TERMINAL(TYPE_RPAREN);
 }
 
-static void parse_methods(void) {
+static void parse_methods(token_t *next_token) {
   NON_TERMINAL(extension_def);
   NON_TERMINAL(methods_tail);
 }
 
-static void parse_methods_tail(void) {
-  switch (next_token.type) {
+static void parse_methods_tail(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_DEF:
     NON_TERMINAL(methods);
     break;
@@ -260,7 +258,7 @@ static void parse_methods_tail(void) {
   }
 }
 
-static void parse_extension_def(void) {
+static void parse_extension_def(token_t *next_token) {
   TERMINAL(KEYWORD_DEF);
   TERMINAL(TYPE_IDENTIFIER);
   NON_TERMINAL(omit_parentheses);
@@ -269,8 +267,8 @@ static void parse_extension_def(void) {
   NON_TERMINAL(block_or_oneline);
 }
 
-static void parse_omit_parentheses(void) {
-  switch (next_token.type) {
+static void parse_omit_parentheses(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LPAREN:
     NON_TERMINAL(parentheses);
     break;
@@ -283,14 +281,14 @@ static void parse_omit_parentheses(void) {
   }
 }
 
-static void parse_def_main(void) {
+static void parse_def_main(token_t *next_token) {
   TERMINAL(TYPE_AT);
   TERMINAL_IDENTIFIER("main");
   NON_TERMINAL(lf_or_def);
 }
 
-static void parse_lf_or_def(void) {
-  switch (next_token.type) {
+static void parse_lf_or_def(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LF:
     TERMINAL(TYPE_LF);
     NON_TERMINAL(def_non_main);
@@ -304,7 +302,7 @@ static void parse_lf_or_def(void) {
   }
 }
 
-static void parse_def_non_main(void) {
+static void parse_def_non_main(token_t *next_token) {
   TERMINAL(KEYWORD_DEF);
   TERMINAL(TYPE_IDENTIFIER);
   NON_TERMINAL(omit_parentheses);
@@ -313,8 +311,8 @@ static void parse_def_non_main(void) {
   NON_TERMINAL(block_or_oneline);
 }
 
-static void parse_omit_return_type(void) {
-  switch (next_token.type) {
+static void parse_omit_return_type(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_COLON:
     TERMINAL(TYPE_COLON);
     NON_TERMINAL(type);
@@ -327,15 +325,15 @@ static void parse_omit_return_type(void) {
   }
 }
 
-static void parse_parentheses(void) {
+static void parse_parentheses(token_t *next_token) {
   TERMINAL(TYPE_LPAREN);
   NON_TERMINAL(parameters);
   TERMINAL(TYPE_RPAREN);
   NON_TERMINAL(parentheses_or_eps);
 }
 
-static void parse_parentheses_or_eps(void) {
-  switch (next_token.type) {
+static void parse_parentheses_or_eps(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LPAREN:
     NON_TERMINAL(parentheses);
     break;
@@ -351,8 +349,8 @@ static void parse_parentheses_or_eps(void) {
 }
 
 // we do not implement LIST for now
-static void parse_type(void) {
-  switch (next_token.type) {
+static void parse_type(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_INT:
     TERMINAL(KEYWORD_INT);
     break;
@@ -377,8 +375,8 @@ static void parse_type(void) {
   }
 }
 
-static void parse_block_or_oneline(void) {
-  if (next_token.type == TYPE_LF) {
+static void parse_block_or_oneline(token_t *next_token) {
+  if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
     NON_TERMINAL(block);
@@ -387,8 +385,8 @@ static void parse_block_or_oneline(void) {
   }
 }
 
-static void parse_parameters(void) {
-  switch (next_token.type) {
+static void parse_parameters(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_IDENTIFIER:
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
@@ -402,8 +400,8 @@ static void parse_parameters(void) {
   }
 }
 
-static void parse_comma(void) {
-  switch (next_token.type) {
+static void parse_comma(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_SEPERATOR:
     TERMINAL(TYPE_SEPERATOR);
     NON_TERMINAL(parameters);
@@ -415,74 +413,74 @@ static void parse_comma(void) {
     syntax_error("comma");
   }
 }
-static void parse_for_rest(void) {
-  switch (next_token.type) {
+static void parse_for_rest(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LF: // NEW LINE AFTER KEYWORD FOR
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
 
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_ARROW);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
-    if (next_token.type == TYPE_IDENTIFIER &&
-        strcmp(next_token.att.string, "to") == 0) {
+    if (next_token->type == TYPE_IDENTIFIER &&
+        strcmp(next_token->att.string, "to") == 0) {
       TERMINAL_IDENTIFIER("to");
     } else {
       TERMINAL_IDENTIFIER("until");
     }
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
-    if (next_token.type != TYPE_LF) {
+    if (next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
-      NON_TERMINAL(expression);
+      parse_expression(next_token);
     }
     TERMINAL(TYPE_LF);
 
-    while (next_token.type == KEYWORD_IF) {
+    while (next_token->type == KEYWORD_IF) {
       TERMINAL(KEYWORD_IF);
-      NON_TERMINAL(expression);
+      parse_expression(next_token);
       TERMINAL(TYPE_LF);
     }
 
     TERMINAL(TYPE_DEDENT);
     TERMINAL(KEYWORD_DO);
 
-    if (next_token.type == TYPE_LF) { // EXPRESSIONS ON NEW LINE, DEDENT
+    if (next_token->type == TYPE_LF) { // EXPRESSIONS ON NEW LINE, DEDENT
       TERMINAL(TYPE_LF);
       TERMINAL(TYPE_INDENT);
       NON_TERMINAL(block);
     } else {
-      NON_TERMINAL(expression); // ONE LINE FOR LOOP
+      parse_expression(next_token); // ONE LINE FOR LOOP
     }
     break;
 
   case TYPE_IDENTIFIER: // CONDITIONS IN SAME LINE AS FOR KEYWORD
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_ARROW);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
-    if (next_token.type == TYPE_IDENTIFIER &&
-        strcmp(next_token.att.string, "to") == 0) {
+    if (next_token->type == TYPE_IDENTIFIER &&
+        strcmp(next_token->att.string, "to") == 0) {
       TERMINAL_IDENTIFIER("to");
     } else {
       TERMINAL_IDENTIFIER("until");
     }
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
-    if (next_token.type != KEYWORD_DO && next_token.type != TYPE_LF) {
+    if (next_token->type != KEYWORD_DO && next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
-      NON_TERMINAL(expression);
+      parse_expression(next_token);
     }
 
     TERMINAL(KEYWORD_DO);
 
-    if (next_token.type == TYPE_LF) {
+    if (next_token->type == TYPE_LF) {
       TERMINAL(TYPE_LF);
       TERMINAL(TYPE_INDENT);
       NON_TERMINAL(block);
     } else {
-      NON_TERMINAL(expression);
+      parse_expression(next_token);
     }
     break;
   default:
@@ -490,8 +488,8 @@ static void parse_for_rest(void) {
   }
 }
 
-static void parse_for_loop(void) {
-  switch (next_token.type) {
+static void parse_for_loop(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_FOR:
     TERMINAL(KEYWORD_FOR);
     NON_TERMINAL(for_rest);
@@ -501,18 +499,18 @@ static void parse_for_loop(void) {
   }
 }
 
-static void parse_return_statement(void) {
+static void parse_return_statement(token_t *next_token) {
   TERMINAL(KEYWORD_RETURN);
-  if (next_token.type != TYPE_LF && next_token.type != TYPE_SEMICOLON &&
-      next_token.type != TYPE_DEDENT && next_token.type != TYPE_EOF) {
+  if (next_token->type != TYPE_LF && next_token->type != TYPE_SEMICOLON &&
+      next_token->type != TYPE_DEDENT && next_token->type != TYPE_EOF) {
     NON_TERMINAL(ternary_or_expression);
   }
 }
 
 static bool ternary_end_on_indent = false;
 
-static void parse_block(void) {
-  switch (next_token.type) {
+static void parse_block(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_IDENTIFIER:
     NON_TERMINAL(identifier_statement);
     NON_TERMINAL(block_tail);
@@ -553,13 +551,13 @@ static void parse_block(void) {
     break;
 
   default: // anything else is up to expression.c
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
     NON_TERMINAL(block_tail);
   }
 }
 
-static void parse_block_tail(void) {
-  switch (next_token.type) {
+static void parse_block_tail(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LF:
     TERMINAL(TYPE_LF);
     NON_TERMINAL(block_cont);
@@ -576,41 +574,41 @@ static void parse_block_tail(void) {
   }
 }
 
-static void parse_block_cont(void) {
-  if (next_token.type == TYPE_LF) {
+static void parse_block_cont(token_t *next_token) {
+  if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     NON_TERMINAL(block_cont);
-  } else if (next_token.type == TYPE_DEDENT) {
+  } else if (next_token->type == TYPE_DEDENT) {
     TERMINAL(TYPE_DEDENT);
   } else {
     NON_TERMINAL(block);
   }
 }
 
-static void parse_identifier_statement(void) {
+static void parse_identifier_statement(token_t *next_token) {
   TERMINAL(TYPE_IDENTIFIER);
   NON_TERMINAL(identifier_statement_tail);
 }
 
-static void parse_identifier_statement_tail(void) {
-  if (next_token.type == TYPE_ASSIGN) {
+static void parse_identifier_statement_tail(token_t *next_token) {
+  if (next_token->type == TYPE_ASSIGN) {
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
   } else {
-    NON_TERMINAL(expression_after_id);
+    parse_expression_after_id(next_token);
   }
 }
 
-static void parse_if_statement(void) {
-  switch (next_token.type) {
+static void parse_if_statement(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_IF:
     TERMINAL(KEYWORD_IF);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
     TERMINAL(KEYWORD_THEN);
     NON_TERMINAL(if_body);
-    if (next_token.type == KEYWORD_ELSE) {
+    if (next_token->type == KEYWORD_ELSE) {
       TERMINAL(KEYWORD_ELSE);
-      if (next_token.type == KEYWORD_IF) {
+      if (next_token->type == KEYWORD_IF) {
         NON_TERMINAL(if_statement); // else if
       } else {
         NON_TERMINAL(if_body);
@@ -622,18 +620,18 @@ static void parse_if_statement(void) {
   }
 }
 
-static void parse_if_body(void) {
-  if (next_token.type == TYPE_LF) {
+static void parse_if_body(token_t *next_token) {
+  if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
     NON_TERMINAL(block);
   } else {
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
   }
 }
 
-static void parse_var_definition(void) {
-  switch (next_token.type) {
+static void parse_var_definition(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_VAR:
     TERMINAL(KEYWORD_VAR);
     TERMINAL(TYPE_IDENTIFIER);
@@ -646,8 +644,8 @@ static void parse_var_definition(void) {
   }
 }
 
-static void parse_val_definition(void) {
-  switch (next_token.type) {
+static void parse_val_definition(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_VAL:
     TERMINAL(KEYWORD_VAL);
     TERMINAL(TYPE_IDENTIFIER);
@@ -660,8 +658,8 @@ static void parse_val_definition(void) {
   }
 }
 
-static void parse_var_val_ids(void) {
-  switch (next_token.type) {
+static void parse_var_val_ids(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_COLON:
     TERMINAL(TYPE_COLON);
     NON_TERMINAL(type);
@@ -673,11 +671,11 @@ static void parse_var_val_ids(void) {
   }
 }
 
-static void parse_while_loop(void) {
-  switch (next_token.type) {
+static void parse_while_loop(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_WHILE:
     TERMINAL(KEYWORD_WHILE);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
     TERMINAL(KEYWORD_DO);
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
@@ -689,16 +687,16 @@ static void parse_while_loop(void) {
 }
 
 // CONTROL
-static void parse_ternary_or_expression(void) {
+static void parse_ternary_or_expression(token_t *next_token) {
   ternary_end_on_indent = false;
-  if (next_token.type == KEYWORD_IF) {
+  if (next_token->type == KEYWORD_IF) {
     TERMINAL(KEYWORD_IF);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
     TERMINAL(KEYWORD_THEN);
     NON_TERMINAL(omit_lf_expression);
     NON_TERMINAL(omit_lf_else);
 
-    if (next_token.type == KEYWORD_IF) {
+    if (next_token->type == KEYWORD_IF) {
       // else if: the nested ternary handles its own end_on_indent
       NON_TERMINAL(ternary_or_expression);
     } else {
@@ -706,26 +704,26 @@ static void parse_ternary_or_expression(void) {
       NON_TERMINAL(end_on_indent);
     }
   } else {
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
   }
 }
 
-static void parse_omit_lf_expression(void) {
-  if (next_token.type == TYPE_LF) {
+static void parse_omit_lf_expression(token_t *next_token) {
+  if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
     ternary_end_on_indent = true;
   } else {
-    NON_TERMINAL(expression);
+    parse_expression(next_token);
 
     ternary_end_on_indent = false;
   }
 }
 
-static void parse_omit_lf_else(void) {
-  switch (next_token.type) {
+static void parse_omit_lf_else(token_t *next_token) {
+  switch (next_token->type) {
   case KEYWORD_ELSE:
     TERMINAL(KEYWORD_ELSE);
     break;
@@ -739,9 +737,9 @@ static void parse_omit_lf_else(void) {
   }
 }
 
-static void parse_end_on_indent(void) {
+static void parse_end_on_indent(token_t *next_token) {
   if (ternary_end_on_indent) {
-    switch (next_token.type) {
+    switch (next_token->type) {
     case TYPE_EOF:
       TERMINAL(TYPE_EOF);
       break;
@@ -758,8 +756,8 @@ static void parse_end_on_indent(void) {
   }
 }
 
-static void parse_else_end_on_indent(void) {
-  switch (next_token.type) {
+static void parse_else_end_on_indent(token_t *next_token) {
+  switch (next_token->type) {
   case TYPE_LF:
     TERMINAL(TYPE_LF);
     NON_TERMINAL(else_end_on_indent);
@@ -774,11 +772,12 @@ static void parse_else_end_on_indent(void) {
 
 // todo: don't exit right away!
 int parse() {
+  token_t next_token;
   int rc = get_next_token(&next_token);
   if (rc != EXIT_SUCCESS) {
     exit(rc);
   }
 
-  parse_prolog();
+  parse_prolog(&next_token);
   return EXIT_SUCCESS;
 }

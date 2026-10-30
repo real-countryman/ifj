@@ -4,11 +4,11 @@
 #include "parser_p.h"
 
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
-// token_t next_token; extern global var defined in parser.c (extern in
-// parser_p.h)
 
 // these are global, because one expression uses
 static stack_t *stack;
+// caller's lookahead token, set by parse_expression(_after_id)
+static token_t *token;
 
 static bool symbol_eq(grammar_symbol_t s1, grammar_symbol_t s2) {
   if (s1.terminal && s2.terminal) {
@@ -36,11 +36,11 @@ static int match_grammar_symbol(grammar_symbol_t match_symbol) {
     free(stack_symbol);
 
     // todo: don't exit right away, write out every error
-    if (get_next_token(&next_token) != EXIT_SUCCESS) {
+    if (get_next_token(token) != EXIT_SUCCESS) {
       exit(SCANNER_ERR);
     };
 
-    grammar_symbol_t to_push = {.grammar_symbol.token_kw = next_token.type,
+    grammar_symbol_t to_push = {.grammar_symbol.token_kw = token->type,
                                 .terminal = false};
     stack_push(stack, allocate_grammar_symbol(to_push));
 
@@ -268,7 +268,7 @@ static int run_parser(void) {
       match_grammar_symbol(*symbol);
     } else if (!symbol->terminal) {
       int rule =
-          parse_table[symbol->grammar_symbol.non_terminal][next_token.type];
+          parse_table[symbol->grammar_symbol.non_terminal][token->type];
 
       if (rule == NO_RULE) {
         exit(SYNTAX_ERR);
@@ -285,7 +285,8 @@ static int run_parser(void) {
   return EXIT_SUCCESS;
 }
 
-int parse_expression(void) {
+int parse_expression(token_t *next_token) {
+  token = next_token;
   init_parse_table();
   stack = stack_init(STACK_INIT_CAPACITY);
 
@@ -298,7 +299,7 @@ int parse_expression(void) {
   return run_parser();
 }
 // Same as parse_expression(), but the caller (parser.c) has already consumed
-// the first token of the expression, which was a TYPE_IDENTIFIER; next_token
+// the first token of the expression, which was a TYPE_IDENTIFIER; *next_token
 // is the token after it.
 //
 // Instead of NT_EXPR, the stack gets what is left of
@@ -308,7 +309,8 @@ int parse_expression(void) {
 // (pushed in reverse order, id_or_func is on top).
 // Whenever a nonterminal is added above term_tail in the grammar (relational
 // operators ...), its tail belongs here under NT_TERM_TAIL.
-int parse_expression_after_id(void) {
+int parse_expression_after_id(token_t *next_token) {
+  token = next_token;
   init_parse_table();
   stack = stack_init(STACK_INIT_CAPACITY);
 

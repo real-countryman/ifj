@@ -28,13 +28,14 @@
 
 #include <string.h> // strcmp
 
-#define TERMINAL(token) match(token)
-#define NON_TERMINAL(name) parse_##name()
+// next_token already a pointer when macro is used
+#define TERMINAL(token) match(token, next_token)
+#define NON_TERMINAL(name) parse_##name(next_token)
 
 #define TERMINAL_STRING(expected_string)                                       \
   do {                                                                         \
-    if (next_token.type != TYPE_STRING ||                                      \
-        strcmp((expected_string), next_token.att.string) != 0) {               \
+    if (next_token->type != TYPE_STRING ||                                      \
+        strcmp((expected_string), next_token->att.string) != 0) {               \
       syntax_error("Unexpected string");                                       \
     } else {                                                                   \
       TERMINAL(TYPE_STRING);                                                   \
@@ -43,8 +44,8 @@
 
 #define TERMINAL_IDENTIFIER(expected_identifier)                               \
   do {                                                                         \
-    if (next_token.type != TYPE_IDENTIFIER ||                                  \
-        strcmp((expected_identifier), next_token.att.string) != 0) {           \
+    if (next_token->type != TYPE_IDENTIFIER ||                                  \
+        strcmp((expected_identifier), next_token->att.string) != 0) {           \
       syntax_error("Unexpected identifier");                                   \
     } else {                                                                   \
       TERMINAL(TYPE_IDENTIFIER);                                               \
