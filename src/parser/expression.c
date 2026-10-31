@@ -63,28 +63,35 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
 
 /**
  * Parsing rules:
- * multiple_rel_exprs       -> rel_expr multiple_rel_exprs_tail
- * multiple_rel_exprs_tail  -> log_ops rel_expr multiple_rel_exprs_tail | eps
- * rel_expr                 -> expr rel_expr_tail
- * rel_expr_tail            -> rel_ops expr | eps
  *
- * log_ops                  -> TYPE_AND | TYPE_OR
- * rel_ops                  -> TYPE_AND | TYPE_LEQ | TYPE_GT | TYPE_GEQ |
- * TYPE_EQ | TYPE_NEQ
+ * E -> E && E
+ * E -> E || E
+ * E -> !E
  *
- * expr                     -> term term_tail
- * term_tail                -> TYPE_PLUS term term_tail | TYPE_MINUS term
- * term_tail | eps term                     -> unary factor factor_tail
- * factor_tail              -> mult_op factor factor_tail | eps
- * mult_op                  -> TYPE_MUL | TYPE_DIV
- * unary                    -> TYPE_MINUS unary | eps
- * factor                   -> TYPE_LPAREN expr TYPE_RPAREN | TYPE_IDENTIFIER
- * id_or_func | TYPE_INT | TYPE_DOUBLE
+ * E -> E < E
+ * E -> E > E
+ * E -> E <= E
+ * E -> E >= E
+ * E -> E == E
+ * E -> E != E
  *
- * id_or_func               -> func | eps
- * func                     -> TYPE_LPAREN args TYPE_RPAREN
- * args                     -> id args_tail | eps
- * args_tail                -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail | eps
+ * E -> E * E
+ * E -> E / E
+ * E -> E + E
+ * E -> E - E
+ * E -> (E)
+ *
+ * E -> UMINUS E // UMINUS != '-'
+ *
+ * E -> i
+ * E -> () // Unit
+ *
+ * i                -> func_call_or_id
+ * // ID can still be a func_call with no (params)
+ * func_call_or_id  -> func_call | ID
+ * func_call        -> ( args )
+ * args             -> ID args_tail | eps
+ * args_tail        -> , ID args_tail | eps
  */
 
 static void init_parse_table() {
