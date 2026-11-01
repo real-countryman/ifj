@@ -62,7 +62,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
 }
 
 /**
- * Parsing rules:
+ * Parsing Rules:
  *
  * E -> E && E
  * E -> E || E
@@ -94,6 +94,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * args_tail        -> , ID args_tail | eps
  */
 
+// used for 'i' NT in Parsing Rules
 static void init_parse_table() {
   // i -> ID func_call_or_id
   parse_table[NT_I][TYPE_IDENTIFIER] = 1;
@@ -128,94 +129,43 @@ static void init_parse_table() {
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 6;
 
   // args_tail -> , ID args_tail
-  parse_table[NT_ARGS_TAIL][TYPE_COLON] = 7;
+  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 7;
 
   // args_tail -> eps
   parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 8;
 }
 
+// used for 'i' NT in Parsing Rules
 static void apply_production(int production) {
   switch (production) {
-  case 1: // expr -> term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
+  case 1: // i -> ID func_call_or_id
+    PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
+    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     break;
-  case 2: // term_tail -> TYPE_PLUS term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
-    PUSH_SYMBOL(TYPE_PLUS, true);
+  case 2: // func_call_or_id -> func_call
+    PUSH_SYMBOL(NT_FUNC_CALL, false);
+  case 3: // func_call_or_id -> eps
     break;
-  case 3: // term_tail -> TYPE_MINUS term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
-    PUSH_SYMBOL(TYPE_MINUS, true);
-    break;
-  case 4: // term_tail -> eps
-    break;
-  case 5: // term -> unary factor factor_tail
-    PUSH_SYMBOL(NT_FACTOR_TAIL, false);
-    PUSH_SYMBOL(NT_FACTOR, false);
-    PUSH_SYMBOL(NT_UNARY, false);
-    break;
-  case 6: // factor_tail -> mult_op factor factor_tail
-    PUSH_SYMBOL(NT_FACTOR_TAIL, false);
-    PUSH_SYMBOL(NT_FACTOR, false);
-    PUSH_SYMBOL(NT_MULT_OP, false);
-    break;
-  case 7: // factor_tail -> eps
-    break;
-  case 8: // mult_op -> TYPE_MUL
-    PUSH_SYMBOL(TYPE_MUL, true);
-    break;
-  case 9: // mult_op -> TYPE_DIV
-    PUSH_SYMBOL(TYPE_DIV, true);
-    break;
-  case 10: // unary -> TYPE_MINUS unary
-    PUSH_SYMBOL(NT_UNARY, false);
-    PUSH_SYMBOL(TYPE_MINUS, true);
-    break;
-  case 11: // unary -> eps
-    break;
-  case 12: // id_or_func -> func
-    PUSH_SYMBOL(NT_FUNC, false);
-    break;
-  case 13: // id_or_func -> eps
-    break;
-  case 14: // func -> TYPE_LPAREN args TYPE_RPAREN
+  case 4: // func_call -> ( args )
     PUSH_SYMBOL(TYPE_RPAREN, true);
     PUSH_SYMBOL(NT_ARGS, false);
     PUSH_SYMBOL(TYPE_LPAREN, true);
     break;
-  case 15: // args -> TYPE_IDENTIFIER args_tail
+  case 5: // args -> ID args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
     PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     break;
-  case 16: // args -> eps
+  case 6: // args -> eps
     break;
-  case 17: // args_tail -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail
+  case 7: // args_tail -> , ID args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
     PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     PUSH_SYMBOL(TYPE_SEPERATOR, true);
     break;
-  case 18: // args_tail -> eps
-    break;
-  case 19: // factor -> TYPE_LPAREN expr TYPE_RPAREN
-    PUSH_SYMBOL(TYPE_RPAREN, true);
-    PUSH_SYMBOL(NT_EXPR, false);
-    PUSH_SYMBOL(TYPE_LPAREN, true);
-    break;
-  case 20: // factor -> TYPE_IDENTIFIER id_or_func
-    PUSH_SYMBOL(NT_ID_OR_FUNC, false);
-    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
-    break;
-  case 21: // factor -> TYPE_INT
-    PUSH_SYMBOL(TYPE_INT, true);
-    break;
-  case 22: // factor -> TYPE_DOUBLE
-    PUSH_SYMBOL(TYPE_DOUBLE, true);
+  case 8: // args_tail -> eps
     break;
   default:
-    exit(SYNTAX_ERR);
+    syntax_error("Expression with wrong format");
     break;
   }
 }
