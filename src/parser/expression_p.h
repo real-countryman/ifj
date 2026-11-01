@@ -8,6 +8,12 @@
 #define NON_TERMINAL_CNT 6
 #define TERMINAL_CNT 55
 
+#define PTAB_SIZE 57
+typedef enum extra_tokens {
+  EXTRA_UMINUS = 55,
+  EXTRA_DOLLAR = 56,
+} EXTRA_TOKENS_T;
+
 typedef enum non_terminal {
   NO_RULE,
   NT_I,
