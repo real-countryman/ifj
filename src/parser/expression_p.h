@@ -5,7 +5,7 @@
 #include "../stack/include/stack.h"
 
 #define STACK_INIT_CAPACITY 100
-#define NON_TERMINAL_CNT 12
+#define NON_TERMINAL_CNT 6
 #define TERMINAL_CNT 55
 
 typedef enum non_terminal {
