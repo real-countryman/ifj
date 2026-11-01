@@ -86,98 +86,52 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * E -> i
  * E -> () // Unit
  *
- * i                -> func_call_or_id
- * // ID can still be a func_call with no (params)
- * func_call_or_id  -> func_call | ID
+ * i                -> ID func_call_or_id
+ * // ID can still be a func_call with no '( params )'
+ * func_call_or_id  -> func_call | eps
  * func_call        -> ( args )
  * args             -> ID args_tail | eps
  * args_tail        -> , ID args_tail | eps
  */
 
 static void init_parse_table() {
-  // expr -> term term_tail
-  parse_table[NT_EXPR][TYPE_LPAREN] = 1;
-  parse_table[NT_EXPR][TYPE_IDENTIFIER] = 1;
-  parse_table[NT_EXPR][TYPE_MINUS] = 1;
-  parse_table[NT_EXPR][TYPE_INT] = 1;
-  parse_table[NT_EXPR][TYPE_DOUBLE] = 1;
+  // i -> ID func_call_or_id
+  parse_table[NT_I][TYPE_IDENTIFIER] = 1;
 
-  // term_tail -> TYPE_PLUS term term_tail
-  parse_table[NT_TERM_TAIL][TYPE_PLUS] = 2;
+  // func_call_or_id -> func_call
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LPAREN] = 2;
 
-  // term_tail -> TYPE_MINUS term term_tail
-  parse_table[NT_TERM_TAIL][TYPE_MINUS] = 3;
+  // func_call_or_id -> eps
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_PLUS] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MINUS] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MUL] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DIV] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_OR] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_AND] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LT] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LEQ] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GT] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GEQ] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_NOT] = 3;
+  // $
 
-  // term_tail -> eps
-  parse_table[NT_TERM_TAIL][TYPE_RPAREN] = 4;
-  parse_table[NT_TERM_TAIL][TYPE_LF] = 4;
-  parse_table[NT_TERM_TAIL][TYPE_SEMICOLON] = 4;
+  // func_call -> ( args )
+  parse_table[NT_FUNC_CALL][TYPE_LPAREN] = 4;
 
-  // term -> unary factor factor_tail
-  parse_table[NT_TERM][TYPE_LPAREN] = 5;
-  parse_table[NT_TERM][TYPE_IDENTIFIER] = 5;
-  parse_table[NT_TERM][TYPE_MINUS] = 5;
-  parse_table[NT_TERM][TYPE_INT] = 5;
-  parse_table[NT_TERM][TYPE_DOUBLE] = 5;
-
-  // factor_tail -> mult_op factor factor_tail
-  parse_table[NT_FACTOR_TAIL][TYPE_MUL] = 6;
-  parse_table[NT_FACTOR_TAIL][TYPE_DIV] = 6;
-
-  // factor_tail -> eps
-  parse_table[NT_FACTOR_TAIL][TYPE_PLUS] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_MINUS] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_RPAREN] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_LF] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_SEMICOLON] = 7;
-
-  // mult_op -> TYPE_MUL | TYPE_DIV
-  parse_table[NT_MULT_OP][TYPE_MUL] = 8;
-  parse_table[NT_MULT_OP][TYPE_DIV] = 9;
-
-  // unary -> TYPE_MINUS unary
-  parse_table[NT_UNARY][TYPE_MINUS] = 10;
-
-  // unary -> epsilon
-  parse_table[NT_UNARY][TYPE_LPAREN] = 11;
-  parse_table[NT_UNARY][TYPE_IDENTIFIER] = 11;
-  parse_table[NT_UNARY][TYPE_DOUBLE] = 11;
-  parse_table[NT_UNARY][TYPE_INT] = 11;
-
-  // id_or_func -> func
-  parse_table[NT_ID_OR_FUNC][TYPE_LPAREN] = 12;
-
-  // id_or_func -> eps
-  parse_table[NT_ID_OR_FUNC][TYPE_MUL] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_DIV] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_PLUS] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_MINUS] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_RPAREN] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_LF] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_SEMICOLON] = 13;
-
-  // func -> TYPE_LPAREN args TYPE_RPAREN
-  parse_table[NT_FUNC][TYPE_LPAREN] = 14;
-
-  // args -> TYPE_IDENTIFIER args_tail
-  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 15;
+  // args -> ID args_tail
+  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 5;
 
   // args -> eps
-  parse_table[NT_ARGS][TYPE_RPAREN] = 16;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 6;
 
-  // args_tail -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail
-  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 17;
+  // args_tail -> , ID args_tail
+  parse_table[NT_ARGS_TAIL][TYPE_COLON] = 7;
 
   // args_tail -> eps
-  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 18;
-
-  // factor -> TYPE_LPAREN expr TYPE_RPAREN
-  parse_table[NT_FACTOR][TYPE_LPAREN] = 19;
-  // factor -> TYPE_IDENTIFIER id_or_func
-  parse_table[NT_FACTOR][TYPE_IDENTIFIER] = 20;
-  // factor -> TYPE_INT | TYPE_DOUBLE
-  parse_table[NT_FACTOR][TYPE_INT] = 21;
-  parse_table[NT_FACTOR][TYPE_DOUBLE] = 22;
+  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 8;
 }
 
 static void apply_production(int production) {

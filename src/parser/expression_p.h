@@ -10,17 +10,11 @@
 
 typedef enum non_terminal {
   NO_RULE,
-  NT_EXPR,
-  NT_TERM_TAIL,
-  NT_TERM,
-  NT_FACTOR_TAIL,
-  NT_MULT_OP,
-  NT_ID_OR_FUNC,
-  NT_FUNC,
+  NT_I,
+  NT_FUNC_CALL_OR_ID,
+  NT_FUNC_CALL,
   NT_ARGS,
   NT_ARGS_TAIL,
-  NT_UNARY,
-  NT_FACTOR,
 } NON_TERMINAL_T;
 
 typedef union token_or_nonterminal {
