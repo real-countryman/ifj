@@ -565,7 +565,8 @@ static void parens_pop_and_push_helper(stack_t *stack) {
 
   tmp = stack_pop(stack); // pop <
   // tmp != <
-  if (!(!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+  if (!(!tmp->terminal &&
+        (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
     syntax_error("Expression wrong format");
   }
   PUSH_SYMBOL(EXTRA_E, false);
@@ -581,7 +582,7 @@ static void apply_parsing_rule(stack_t *stack) {
       // tmp == '<'
       tmp = stack_pop(stack);
       if (!(!tmp->terminal &&
-          (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+            (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
       }
       PUSH_SYMBOL(EXTRA_E, false);
@@ -638,10 +639,11 @@ static void apply_parsing_rule(stack_t *stack) {
       case TYPE_MINUS: // E - E
         pop_all_and_push_e_helper(stack);
         break;
-      case EXTRA_UMINUS: // UMINUS E
+      case EXTRA_UMINUS:        // UMINUS E
         tmp = stack_pop(stack); // pop <
         // tmp != <
-        if (!(tmp->terminal && (int)tmp->grammar_symbol.token_kw == EXTRA_UMINUS)) {
+        if (!(tmp->terminal &&
+              (int)tmp->grammar_symbol.token_kw == EXTRA_UMINUS)) {
           syntax_error("Expression wrong format");
         }
         PUSH_SYMBOL(EXTRA_E, false);
@@ -682,7 +684,7 @@ static int get_top_terminal_token(stack_t *stack) {
   stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
   int to_return = EXTRA_DOLLAR;
 
-  while(stack_stored_cnt(stack) != 0) {
+  while (stack_stored_cnt(stack) != 0) {
     grammar_symbol_t *gs = stack_get_top(stack);
     if (gs->terminal) {
       to_return = gs->grammar_symbol.token_kw;
@@ -710,7 +712,8 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       precedence_table[get_top_terminal_token(stack)][next_token->type];
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
-      push_precedence_symbol(stack, precedence_symbol);int rc = get_next_token(next_token);
+      push_precedence_symbol(stack, precedence_symbol);
+      int rc = get_next_token(next_token);
       if (rc != EXIT_SUCCESS) {
         if (rc == SYNTAX_ERR) {
           syntax_error("Expression wrong format");
@@ -721,7 +724,8 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       apply_parsing_rule(stack);
     }
 
-    precedence_symbol = precedence_table[get_top_terminal_token(stack)][next_token->type];
+    precedence_symbol =
+        precedence_table[get_top_terminal_token(stack)][next_token->type];
   }
 
   int rc = parse_check(stack);
@@ -735,7 +739,7 @@ static int parse_check(stack_t *stack) {
   if (stack_stored_cnt(stack) != 1) {
     return EXIT_FAILURE;
   }
-  
+
   grammar_symbol_t *tmp = stack_pop(stack);
   if (!(!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E)) {
     return EXIT_FAILURE;
