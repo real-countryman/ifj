@@ -483,6 +483,41 @@ static void init_precedence_table() {
   precedence_table[EXTRA_DOLLAR][TYPE_NOT] = '<';
 }
 
+static int remap_next_token(token_t *next_token) {
+  if (next_token->type == TYPE_IDENTIFIER) {
+    char* id_string = next_token->att.string;
+    if (strcmp(id_string, "to") == 0 ||
+      strcmp(id_string, "until") == 0 ||
+      strcmp(id_string, "by") == 0
+    ) {
+      return (int)EXTRA_DOLLAR;
+    } else {
+      return (int)EXTRA_I;
+    }
+  }
+
+  switch (next_token->type)
+  {
+  case TYPE_INT:
+  case TYPE_STRING:
+  case TYPE_DOUBLE:
+  case KEYWORD_TRUE:
+  case KEYWORD_FALSE:
+    return (int)EXTRA_I;
+  case TYPE_LF:
+  case TYPE_EOF:
+  case TYPE_SEMICOLON:
+  case TYPE_DEDENT:
+  case KEYWORD_DO:
+  case KEYWORD_THEN:
+  case KEYWORD_ELSE:
+  case TYPE_SEPERATOR: // foo(foo()','foo())
+    return (int)EXTRA_DOLLAR;
+  default:
+    return next_token->type;
+  }
+}
+
 // main loop of the predictive 'i' parser: runs until the stack is empty
 /**
  * i                -> ID func_call_or_id
@@ -720,7 +755,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
 
   // while Parsing Rule exists ('<' || '=' || '>')
   int precedence_symbol =
-      precedence_table[get_top_terminal_token(stack)][next_token->type];
+      precedence_table[get_top_terminal_token(stack)][remap_next_token(next_token)];
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
@@ -737,7 +772,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
     }
 
     precedence_symbol =
-        precedence_table[get_top_terminal_token(stack)][next_token->type];
+        precedence_table[get_top_terminal_token(stack)][remap_next_token(next_token)];
   }
 
   int rc = parse_check(stack);
