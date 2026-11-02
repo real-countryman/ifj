@@ -153,7 +153,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-static void syntax_error(const char *msg) {
+// TODO: add parameter inc rc, to always exit with a message and correct errno
+void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
   fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
   exit(SYNTAX_ERR);
