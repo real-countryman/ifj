@@ -710,18 +710,17 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       precedence_table[get_top_terminal_token(stack)][next_token->type];
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
-      push_precedence_symbol(stack, precedence_symbol);
+      push_precedence_symbol(stack, precedence_symbol);int rc = get_next_token(next_token);
+      if (rc != EXIT_SUCCESS) {
+        if (rc == SYNTAX_ERR) {
+          syntax_error("Expression wrong format");
+        }
+        exit(rc);
+      }
     } else { // '>'
       apply_parsing_rule(stack);
     }
 
-    int rc = get_next_token(next_token);
-    if (rc != EXIT_SUCCESS) {
-      if (rc == SYNTAX_ERR) {
-        syntax_error("Expression wrong format");
-      }
-      exit(rc);
-    }
     precedence_symbol = precedence_table[get_top_terminal_token(stack)][next_token->type];
   }
 
