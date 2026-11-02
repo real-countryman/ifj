@@ -4,3 +4,4 @@
 /tests/stack/test_stack
 /tests/parser/build
 /tests/parser_expression_mocking/build
+/tests/parser/expression/build
