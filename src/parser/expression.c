@@ -672,6 +672,7 @@ static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
     // push until terminal or $ on top
     while (stack_stored_cnt(stack) != 0 && !cur_symbol->terminal) {
       stack_push(tmp_stack, stack_pop(stack));
+      cur_symbol = stack_get_top(stack);
     }
     PUSH_SYMBOL(EXTRA_LSTOP, false); // push to *stack
     while (stack_stored_cnt(tmp_stack) != 0) {
@@ -713,6 +714,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
+      PUSH_SYMBOL(next_token->type, true);
       int rc = get_next_token(next_token);
       if (rc != EXIT_SUCCESS) {
         if (rc == SYNTAX_ERR) {
