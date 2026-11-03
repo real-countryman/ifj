@@ -616,25 +616,31 @@ static void not_pop_and_push_helper(stack_t *stack) {
 }
 
 static void parens_pop_and_push_helper(stack_t *stack) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop E
-  // tmp != E
-  if (!(!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E)) {
-    syntax_error("Expression wrong format");
-  } // we have E
+  grammar_symbol_t *tmp = stack_pop(stack); // pop
 
-  tmp = stack_pop(stack); // pop (
-  // tmp != (
-  if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
-    syntax_error("Expression wrong format");
-  }
+  // ( E ) // tmp == E
+  if (!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E) {
+    tmp = stack_pop(stack);
+    // tmp != (
+    if (!(tmp->terminal && (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
+      syntax_error("Expression wrong format");
+    }
+    tmp = stack_pop(stack);
+    // tmp != '<'
+    if (!(!tmp->terminal && tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+      syntax_error("Expression wrong format");
+    } // we cleared "<(E)>", now push E
+    PUSH_SYMBOL(EXTRA_E, false);
 
-  tmp = stack_pop(stack); // pop <
-  // tmp != <
-  if (!(!tmp->terminal &&
-        (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
+    // () Unit // tmp == (
+  } else if (tmp->terminal && (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
+    tmp = stack_pop(stack);
+    // tmp != '<'
+    if (!(!tmp->terminal && tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+      syntax_error("Expression wrong format");
+    } // we cleared "<()>"
+    PUSH_SYMBOL(EXTRA_E, false);
   }
-  PUSH_SYMBOL(EXTRA_E, false);
 }
 
 static void apply_parsing_rule(stack_t *stack) {
@@ -651,6 +657,9 @@ static void apply_parsing_rule(stack_t *stack) {
         syntax_error("Expression wrong format");
       }
       PUSH_SYMBOL(EXTRA_E, false);
+      break;
+    case TYPE_RPAREN: // ( E ) | ()
+      parens_pop_and_push_helper(stack);
       break;
     default:
       syntax_error("Expression wrong format");
@@ -722,9 +731,6 @@ static void apply_parsing_rule(stack_t *stack) {
         syntax_error("Expression wrong format");
         break;
       }
-    case TYPE_RPAREN: // ( E )
-      parens_pop_and_push_helper(stack);
-      break;
     default:
       syntax_error("Expression wrong format");
       break;
@@ -735,8 +741,8 @@ static void apply_parsing_rule(stack_t *stack) {
 static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
   stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
 
-  if (prec_symbol == '=') { // push ) on the stack without '<'
-    PUSH_SYMBOL(TYPE_RPAREN, true);
+  if (prec_symbol == '=') { // we don't push '<' on stack
+    return;
   } else if (prec_symbol == '<') { // push '<' after last terminal
     grammar_symbol_t *cur_symbol = stack_get_top(stack);
     // push until terminal or $ on top
