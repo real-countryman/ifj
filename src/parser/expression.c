@@ -59,7 +59,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * E -> i
  * E -> () // Unit
  *
- * i                -> ID func_call_or_id
+ * i                -> term | ID func_call_or_id
  * // ID can still be a func_call with no '( params )'
  * func_call_or_id  -> func_call | eps
  * func_call        -> ( args )
@@ -560,10 +560,32 @@ static int run_i_parser(token_t *next_token) {
 
 // todo: refactor, don't pop in advance, cleaner
 static void pop_all_and_push_e_helper(stack_t *stack) {
-  stack_pop(stack); // pop op -> E op E
+  grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
+  if (!tmp->terminal) {
+    syntax_error("Expression wrong format");
+  } // we have a terminal
+  switch (tmp->grammar_symbol.token_kw) {
+  case TYPE_AND:
+  case TYPE_OR:
+  case TYPE_LT:
+  case TYPE_GT:
+  case TYPE_LEQ:
+  case TYPE_GEQ:
+  case TYPE_EQ:
+  case TYPE_NEQ:
+
+  case TYPE_MUL:
+  case TYPE_DIV:
+  case TYPE_PLUS:
+  case TYPE_MINUS:
+    // terminal okay
+    break;
+  default:
+    syntax_error("Expression wrong format");
+  }
 
   // tmp != E
-  grammar_symbol_t *tmp = stack_pop(stack); // pop E
+  tmp = stack_pop(stack); // pop E
   if (!(!tmp->terminal &&
         (int)tmp->grammar_symbol.non_terminal == (int)EXTRA_E)) {
     syntax_error("Expression wrong format");
@@ -635,13 +657,13 @@ static void apply_parsing_rule(stack_t *stack) {
     }
   } else { // !symbol->terminal
     switch ((int)symbol->grammar_symbol.non_terminal) {
-    case EXTRA_E:       // E -> ? ? E
-      stack_pop(stack); // pop E
+    case EXTRA_E:       // E -> E op E | uop E
+      stack_pop(stack); // pop op
 
       grammar_symbol_t *tmp = stack_get_top(stack);
-      if (!tmp->terminal) {
+      if (tmp->terminal) {
         syntax_error("Expression wrong format");
-      } // we have a terminal
+      } // we have a non-terminal E
       /* fall through */
       switch ((int)tmp->grammar_symbol.token_kw) // determine second symbol
       {
