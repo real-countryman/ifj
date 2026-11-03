@@ -483,21 +483,19 @@ static void init_precedence_table() {
   precedence_table[EXTRA_DOLLAR][TYPE_NOT] = '<';
 }
 
+// TODO: {to, until, by} can be ID if not in for loop
 static int remap_next_token(token_t *next_token) {
   if (next_token->type == TYPE_IDENTIFIER) {
-    char* id_string = next_token->att.string;
-    if (strcmp(id_string, "to") == 0 ||
-      strcmp(id_string, "until") == 0 ||
-      strcmp(id_string, "by") == 0
-    ) {
+    char *id_string = next_token->att.string;
+    if (strcmp(id_string, "to") == 0 || strcmp(id_string, "until") == 0 ||
+        strcmp(id_string, "by") == 0) {
       return (int)EXTRA_DOLLAR;
     } else {
       return (int)EXTRA_I;
     }
   }
 
-  switch (next_token->type)
-  {
+  switch (next_token->type) {
   case TYPE_INT:
   case TYPE_STRING:
   case TYPE_DOUBLE:
@@ -621,8 +619,8 @@ static void apply_parsing_rule(stack_t *stack) {
   grammar_symbol_t *symbol = stack_pop(stack);
   grammar_symbol_t *tmp;
 
-  if (!symbol->terminal) {
-    switch ((int)symbol->grammar_symbol.non_terminal) {
+  if (symbol->terminal) {
+    switch ((int)symbol->grammar_symbol.token_kw) {
     case EXTRA_I: // E -> i
       // tmp == '<'
       tmp = stack_pop(stack);
@@ -632,6 +630,11 @@ static void apply_parsing_rule(stack_t *stack) {
       }
       PUSH_SYMBOL(EXTRA_E, false);
       break;
+    default:
+      syntax_error("Expression wrong format");
+    }
+  } else { // !symbol->terminal
+    switch ((int)symbol->grammar_symbol.non_terminal) {
     case EXTRA_E:       // E -> ? ? E
       stack_pop(stack); // pop E
 
@@ -754,12 +757,12 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
   }
 
   // while Parsing Rule exists ('<' || '=' || '>')
-  int precedence_symbol =
-      precedence_table[get_top_terminal_token(stack)][remap_next_token(next_token)];
+  int precedence_symbol = precedence_table[get_top_terminal_token(stack)]
+                                          [remap_next_token(next_token)];
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
-      PUSH_SYMBOL(next_token->type, true);
+      PUSH_SYMBOL(remap_next_token(next_token), true);
       int rc = get_next_token(next_token);
       if (rc != EXIT_SUCCESS) {
         if (rc == SYNTAX_ERR) {
@@ -771,8 +774,8 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       apply_parsing_rule(stack);
     }
 
-    precedence_symbol =
-        precedence_table[get_top_terminal_token(stack)][remap_next_token(next_token)];
+    precedence_symbol = precedence_table[get_top_terminal_token(stack)]
+                                        [remap_next_token(next_token)];
   }
 
   int rc = parse_check(stack);
