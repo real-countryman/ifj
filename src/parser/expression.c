@@ -231,6 +231,8 @@ static void init_precedence_table() {
   precedence_table[TYPE_PLUS][TYPE_LPAREN] = '<';
   precedence_table[TYPE_PLUS][TYPE_RPAREN] = '>';
   precedence_table[TYPE_PLUS][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_PLUS][TYPE_PLUS] = '>';
+  precedence_table[TYPE_PLUS][TYPE_MINUS] = '>';
   precedence_table[TYPE_PLUS][TYPE_MUL] = '<';
   precedence_table[TYPE_PLUS][TYPE_DIV] = '<';
   precedence_table[TYPE_PLUS][TYPE_OR] = '>';
@@ -669,7 +671,7 @@ static void apply_parsing_rule(stack_t *stack) {
     // if E op 'E' not on the top, error
     if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
       syntax_error("Expression wrong format");
-    } else { // E on the top
+    } else {                      // E on the top
       tmp = stack_get_top(stack); // get op: E 'op' E
 
       if (!tmp->terminal) {
@@ -777,25 +779,26 @@ static int get_top_terminal_token(stack_t *stack) {
 
 // TODO: syntax_error function reformat
 static int run_precedence_parser(stack_t *stack, token_t *next_token) {
-  if (next_token->type == TYPE_IDENTIFIER) {
-    run_i_parser(next_token); // checks the 'i' in Parsing Rules
-    PUSH_SYMBOL(EXTRA_LSTOP, false);
-    PUSH_SYMBOL(EXTRA_I, true);
-  }
-
-  // while Parsing Rule exists ('<' || '=' || '>')
   int precedence_symbol = precedence_table[get_top_terminal_token(stack)]
                                           [remap_next_token(next_token)];
+  // while Parsing Rule exists ('<' || '=' || '>')
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
       PUSH_SYMBOL(remap_next_token(next_token), true);
-      int rc = get_next_token(next_token);
-      if (rc != EXIT_SUCCESS) {
-        if (rc == SYNTAX_ERR) {
-          syntax_error("Expression wrong format");
+
+      // next token == foo() || id &&
+      // next token != "to" | "until" | "by"
+      if (remap_next_token(next_token) == EXTRA_I) {
+        run_i_parser(next_token); // LL parsing for id
+      } else {                    // get next token without LL parsing for id
+        int rc = get_next_token(next_token);
+        if (rc != EXIT_SUCCESS) {
+          if (rc == SYNTAX_ERR) {
+            syntax_error("Expression wrong format");
+          }
+          exit(rc);
         }
-        exit(rc);
       }
     } else { // '>'
       apply_parsing_rule(stack);
