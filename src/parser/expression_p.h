@@ -66,12 +66,12 @@ static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
   do {                                                                         \
     grammar_symbol_t gs;                                                       \
     if ((is_terminal)) {                                                       \
-      gs.grammar_symbol.token_kw = ((int)SYMBOL);                                   \
+      gs.grammar_symbol.token_kw = ((int)SYMBOL);                              \
     } else {                                                                   \
-      if ((int)SYMBOL < (int)EXTRA_UMINUS) {                                             \
-        gs.grammar_symbol.non_terminal = ((int)SYMBOL);                             \
+      if ((int)SYMBOL < (int)EXTRA_UMINUS) {                                   \
+        gs.grammar_symbol.non_terminal = ((int)SYMBOL);                        \
       } else {                                                                 \
-        gs.grammar_symbol.extra_token = ((int)SYMBOL);                              \
+        gs.grammar_symbol.extra_token = ((int)SYMBOL);                         \
       }                                                                        \
     }                                                                          \
     gs.terminal = (is_terminal);                                               \

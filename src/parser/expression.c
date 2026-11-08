@@ -486,7 +486,8 @@ static void init_precedence_table() {
 }
 
 // TODO: {to, until, by} can be ID if not in for loop
-static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token) {
+static int remap_next_token(grammar_symbol_t *prev_symbol,
+                            token_t *next_token) {
   if (next_token->type == TYPE_IDENTIFIER) {
     char *id_string = next_token->att.string;
     if (strcmp(id_string, "to") == 0 || strcmp(id_string, "until") == 0 ||
@@ -515,12 +516,14 @@ static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token) 
     return (int)EXTRA_DOLLAR;
   case TYPE_MINUS:
     if (prev_symbol->terminal &&
-      (prev_symbol->grammar_symbol.token_kw == TYPE_LPAREN ||
-        prev_symbol->grammar_symbol.extra_token == EXTRA_DOLLAR ||
-        prev_symbol->grammar_symbol.token_kw == TYPE_MINUS ||
-        prev_symbol->grammar_symbol.extra_token == EXTRA_UMINUS
-      )
-    ) {
+        (prev_symbol->grammar_symbol.token_kw == TYPE_LPAREN ||
+         prev_symbol->grammar_symbol.extra_token == EXTRA_DOLLAR ||
+         prev_symbol->grammar_symbol.extra_token == EXTRA_UMINUS ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_MINUS ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_PLUS ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_MUL ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_DIV)) {
       return (int)EXTRA_UMINUS;
     } else {
       return (int)TYPE_MINUS;
@@ -744,7 +747,8 @@ static void apply_parsing_rule(stack_t *stack) {
 
         tmp = stack_pop(stack); // pop <
         // tmp != <
-        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        if (!(!tmp->terminal &&
+              tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
         PUSH_SYMBOL(EXTRA_E, false); // < UMINUS E -> E
@@ -797,12 +801,15 @@ static int get_top_terminal_token(stack_t *stack) {
 
 // TODO: syntax_error function reformat
 static int run_precedence_parser(stack_t *stack, token_t *next_token) {
-  grammar_symbol_t prev_symbol = { // used for determining UMINUS / MINUS
-    .terminal = true,              // UMINUS if prev_symbol == $ | ) | 
-    .grammar_symbol.extra_token = EXTRA_DOLLAR, // remap_next_token() function handles it
+  grammar_symbol_t prev_symbol = {
+      // used for determining UMINUS / MINUS
+      .terminal = true, // UMINUS if prev_symbol == $ | ) |
+      .grammar_symbol.extra_token =
+          EXTRA_DOLLAR, // remap_next_token() function handles it
   };
-  int precedence_symbol = precedence_table[get_top_terminal_token(stack)]
-                                          [remap_next_token(&prev_symbol, next_token)];
+  int precedence_symbol =
+      precedence_table[get_top_terminal_token(stack)]
+                      [remap_next_token(&prev_symbol, next_token)];
 
   // while Parsing Rule exists ('<' || '=' || '>')
   while (precedence_symbol != 0) {
@@ -817,9 +824,10 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
 
         prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
         prev_symbol.grammar_symbol.extra_token = EXTRA_I;
-      } else {                    // get next token without LL parsing for id
+      } else {                       // get next token without LL parsing for id
         prev_symbol.terminal = true; // save prev_symbol before get_next_token()
-        prev_symbol.grammar_symbol.token_kw = remap_next_token(&prev_symbol, next_token);
+        prev_symbol.grammar_symbol.token_kw =
+            remap_next_token(&prev_symbol, next_token);
 
         int rc = get_next_token(next_token);
         if (rc != EXIT_SUCCESS) {
@@ -836,8 +844,9 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       prev_symbol.grammar_symbol.extra_token = EXTRA_E;
     }
 
-    precedence_symbol = precedence_table[get_top_terminal_token(stack)]
-                                        [remap_next_token(&prev_symbol, next_token)];
+    precedence_symbol =
+        precedence_table[get_top_terminal_token(stack)]
+                        [remap_next_token(&prev_symbol, next_token)];
   }
 
   int rc = parse_check(stack);
