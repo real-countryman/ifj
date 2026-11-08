@@ -595,6 +595,9 @@ static void pop_all_and_push_e_helper(stack_t *stack) {
   if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
     syntax_error("Expression wrong format");
   }
+
+  // push E
+  PUSH_SYMBOL(EXTRA_E, false);
 }
 
 static void not_pop_and_push_helper(stack_t *stack) {
@@ -662,15 +665,17 @@ static void apply_parsing_rule(stack_t *stack) {
       syntax_error("Expression wrong format");
     }
   } else { // !symbol->terminal
-    switch ((int)symbol->grammar_symbol.non_terminal) {
-    case EXTRA_E:       // E -> E op E | uop E
-      stack_pop(stack); // pop op
+    // E -> E op E | uop E
+    // if E op 'E' not on the top, error
+    if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
+      syntax_error("Expression wrong format");
+    } else { // E on the top
+      tmp = stack_get_top(stack); // get op: E 'op' E
 
-      grammar_symbol_t *tmp = stack_get_top(stack);
-      if (tmp->terminal) {
+      if (!tmp->terminal) {
         syntax_error("Expression wrong format");
       } // we have a non-terminal E
-      /* fall through */
+
       switch ((int)tmp->grammar_symbol.token_kw) // determine second symbol
       {
       // LOGICAL
@@ -728,9 +733,6 @@ static void apply_parsing_rule(stack_t *stack) {
         syntax_error("Expression wrong format");
         break;
       }
-    default:
-      syntax_error("Expression wrong format");
-      break;
     }
   }
 }
