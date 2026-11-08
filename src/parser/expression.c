@@ -586,15 +586,13 @@ static void pop_all_and_push_e_helper(stack_t *stack) {
 
   // tmp != E
   tmp = stack_pop(stack); // pop E
-  if (!(!tmp->terminal &&
-        (int)tmp->grammar_symbol.non_terminal == (int)EXTRA_E)) {
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
     syntax_error("Expression wrong format");
   }
 
   // tmp != '<'
   tmp = stack_pop(stack);
-  if (!(!tmp->terminal &&
-        (int)tmp->grammar_symbol.non_terminal == (int)EXTRA_LSTOP)) {
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
     syntax_error("Expression wrong format");
   }
 }
@@ -608,8 +606,7 @@ static void not_pop_and_push_helper(stack_t *stack) {
 
   tmp = stack_pop(stack); // pop '<'
   // tmp != '<'
-  if (!(!tmp->terminal &&
-        (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
     syntax_error("Expression wrong format");
   }
   PUSH_SYMBOL(EXTRA_E, false);
@@ -619,24 +616,25 @@ static void parens_pop_and_push_helper(stack_t *stack) {
   grammar_symbol_t *tmp = stack_pop(stack); // pop
 
   // ( E ) // tmp == E
-  if (!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E) {
+  if (!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E) {
     tmp = stack_pop(stack);
     // tmp != (
-    if (!(tmp->terminal && (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
+    if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
       syntax_error("Expression wrong format");
     }
     tmp = stack_pop(stack);
     // tmp != '<'
-    if (!(!tmp->terminal && tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+    if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
       syntax_error("Expression wrong format");
     } // we cleared "<(E)>", now push E
     PUSH_SYMBOL(EXTRA_E, false);
 
     // () Unit // tmp == (
-  } else if (tmp->terminal && (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
+  } else if (tmp->terminal &&
+             (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
     tmp = stack_pop(stack);
     // tmp != '<'
-    if (!(!tmp->terminal && tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+    if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
       syntax_error("Expression wrong format");
     } // we cleared "<()>"
     PUSH_SYMBOL(EXTRA_E, false);
@@ -652,8 +650,7 @@ static void apply_parsing_rule(stack_t *stack) {
     case EXTRA_I: // E -> i
       // tmp == '<'
       tmp = stack_pop(stack);
-      if (!(!tmp->terminal &&
-            (int)tmp->grammar_symbol.non_terminal == EXTRA_LSTOP)) {
+      if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
       }
       PUSH_SYMBOL(EXTRA_E, false);

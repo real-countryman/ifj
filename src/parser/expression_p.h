@@ -31,6 +31,7 @@ typedef enum non_terminal {
 typedef union token_or_nonterminal {
   TokenTypeKeyword token_kw;
   NON_TERMINAL_T non_terminal;
+  EXTRA_TOKENS_T extra_token;
 } token_or_nonterminal_t;
 
 // todo: change bool terminal for enum (extra, nt, t)
@@ -63,9 +64,13 @@ static int parse_check(stack_t *stack);
   do {                                                                         \
     grammar_symbol_t gs;                                                       \
     if ((is_terminal)) {                                                       \
-      gs.grammar_symbol.token_kw = ((int)SYMBOL);                              \
+      gs.grammar_symbol.token_kw = (SYMBOL);                                   \
     } else {                                                                   \
-      gs.grammar_symbol.non_terminal = ((int)SYMBOL);                          \
+      if (SYMBOL < EXTRA_UMINUS) {                                             \
+        gs.grammar_symbol.non_terminal = (SYMBOL);                             \
+      } else {                                                                 \
+        gs.grammar_symbol.extra_token = (SYMBOL);                              \
+      }                                                                        \
     }                                                                          \
     gs.terminal = (is_terminal);                                               \
     stack_push(stack, allocate_grammar_symbol(gs));                            \
