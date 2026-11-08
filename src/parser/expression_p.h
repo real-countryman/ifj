@@ -60,16 +60,18 @@ static void not_pop_and_push_helper(stack_t *stack);
 
 static int parse_check(stack_t *stack);
 
+static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
+
 #define PUSH_SYMBOL(SYMBOL, is_terminal)                                       \
   do {                                                                         \
     grammar_symbol_t gs;                                                       \
     if ((is_terminal)) {                                                       \
-      gs.grammar_symbol.token_kw = (SYMBOL);                                   \
+      gs.grammar_symbol.token_kw = ((int)SYMBOL);                                   \
     } else {                                                                   \
-      if (SYMBOL < EXTRA_UMINUS) {                                             \
-        gs.grammar_symbol.non_terminal = (SYMBOL);                             \
+      if ((int)SYMBOL < (int)EXTRA_UMINUS) {                                             \
+        gs.grammar_symbol.non_terminal = ((int)SYMBOL);                             \
       } else {                                                                 \
-        gs.grammar_symbol.extra_token = (SYMBOL);                              \
+        gs.grammar_symbol.extra_token = ((int)SYMBOL);                              \
       }                                                                        \
     }                                                                          \
     gs.terminal = (is_terminal);                                               \
