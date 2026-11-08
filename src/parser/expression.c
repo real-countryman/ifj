@@ -523,7 +523,18 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
          prev_symbol->grammar_symbol.token_kw == TYPE_MINUS ||
          prev_symbol->grammar_symbol.token_kw == TYPE_PLUS ||
          prev_symbol->grammar_symbol.token_kw == TYPE_MUL ||
-         prev_symbol->grammar_symbol.token_kw == TYPE_DIV)) {
+         prev_symbol->grammar_symbol.token_kw == TYPE_DIV ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_OR ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_AND ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_LT ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_LEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_GT ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_GEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_EQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_NEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_NOT)) {
       return (int)EXTRA_UMINUS;
     } else {
       return (int)TYPE_MINUS;
