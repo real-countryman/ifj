@@ -60,7 +60,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * args             -> arg args_tail | eps
  * args_tail        -> , arg args_tail | eps
  * 
- * arg              -> ID | literal | ( ) // Unit
+ * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
 
@@ -93,6 +93,7 @@ static void init_parse_table() {
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_GEQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEPERATOR] = 4; // f(a, b)
   // $ add all upcoming tokens EPS RULE!!!
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 4;
@@ -115,7 +116,9 @@ static void init_parse_table() {
   parse_table[NT_ARGS][TYPE_STRING] = 6;
   parse_table[NT_ARGS][KEYWORD_TRUE] = 6;
   parse_table[NT_ARGS][KEYWORD_FALSE] = 6;
-  parse_table[NT_ARGS][TYPE_LPAREN] = 6; // Unit
+  parse_table[NT_ARGS][TYPE_LPAREN] = 6; // Unit | (E)
+  parse_table[NT_ARGS][TYPE_MINUS] = 6; // foo(-1)
+  parse_table[NT_ARGS][TYPE_NOT] = 6; // foo(!a)
 
   // args -> eps
   parse_table[NT_ARGS][TYPE_RPAREN] = 7;
@@ -127,17 +130,7 @@ static void init_parse_table() {
   parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 9;
 
   // arg -> ID
-  parse_table[NT_ARG][TYPE_IDENTIFIER] = 10;
-
-  // arg -> literal
-  parse_table[NT_ARG][TYPE_INT] = 11;
-  parse_table[NT_ARG][TYPE_DOUBLE] = 11;
-  parse_table[NT_ARG][TYPE_STRING] = 11;
-  parse_table[NT_ARG][KEYWORD_TRUE] = 11;
-  parse_table[NT_ARG][KEYWORD_FALSE] = 11;
-
-  // arg -> ( ) // Unit
-  parse_table[NT_ARG][TYPE_LPAREN] = 12;
+  // call parse_expression(), no NT to push
 
   // literal -> INT
   parse_table[NT_LITERAL][TYPE_INT] = 13;
@@ -621,7 +614,7 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  * args             -> arg args_tail | eps
  * args_tail        -> , arg args_tail | eps
  * 
- * arg              -> ID | literal | ( ) // Unit
+ * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
 static int run_i_parser(token_t *next_token) {
@@ -632,6 +625,11 @@ static int run_i_parser(token_t *next_token) {
 
   while (stack_stored_cnt(stack) != 0) {
     grammar_symbol_t *symbol = stack_pop(stack);
+
+    if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
+      parse_expression(next_token); // foo(goo(expression)) - recursively
+      continue;
+    }
 
     if (symbol->terminal) {
       if (!symbol_eq(symbol, next_token)) {
