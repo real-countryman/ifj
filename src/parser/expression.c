@@ -6,15 +6,9 @@
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
 static int precedence_table[PTAB_SIZE][PTAB_SIZE];
 
-static bool symbol_eq(grammar_symbol_t *s1, grammar_symbol_t *s2) {
-  if (s1->terminal && s2->terminal) {
-    if (s1->grammar_symbol.token_kw == s2->grammar_symbol.token_kw) {
-      return true;
-    }
-  }
-
-  if (!s1->terminal && !s2->terminal) {
-    if (s1->grammar_symbol.non_terminal == s2->grammar_symbol.non_terminal) {
+static bool symbol_eq(grammar_symbol_t *symbol, token_t *token) {
+  if (symbol->terminal) {
+    if (symbol->grammar_symbol.token_kw == token->type) {
       return true;
     }
   }
@@ -59,12 +53,15 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * E -> i
  * E -> () // Unit
  *
- * i                -> term | ID func_call_or_id
+ * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
  * // ID can still be a func_call with no '( params )'
- * func_call_or_id  -> func_call | eps
- * func_call        -> ( args )
- * args             -> ID args_tail | eps
- * args_tail        -> , ID args_tail | eps
+ * func_call_or_id  -> args_call func_call_or_id | eps
+ * args_call        -> ( args )
+ * args             -> arg args_tail | eps
+ * args_tail        -> , arg args_tail | eps
+ * 
+ * arg              -> ID | literal | ( ) // Unit
+ * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
 
 // used for 'i' NT in Parsing Rules
@@ -72,49 +69,90 @@ static void init_parse_table() {
   // i -> ID func_call_or_id
   parse_table[NT_I][TYPE_IDENTIFIER] = 1;
 
-  // func_call_or_id -> func_call
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LPAREN] = 2;
+  // i -> literal
+  parse_table[NT_I][TYPE_INT] = 2;
+  parse_table[NT_I][TYPE_DOUBLE] = 2;
+  parse_table[NT_I][TYPE_STRING] = 2;
+  parse_table[NT_I][KEYWORD_TRUE] = 2;
+  parse_table[NT_I][KEYWORD_FALSE] = 2;
+
+  // func_call_or_id -> args_call func_call_or_id
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LPAREN] = 3;
 
   // func_call_or_id -> eps
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_PLUS] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MINUS] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MUL] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DIV] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_OR] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_AND] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LT] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LEQ] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GT] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GEQ] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_PLUS] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MINUS] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MUL] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DIV] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_OR] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_AND] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LT] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GT] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 4;
   // $ add all upcoming tokens EPS RULE!!!
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEMICOLON] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DEDENT] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEMICOLON] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DEDENT] = 4;
 
-  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_DO] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_THEN] = 3;
-  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_ELSE] = 3;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_DO] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_THEN] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_ELSE] = 4;
 
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_IDENTIFIER] = 3; // to, until, by
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_IDENTIFIER] = 4; // to, until, by
 
-  // func_call -> ( args )
-  parse_table[NT_FUNC_CALL][TYPE_LPAREN] = 4;
+  // args_call -> ( args )
+  parse_table[NT_ARGS_CALL][TYPE_LPAREN] = 5;
 
-  // args -> ID args_tail
-  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 5;
+  // args -> arg args_tail
+  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 6;
+  parse_table[NT_ARGS][TYPE_INT] = 6;
+  parse_table[NT_ARGS][TYPE_DOUBLE] = 6;
+  parse_table[NT_ARGS][TYPE_STRING] = 6;
+  parse_table[NT_ARGS][KEYWORD_TRUE] = 6;
+  parse_table[NT_ARGS][KEYWORD_FALSE] = 6;
+  parse_table[NT_ARGS][TYPE_LPAREN] = 6; // Unit
 
   // args -> eps
-  parse_table[NT_ARGS][TYPE_RPAREN] = 6;
+  parse_table[NT_ARGS][TYPE_RPAREN] = 7;
 
-  // args_tail -> , ID args_tail
-  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 7;
+  // args_tail -> , arg args_tail
+  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 8;
 
   // args_tail -> eps
-  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 8;
+  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 9;
+
+  // arg -> ID
+  parse_table[NT_ARG][TYPE_IDENTIFIER] = 10;
+
+  // arg -> literal
+  parse_table[NT_ARG][TYPE_INT] = 11;
+  parse_table[NT_ARG][TYPE_DOUBLE] = 11;
+  parse_table[NT_ARG][TYPE_STRING] = 11;
+  parse_table[NT_ARG][KEYWORD_TRUE] = 11;
+  parse_table[NT_ARG][KEYWORD_FALSE] = 11;
+
+  // arg -> ( ) // Unit
+  parse_table[NT_ARG][TYPE_LPAREN] = 12;
+
+  // literal -> INT
+  parse_table[NT_LITERAL][TYPE_INT] = 13;
+
+  // literal -> DOUBLE
+  parse_table[NT_LITERAL][TYPE_DOUBLE] = 14;
+
+  // literal -> STRING
+  parse_table[NT_LITERAL][TYPE_STRING] = 15;
+
+  // literal -> TRUE
+  parse_table[NT_LITERAL][KEYWORD_TRUE] = 16;
+
+  // literal -> FALSE
+  parse_table[NT_LITERAL][KEYWORD_FALSE] = 17;
 }
 
 // used for 'i' NT in Parsing Rules
@@ -124,27 +162,57 @@ static void apply_production(stack_t *stack, int production) {
     PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
     PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     break;
-  case 2: // func_call_or_id -> func_call
-    PUSH_SYMBOL(NT_FUNC_CALL, false);
-  case 3: // func_call_or_id -> eps
+  case 2: // i -> literal
+    PUSH_SYMBOL(NT_LITERAL, false);
     break;
-  case 4: // func_call -> ( args )
+  case 3: // func_call_or_id -> args_call func_call_or_id
+    PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
+    PUSH_SYMBOL(NT_ARGS_CALL, false);
+    break;
+  case 4: // func_call_or_id -> eps
+    break;
+  case 5: // args_call -> ( args )
     PUSH_SYMBOL(TYPE_RPAREN, true);
     PUSH_SYMBOL(NT_ARGS, false);
     PUSH_SYMBOL(TYPE_LPAREN, true);
     break;
-  case 5: // args -> ID args_tail
+  case 6: // args -> arg args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
-    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
+    PUSH_SYMBOL(NT_ARG, false);
     break;
-  case 6: // args -> eps
+  case 7: // args -> eps
     break;
-  case 7: // args_tail -> , ID args_tail
+  case 8: // args_tail -> , arg args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
-    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
+    PUSH_SYMBOL(NT_ARG, false);
     PUSH_SYMBOL(TYPE_SEPERATOR, true);
     break;
-  case 8: // args_tail -> eps
+  case 9: // args_tail -> eps
+    break;
+  case 10: // arg -> ID
+    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
+    break;
+  case 11: // arg -> literal
+    PUSH_SYMBOL(NT_LITERAL, false);
+    break;
+  case 12: // arg -> ( ) // Unit
+    PUSH_SYMBOL(TYPE_RPAREN, true);
+    PUSH_SYMBOL(TYPE_LPAREN, true);
+    break;
+  case 13: // literal -> INT
+    PUSH_SYMBOL(TYPE_INT, true);
+    break;
+  case 14: // literal -> DOUBLE
+    PUSH_SYMBOL(TYPE_DOUBLE, true);
+    break;
+  case 15: // literal -> STRING
+    PUSH_SYMBOL(TYPE_STRING, true);
+    break;
+  case 16: // literal -> TRUE
+    PUSH_SYMBOL(KEYWORD_TRUE, true);
+    break;
+  case 17: // literal -> FALSE
+    PUSH_SYMBOL(KEYWORD_FALSE, true);
     break;
   default:
     syntax_error("Expression with wrong format");
@@ -546,12 +614,15 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
 
 // main loop of the predictive 'i' parser: runs until the stack is empty
 /**
- * i                -> ID func_call_or_id
+ * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
  * // ID can still be a func_call with no '( params )'
- * func_call_or_id  -> func_call | eps
- * func_call        -> ( args )
- * args             -> ID args_tail | eps
- * args_tail        -> , ID args_tail | eps
+ * func_call_or_id  -> args_call func_call_or_id | eps
+ * args_call        -> ( args )
+ * args             -> arg args_tail | eps
+ * args_tail        -> , arg args_tail | eps
+ * 
+ * arg              -> ID | literal | ( ) // Unit
+ * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
 static int run_i_parser(token_t *next_token) {
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
@@ -563,7 +634,9 @@ static int run_i_parser(token_t *next_token) {
     grammar_symbol_t *symbol = stack_pop(stack);
 
     if (symbol->terminal) {
-      symbol_eq(symbol, stack_get_top(stack));
+      if (!symbol_eq(symbol, next_token)) {
+        syntax_error("Expression wrong format");
+      }
       int rc = get_next_token(next_token);
       if (rc != EXIT_SUCCESS) { // TODO: new syntax_error func
         exit(rc);
@@ -575,7 +648,6 @@ static int run_i_parser(token_t *next_token) {
         syntax_error("Expression wrong format");
       }
 
-      stack_pop(stack);
       apply_production(stack, rule);
     } else {
       syntax_error("Expression wrong format");

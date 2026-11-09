@@ -6,7 +6,7 @@
 #include "parser_expr_shared.h"
 
 #define STACK_INIT_CAPACITY 100
-#define NON_TERMINAL_CNT 6
+#define NON_TERMINAL_CNT 8
 #define TERMINAL_CNT 55
 
 #define PTAB_SIZE 100
@@ -22,9 +22,11 @@ typedef enum non_terminal {
   NO_RULE,
   NT_I,
   NT_FUNC_CALL_OR_ID,
-  NT_FUNC_CALL,
+  NT_ARGS_CALL,
   NT_ARGS,
   NT_ARGS_TAIL,
+  NT_ARG,
+  NT_LITERAL,
 } NON_TERMINAL_T;
 
 // TODO: add extra_tokens
@@ -40,7 +42,7 @@ typedef struct grammar_symbol {
   bool terminal; // true = terminal, false = nonterminal
 } grammar_symbol_t;
 
-static bool symbol_eq(grammar_symbol_t *s1, grammar_symbol_t *s2);
+static bool symbol_eq(grammar_symbol_t *symbol, token_t *token);
 
 bool is_terminal(grammar_symbol_t grammar_symbol);
 
