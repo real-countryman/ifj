@@ -934,7 +934,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
 
   int rc = parse_check(stack);
   if (rc != EXIT_SUCCESS) {
-    exit(rc);
+    syntax_error("Expression wrong format");
   }
   return rc;
 }
