@@ -60,7 +60,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  * args_call        -> ( args )
  * args             -> arg args_tail | eps
  * args_tail        -> , arg args_tail | eps
- * 
+ *
  * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
@@ -95,7 +95,7 @@ static void init_parse_table() {
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEPERATOR] = 4; // f(a, b)
-  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DOT] = 4; // foo().toString
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DOT] = 4;       // foo().toString
   // $ add all upcoming tokens EPS RULE!!!
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 4;
@@ -119,8 +119,8 @@ static void init_parse_table() {
   parse_table[NT_ARGS][KEYWORD_TRUE] = 6;
   parse_table[NT_ARGS][KEYWORD_FALSE] = 6;
   parse_table[NT_ARGS][TYPE_LPAREN] = 6; // Unit | (E)
-  parse_table[NT_ARGS][TYPE_MINUS] = 6; // foo(-1)
-  parse_table[NT_ARGS][TYPE_NOT] = 6; // foo(!a)
+  parse_table[NT_ARGS][TYPE_MINUS] = 6;  // foo(-1)
+  parse_table[NT_ARGS][TYPE_NOT] = 6;    // foo(!a)
 
   // args -> eps
   parse_table[NT_ARGS][TYPE_RPAREN] = 7;
@@ -636,6 +636,8 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
     } else {
       return (int)TYPE_MINUS;
     }
+  case TYPE_DOT:
+    return (int)EXTRA_DOT_ID;
   default:
     return next_token->type;
   }
@@ -649,7 +651,7 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  * args_call        -> ( args )
  * args             -> arg args_tail | eps
  * args_tail        -> , arg args_tail | eps
- * 
+ *
  * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
@@ -778,6 +780,24 @@ static void parens_pop_and_push_helper(stack_t *stack) {
   }
 }
 
+static void extra_dot_id_pop_and_push_helper(stack_t *stack) {
+  grammar_symbol_t *tmp = stack_get_top(stack);
+
+  tmp = stack_pop(stack);
+  // E -> 'E' .id check
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
+    syntax_error("Expression wrong format");
+  }
+
+  tmp = stack_pop(stack);
+  // tmp != '<'
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  } // we cleared < E .id >
+
+  PUSH_SYMBOL(EXTRA_E, false);
+}
+
 static void apply_parsing_rule(stack_t *stack) {
   grammar_symbol_t *symbol = stack_pop(stack);
   grammar_symbol_t *tmp;
@@ -794,6 +814,9 @@ static void apply_parsing_rule(stack_t *stack) {
       break;
     case TYPE_RPAREN: // ( E ) | ()
       parens_pop_and_push_helper(stack);
+      break;
+    case EXTRA_DOT_ID: // E -> E .id
+      extra_dot_id_pop_and_push_helper(stack);
       break;
     default:
       syntax_error("Expression wrong format");
@@ -941,6 +964,18 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
 
         prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
         prev_symbol.grammar_symbol.extra_token = EXTRA_I;
+      } else if (remap_next_token(&prev_symbol, next_token) == EXTRA_DOT_ID) {
+        int rc;
+        if ((rc = get_next_token(next_token)) != EXIT_SUCCESS) {
+          exit(rc);
+        } // next token loaded, check if it is ID
+        if (next_token->type != TYPE_IDENTIFIER) {
+          syntax_error("Expression wrong format");
+        } // it is ID, we can call i_parser normally
+        run_i_parser(next_token);
+
+        prev_symbol.terminal = true;
+        prev_symbol.grammar_symbol.extra_token = EXTRA_DOT_ID;
       } else {                       // get next token without LL parsing for id
         prev_symbol.terminal = true; // save prev_symbol before get_next_token()
         prev_symbol.grammar_symbol.token_kw =
