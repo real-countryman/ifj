@@ -52,6 +52,7 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
  *
  * E -> i
  * E -> () // Unit
+ * E -> E .id
  *
  * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
  * // ID can still be a func_call with no '( params )'
@@ -94,6 +95,7 @@ static void init_parse_table() {
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEPERATOR] = 4; // f(a, b)
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DOT] = 4; // foo().toString
   // $ add all upcoming tokens EPS RULE!!!
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 4;
   parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 4;
@@ -215,8 +217,8 @@ static void apply_production(stack_t *stack, int production) {
 
 static void init_precedence_table() {
   // i
+  precedence_table[EXTRA_I][EXTRA_DOT_ID] = '>';
   precedence_table[EXTRA_I][TYPE_RPAREN] = '>';
-  precedence_table[EXTRA_I][EXTRA_UMINUS] = '>';
   precedence_table[EXTRA_I][TYPE_PLUS] = '>';
   precedence_table[EXTRA_I][TYPE_MINUS] = '>';
   precedence_table[EXTRA_I][TYPE_MUL] = '>';
@@ -232,8 +234,26 @@ static void init_precedence_table() {
   precedence_table[EXTRA_I][TYPE_NOT] = '>';
   precedence_table[EXTRA_I][EXTRA_DOLLAR] = '>';
 
+  // .ID
+  precedence_table[EXTRA_DOT_ID][EXTRA_DOT_ID] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_RPAREN] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_PLUS] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_MINUS] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_MUL] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_DIV] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_OR] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_AND] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_LT] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_LEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_GT] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_GEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_EQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_NEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][EXTRA_DOLLAR] = '>';
+
   // (
   precedence_table[TYPE_LPAREN][EXTRA_I] = '<';
+  precedence_table[TYPE_LPAREN][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_LPAREN][TYPE_LPAREN] = '<';
   precedence_table[TYPE_LPAREN][TYPE_RPAREN] = '=';
   precedence_table[TYPE_LPAREN][EXTRA_UMINUS] = '<';
@@ -252,6 +272,7 @@ static void init_precedence_table() {
   precedence_table[TYPE_LPAREN][TYPE_NOT] = '<';
 
   // )
+  precedence_table[TYPE_RPAREN][EXTRA_DOT_ID] = '>';
   precedence_table[TYPE_RPAREN][TYPE_RPAREN] = '>';
   precedence_table[TYPE_RPAREN][TYPE_PLUS] = '>';
   precedence_table[TYPE_RPAREN][TYPE_MINUS] = '>';
@@ -269,6 +290,7 @@ static void init_precedence_table() {
 
   // u-
   precedence_table[EXTRA_UMINUS][EXTRA_I] = '<';
+  precedence_table[EXTRA_UMINUS][EXTRA_DOT_ID] = '<';
   precedence_table[EXTRA_UMINUS][TYPE_LPAREN] = '<';
   precedence_table[EXTRA_UMINUS][TYPE_RPAREN] = '>';
   precedence_table[EXTRA_UMINUS][EXTRA_UMINUS] = '<';
@@ -289,6 +311,7 @@ static void init_precedence_table() {
 
   // +
   precedence_table[TYPE_PLUS][EXTRA_I] = '<';
+  precedence_table[TYPE_PLUS][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_PLUS][TYPE_LPAREN] = '<';
   precedence_table[TYPE_PLUS][TYPE_RPAREN] = '>';
   precedence_table[TYPE_PLUS][EXTRA_UMINUS] = '<';
@@ -309,6 +332,7 @@ static void init_precedence_table() {
 
   // -
   precedence_table[TYPE_MINUS][EXTRA_I] = '<';
+  precedence_table[TYPE_MINUS][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_MINUS][TYPE_LPAREN] = '<';
   precedence_table[TYPE_MINUS][TYPE_RPAREN] = '>';
   precedence_table[TYPE_MINUS][EXTRA_UMINUS] = '<';
@@ -329,6 +353,7 @@ static void init_precedence_table() {
 
   // *
   precedence_table[TYPE_MUL][EXTRA_I] = '<';
+  precedence_table[TYPE_MUL][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_MUL][TYPE_LPAREN] = '<';
   precedence_table[TYPE_MUL][TYPE_RPAREN] = '>';
   precedence_table[TYPE_MUL][EXTRA_UMINUS] = '<';
@@ -349,6 +374,7 @@ static void init_precedence_table() {
 
   // /
   precedence_table[TYPE_DIV][EXTRA_I] = '<';
+  precedence_table[TYPE_DIV][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_DIV][TYPE_LPAREN] = '<';
   precedence_table[TYPE_DIV][TYPE_RPAREN] = '>';
   precedence_table[TYPE_DIV][EXTRA_UMINUS] = '<';
@@ -369,6 +395,7 @@ static void init_precedence_table() {
 
   // ||
   precedence_table[TYPE_OR][EXTRA_I] = '<';
+  precedence_table[TYPE_OR][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_OR][TYPE_LPAREN] = '<';
   precedence_table[TYPE_OR][TYPE_RPAREN] = '>';
   precedence_table[TYPE_OR][EXTRA_UMINUS] = '<';
@@ -389,6 +416,7 @@ static void init_precedence_table() {
 
   // &&
   precedence_table[TYPE_AND][EXTRA_I] = '<';
+  precedence_table[TYPE_AND][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_AND][TYPE_LPAREN] = '<';
   precedence_table[TYPE_AND][TYPE_RPAREN] = '>';
   precedence_table[TYPE_AND][EXTRA_UMINUS] = '<';
@@ -409,6 +437,7 @@ static void init_precedence_table() {
 
   // <
   precedence_table[TYPE_LT][EXTRA_I] = '<';
+  precedence_table[TYPE_LT][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_LT][TYPE_LPAREN] = '<';
   precedence_table[TYPE_LT][TYPE_RPAREN] = '>';
   precedence_table[TYPE_LT][EXTRA_UMINUS] = '<';
@@ -425,6 +454,7 @@ static void init_precedence_table() {
 
   // <=
   precedence_table[TYPE_LEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_LEQ][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_LEQ][TYPE_LPAREN] = '<';
   precedence_table[TYPE_LEQ][TYPE_RPAREN] = '>';
   precedence_table[TYPE_LEQ][EXTRA_UMINUS] = '<';
@@ -441,6 +471,7 @@ static void init_precedence_table() {
 
   // >
   precedence_table[TYPE_GT][EXTRA_I] = '<';
+  precedence_table[TYPE_GT][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_GT][TYPE_LPAREN] = '<';
   precedence_table[TYPE_GT][TYPE_RPAREN] = '>';
   precedence_table[TYPE_GT][EXTRA_UMINUS] = '<';
@@ -457,6 +488,7 @@ static void init_precedence_table() {
 
   // >=
   precedence_table[TYPE_GEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_GEQ][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_GEQ][TYPE_LPAREN] = '<';
   precedence_table[TYPE_GEQ][TYPE_RPAREN] = '>';
   precedence_table[TYPE_GEQ][EXTRA_UMINUS] = '<';
@@ -473,6 +505,7 @@ static void init_precedence_table() {
 
   // eq
   precedence_table[TYPE_EQ][EXTRA_I] = '<';
+  precedence_table[TYPE_EQ][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_EQ][TYPE_LPAREN] = '<';
   precedence_table[TYPE_EQ][TYPE_RPAREN] = '>';
   precedence_table[TYPE_EQ][EXTRA_UMINUS] = '<';
@@ -491,6 +524,7 @@ static void init_precedence_table() {
 
   // !=
   precedence_table[TYPE_NEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_NEQ][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_NEQ][TYPE_LPAREN] = '<';
   precedence_table[TYPE_NEQ][TYPE_RPAREN] = '>';
   precedence_table[TYPE_NEQ][EXTRA_UMINUS] = '<';
@@ -509,6 +543,7 @@ static void init_precedence_table() {
 
   // !
   precedence_table[TYPE_NOT][EXTRA_I] = '<';
+  precedence_table[TYPE_NOT][EXTRA_DOT_ID] = '<';
   precedence_table[TYPE_NOT][TYPE_LPAREN] = '<';
   precedence_table[TYPE_NOT][TYPE_RPAREN] = '>';
   precedence_table[TYPE_NOT][EXTRA_UMINUS] = '<';
@@ -529,6 +564,7 @@ static void init_precedence_table() {
 
   // $
   precedence_table[EXTRA_DOLLAR][EXTRA_I] = '<';
+  precedence_table[EXTRA_DOLLAR][EXTRA_DOT_ID] = '<';
   precedence_table[EXTRA_DOLLAR][TYPE_LPAREN] = '<';
   precedence_table[EXTRA_DOLLAR][EXTRA_UMINUS] = '<';
   precedence_table[EXTRA_DOLLAR][TYPE_PLUS] = '<';

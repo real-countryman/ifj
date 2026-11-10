@@ -16,6 +16,7 @@ typedef enum extra_tokens {
   EXTRA_I,
   EXTRA_LSTOP,
   EXTRA_E,
+  EXTRA_DOT_ID,
 } EXTRA_TOKENS_T;
 
 typedef enum non_terminal {
