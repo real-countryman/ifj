@@ -1,3 +1,9 @@
+/**
+ * @file symtable.c
+ * @author Ha Pham
+ * @brief Implementation of symtable
+ */
+
 #include "symtable.h"
 
 symtable_t* symtable_init(void)
