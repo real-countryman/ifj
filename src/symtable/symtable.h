@@ -52,7 +52,7 @@ typedef struct
     stack_t* stack_ptr;
 }symtable_t;
 
-symtable_t* symtable_init(size_t capacity);
+symtable_t* symtable_init(void);
 
 symtable_t* enter_scope(symtable_t* symtab_ptr);
 

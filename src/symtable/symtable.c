@@ -1,12 +1,8 @@
 #include "symtable.h"
 
-symtable_t* symtable_init(size_t capacity)
+symtable_t* symtable_init(void)
 {
-    if(capacity == 0)
-    {
-        return NULL;
-    }
-
+    
     symtable_t* ret_ptr = (symtable_t*)malloc(sizeof(symtable_t));
     if(ret_ptr == NULL)
     {
@@ -17,9 +13,15 @@ symtable_t* symtable_init(size_t capacity)
 
     if(ret_ptr->stack_ptr == NULL)
     {
+        free(ret_ptr);
         return NULL;
     }
-
+    if(enter_scope(ret_ptr) == NULL)
+    {
+        stack_destroy(ret_ptr->stack_ptr);
+        free(ret_ptr);
+        return NULL;
+    }
     return ret_ptr;
 }
 
@@ -74,9 +76,14 @@ symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_
         return NULL;
     }
 
+    if(htab_find(stack_get_top(symtab_ptr->stack_ptr), key) != NULL)
+    {
+        return NULL;
+    }
+
     htab_pair_t inserted_pair = {.key = key, .value = sym_data_ptr};
 
-    if(htab_insert(stack_get_top(symtab_ptr->stack_ptr),inserted_pair, sizeof(sym_data_ptr)) == false)
+    if(htab_insert(stack_get_top(symtab_ptr->stack_ptr),inserted_pair, sizeof(sym_data_t)) == false)
     {
         return NULL;
     }
@@ -102,7 +109,7 @@ sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key)
 
 static void restore_stack(stack_t* tmp_stack, stack_t* to_restore)
 {
-    while(tmp_stack->val_ptr != NULL)
+    while(stack_get_top(tmp_stack) != NULL)
     {
         stack_push(to_restore, stack_get_top(tmp_stack));
         stack_pop(tmp_stack);
