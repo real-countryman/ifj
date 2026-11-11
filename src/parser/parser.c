@@ -146,12 +146,19 @@
 
 #include "../error.h"
 #include "../scanner.h"
+#include "symtable/symtable.h"
 #include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
+
+temp_varval_symbol_t varval_buffer;
+
+temp_func_symbol_t func_buffer;
+
+symtable_t* symtable;
 
 static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
@@ -304,6 +311,7 @@ static void parse_lf_or_def(token_t *next_token) {
 
 static void parse_def_non_main(token_t *next_token) {
   TERMINAL(KEYWORD_DEF);
+  //ADD TO SYMTABLE
   TERMINAL(TYPE_IDENTIFIER);
   NON_TERMINAL(omit_parentheses);
   NON_TERMINAL(omit_return_type);
@@ -388,8 +396,10 @@ static void parse_block_or_oneline(token_t *next_token) {
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_IDENTIFIER:
+  //identifikator 
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
+    //typ
     NON_TERMINAL(type);
     NON_TERMINAL(comma);
     break;
@@ -636,10 +646,20 @@ static void parse_var_definition(token_t *next_token) {
   switch (next_token->type) {
   case KEYWORD_VAR:
     TERMINAL(KEYWORD_VAR);
+
+    if (next_token->type == TYPE_IDENTIFIER) {
+        add_identifier_buffer(&varval_buffer, next_token->att.string);
+        if (find_local(symtable, varval_buffer.identifier) != NULL) {
+            exit(SEM_ERR_REDEF); 
+        }
+        varval_buffer.is_modifiable = true;
+    }
+
     TERMINAL(TYPE_IDENTIFIER);
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
+    store_varval_buffer(symtable, &varval_buffer, VAL_INT);
     break;
   default:
     syntax_error("var_definition");
@@ -650,11 +670,19 @@ static void parse_val_definition(token_t *next_token) {
   switch (next_token->type) {
   case KEYWORD_VAL:
     TERMINAL(KEYWORD_VAL);
+
+    add_identifier_buffer(&varval_buffer, next_token->att.string);
+    if (find_local(symtable, varval_buffer.identifier) != NULL) {
+        exit(SEM_ERR_REDEF); 
+    }
+    varval_buffer.is_modifiable = false;
+
     TERMINAL(TYPE_IDENTIFIER);
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
     break;
+    store_varval_buffer(symtable, &varval_buffer, VAL_INT);
   default:
     syntax_error("val_definition");
   }
@@ -663,10 +691,17 @@ static void parse_val_definition(token_t *next_token) {
 static void parse_var_val_ids(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
+    
     TERMINAL(TYPE_COLON);
+
+    varval_buffer.has_type = true;
+    varval_buffer.type = keyword_to_type(next_token);
+
     NON_TERMINAL(type);
     break;
-  case TYPE_ASSIGN:
+  
+    case TYPE_ASSIGN:
+    varval_buffer.has_type = false;
     break;
   default:
     syntax_error("var_val_ids");
@@ -774,6 +809,7 @@ static void parse_else_end_on_indent(token_t *next_token) {
 
 // todo: don't exit right away!
 int parse() {
+    symtable = symtable_init();
   token_t next_token;
   int rc = get_next_token(&next_token);
   if (rc != EXIT_SUCCESS) {
@@ -781,5 +817,6 @@ int parse() {
   }
 
   parse_prolog(&next_token);
+  destroy_symtable(symtable);
   return EXIT_SUCCESS;
 }

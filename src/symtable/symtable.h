@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include "../hashtable/include/htab_p.h"
 #include "../stack/include/stack_p.h"
-
+#include "../scanner.h"
 #define INITIALCAPACITY 512
 
 typedef enum
@@ -59,6 +59,26 @@ typedef struct
     stack_t* stack_ptr;
 }symtable_t;
 
+typedef struct
+{
+    char* identifier;
+    val_type_t type;
+    bool is_modifiable;
+    bool has_type;
+}temp_varval_symbol_t;
+
+typedef struct
+{
+    char* identifier;
+    val_type_t return_val;
+    parameter_t* parameters;
+}temp_func_symbol_t;
+
+typedef struct
+{
+    char* identifier;
+    val_type_t type;
+}parameter_t;
 /**
  * @brief Initializes a symtable structure
  * @note Note that symtable is initialized with one scope already (global)
@@ -116,4 +136,10 @@ sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key);
  * @return sym_data_t* Returns the data about the "key" symbol or NULL
  */
 sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key);
+
+void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier);
+
+val_type_t keyword_to_type(token_t* token);
+
+void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type);
 #endif

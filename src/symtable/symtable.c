@@ -156,3 +156,51 @@ sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key)
     restore_stack(temp_stack, symtab_ptr->stack_ptr);
     return NULL;
 }
+
+val_type_t keyword_to_type(token_t* token)
+{
+    switch(token->type)
+    {
+        case KEYWORD_INT:
+        return VAL_INT;
+
+        case KEYWORD_DOUBLE:
+        return VAL_DOUBLE;
+
+        case KEYWORD_STRING:
+        return VAL_STRING;
+
+        case KEYWORD_BOOLEAN:
+        return VAL_BOOLEAN;
+
+        case KEYWORD_UNIT:
+        return VAL_UNIT;
+
+        default:
+        exit(SYNTAX_ERR);
+    }
+}
+
+void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type)
+{
+    sym_data_t inserted_symbol = {.kind = SYM_VAR, .details.var.is_modifiable = varval_buffer->is_modifiable};
+
+    if(varval_buffer->has_type == false)
+    {
+        inserted_symbol.details.var.type = expr_type;
+    }
+    else
+    {
+        if(varval_buffer->type != expr_type)
+        {
+            exit(SEM_ERR_COMP);
+        }
+        inserted_symbol.details.var.type = varval_buffer->type;
+    }
+    if(insert_symbol(symtable, varval_buffer->identifier, &inserted_symbol) == NULL)
+    {
+        exit(INTERN_ERR);
+    }
+    varval_buffer->has_type = false;
+
+}
