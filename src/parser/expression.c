@@ -1,52 +1,19 @@
+#include "expression.h"
 #include "../global_utils/safe_alloc_utils.h"
 #include "../stack/include/stack.h"
 #include "expression_p.h"
-#include "parser_p.h"
 
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
+static int precedence_table[PTAB_SIZE][PTAB_SIZE];
 
-// these are global, because one expression uses
-static stack_t *stack;
-// caller's lookahead token, set by parse_expression(_after_id)
-static token_t *token;
-
-static bool symbol_eq(grammar_symbol_t s1, grammar_symbol_t s2) {
-  if (s1.terminal && s2.terminal) {
-    if (s1.grammar_symbol.token_kw == s2.grammar_symbol.token_kw) {
-      return true;
-    }
-  }
-
-  if (!s1.terminal && !s2.terminal) {
-    if (s1.grammar_symbol.non_terminal == s2.grammar_symbol.non_terminal) {
+static bool symbol_eq(grammar_symbol_t *symbol, token_t *token) {
+  if (symbol->terminal) {
+    if (symbol->grammar_symbol.token_kw == token->type) {
       return true;
     }
   }
 
   return false;
-}
-
-static int match_grammar_symbol(grammar_symbol_t match_symbol) {
-  grammar_symbol_t *stack_symbol = stack_pop(stack);
-  if (stack_symbol == NULL) {
-    exit(SYNTAX_ERR);
-  }
-
-  if (symbol_eq(match_symbol, *stack_symbol)) {
-    free(stack_symbol);
-
-    // todo: don't exit right away, write out every error
-    if (get_next_token(token) != EXIT_SUCCESS) {
-      exit(SCANNER_ERR);
-    };
-
-    grammar_symbol_t to_push = {.grammar_symbol.token_kw = token->type,
-                                .terminal = false};
-    stack_push(stack, allocate_grammar_symbol(to_push));
-
-    return EXIT_SUCCESS;
-  }
-  exit(SYNTAX_ERR);
 }
 
 bool is_terminal(grammar_symbol_t grammar_symbol) {
@@ -62,221 +29,664 @@ static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
 }
 
 /**
- * Parsing rules:
- * multiple_rel_exprs       -> rel_expr multiple_rel_exprs_tail
- * multiple_rel_exprs_tail  -> log_ops rel_expr multiple_rel_exprs_tail | eps
- * rel_expr                 -> expr rel_expr_tail
- * rel_expr_tail            -> rel_ops expr | eps
+ * Parsing Rules:
  *
- * log_ops                  -> TYPE_AND | TYPE_OR
- * rel_ops                  -> TYPE_AND | TYPE_LEQ | TYPE_GT | TYPE_GEQ |
- * TYPE_EQ | TYPE_NEQ
+ * E -> E && E
+ * E -> E || E
+ * E -> !E
  *
- * expr                     -> term term_tail
- * term_tail                -> TYPE_PLUS term term_tail | TYPE_MINUS term
- * term_tail | eps term                     -> unary factor factor_tail
- * factor_tail              -> mult_op factor factor_tail | eps
- * mult_op                  -> TYPE_MUL | TYPE_DIV
- * unary                    -> TYPE_MINUS unary | eps
- * factor                   -> TYPE_LPAREN expr TYPE_RPAREN | TYPE_IDENTIFIER
- * id_or_func | TYPE_INT | TYPE_DOUBLE
+ * E -> E < E
+ * E -> E > E
+ * E -> E <= E
+ * E -> E >= E
+ * E -> E == E
+ * E -> E != E
  *
- * id_or_func               -> func | eps
- * func                     -> TYPE_LPAREN args TYPE_RPAREN
- * args                     -> id args_tail | eps
- * args_tail                -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail | eps
+ * E -> E * E
+ * E -> E / E
+ * E -> E + E
+ * E -> E - E
+ * E -> (E)
+ *
+ * E -> UMINUS E // UMINUS != '-'
+ *
+ * E -> i
+ * E -> () // Unit
+ * E -> E .id
+ *
+ * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
+ * // ID can still be a func_call with no '( params )'
+ * func_call_or_id  -> args_call func_call_or_id | eps
+ * args_call        -> ( args )
+ * args             -> arg args_tail | eps
+ * args_tail        -> , arg args_tail | eps
+ *
+ * arg              -> parse_expression() // recursively
+ * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
 
+// used for 'i' NT in Parsing Rules
 static void init_parse_table() {
-  // expr -> term term_tail
-  parse_table[NT_EXPR][TYPE_LPAREN] = 1;
-  parse_table[NT_EXPR][TYPE_IDENTIFIER] = 1;
-  parse_table[NT_EXPR][TYPE_MINUS] = 1;
-  parse_table[NT_EXPR][TYPE_INT] = 1;
-  parse_table[NT_EXPR][TYPE_DOUBLE] = 1;
+  // i -> ID func_call_or_id
+  parse_table[NT_I][TYPE_IDENTIFIER] = 1;
 
-  // term_tail -> TYPE_PLUS term term_tail
-  parse_table[NT_TERM_TAIL][TYPE_PLUS] = 2;
+  // i -> literal
+  parse_table[NT_I][TYPE_INT] = 2;
+  parse_table[NT_I][TYPE_DOUBLE] = 2;
+  parse_table[NT_I][TYPE_STRING] = 2;
+  parse_table[NT_I][KEYWORD_TRUE] = 2;
+  parse_table[NT_I][KEYWORD_FALSE] = 2;
 
-  // term_tail -> TYPE_MINUS term term_tail
-  parse_table[NT_TERM_TAIL][TYPE_MINUS] = 3;
+  // func_call_or_id -> args_call func_call_or_id
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LPAREN] = 3;
 
-  // term_tail -> eps
-  parse_table[NT_TERM_TAIL][TYPE_RPAREN] = 4;
-  parse_table[NT_TERM_TAIL][TYPE_LF] = 4;
-  parse_table[NT_TERM_TAIL][TYPE_SEMICOLON] = 4;
+  // func_call_or_id -> eps
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_RPAREN] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_PLUS] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MINUS] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_MUL] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DIV] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_OR] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_AND] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LT] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GT] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_GEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_NEQ] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEPERATOR] = 4; // f(a, b)
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DOT] = 4;       // foo().toString
+  // $ add all upcoming tokens EPS RULE!!!
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_LF] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_EOF] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_SEMICOLON] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_DEDENT] = 4;
 
-  // term -> unary factor factor_tail
-  parse_table[NT_TERM][TYPE_LPAREN] = 5;
-  parse_table[NT_TERM][TYPE_IDENTIFIER] = 5;
-  parse_table[NT_TERM][TYPE_MINUS] = 5;
-  parse_table[NT_TERM][TYPE_INT] = 5;
-  parse_table[NT_TERM][TYPE_DOUBLE] = 5;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_DO] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_THEN] = 4;
+  parse_table[NT_FUNC_CALL_OR_ID][KEYWORD_ELSE] = 4;
 
-  // factor_tail -> mult_op factor factor_tail
-  parse_table[NT_FACTOR_TAIL][TYPE_MUL] = 6;
-  parse_table[NT_FACTOR_TAIL][TYPE_DIV] = 6;
+  parse_table[NT_FUNC_CALL_OR_ID][TYPE_IDENTIFIER] = 4; // to, until, by
 
-  // factor_tail -> eps
-  parse_table[NT_FACTOR_TAIL][TYPE_PLUS] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_MINUS] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_RPAREN] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_LF] = 7;
-  parse_table[NT_FACTOR_TAIL][TYPE_SEMICOLON] = 7;
+  // args_call -> ( args )
+  parse_table[NT_ARGS_CALL][TYPE_LPAREN] = 5;
 
-  // mult_op -> TYPE_MUL | TYPE_DIV
-  parse_table[NT_MULT_OP][TYPE_MUL] = 8;
-  parse_table[NT_MULT_OP][TYPE_DIV] = 9;
-
-  // unary -> TYPE_MINUS unary
-  parse_table[NT_UNARY][TYPE_MINUS] = 10;
-
-  // unary -> epsilon
-  parse_table[NT_UNARY][TYPE_LPAREN] = 11;
-  parse_table[NT_UNARY][TYPE_IDENTIFIER] = 11;
-  parse_table[NT_UNARY][TYPE_DOUBLE] = 11;
-  parse_table[NT_UNARY][TYPE_INT] = 11;
-
-  // id_or_func -> func
-  parse_table[NT_ID_OR_FUNC][TYPE_LPAREN] = 12;
-
-  // id_or_func -> eps
-  parse_table[NT_ID_OR_FUNC][TYPE_MUL] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_DIV] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_PLUS] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_MINUS] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_RPAREN] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_LF] = 13;
-  parse_table[NT_ID_OR_FUNC][TYPE_SEMICOLON] = 13;
-
-  // func -> TYPE_LPAREN args TYPE_RPAREN
-  parse_table[NT_FUNC][TYPE_LPAREN] = 14;
-
-  // args -> TYPE_IDENTIFIER args_tail
-  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 15;
+  // args -> arg args_tail
+  parse_table[NT_ARGS][TYPE_IDENTIFIER] = 6;
+  parse_table[NT_ARGS][TYPE_INT] = 6;
+  parse_table[NT_ARGS][TYPE_DOUBLE] = 6;
+  parse_table[NT_ARGS][TYPE_STRING] = 6;
+  parse_table[NT_ARGS][KEYWORD_TRUE] = 6;
+  parse_table[NT_ARGS][KEYWORD_FALSE] = 6;
+  parse_table[NT_ARGS][TYPE_LPAREN] = 6; // Unit | (E)
+  parse_table[NT_ARGS][TYPE_MINUS] = 6;  // foo(-1)
+  parse_table[NT_ARGS][TYPE_NOT] = 6;    // foo(!a)
 
   // args -> eps
-  parse_table[NT_ARGS][TYPE_RPAREN] = 16;
+  parse_table[NT_ARGS][TYPE_RPAREN] = 7;
 
-  // args_tail -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail
-  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 17;
+  // args_tail -> , arg args_tail
+  parse_table[NT_ARGS_TAIL][TYPE_SEPERATOR] = 8;
 
   // args_tail -> eps
-  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 18;
+  parse_table[NT_ARGS_TAIL][TYPE_RPAREN] = 9;
 
-  // factor -> TYPE_LPAREN expr TYPE_RPAREN
-  parse_table[NT_FACTOR][TYPE_LPAREN] = 19;
-  // factor -> TYPE_IDENTIFIER id_or_func
-  parse_table[NT_FACTOR][TYPE_IDENTIFIER] = 20;
-  // factor -> TYPE_INT | TYPE_DOUBLE
-  parse_table[NT_FACTOR][TYPE_INT] = 21;
-  parse_table[NT_FACTOR][TYPE_DOUBLE] = 22;
+  // arg -> ID
+  // call parse_expression(), no NT to push
+
+  // literal -> INT
+  parse_table[NT_LITERAL][TYPE_INT] = 13;
+
+  // literal -> DOUBLE
+  parse_table[NT_LITERAL][TYPE_DOUBLE] = 14;
+
+  // literal -> STRING
+  parse_table[NT_LITERAL][TYPE_STRING] = 15;
+
+  // literal -> TRUE
+  parse_table[NT_LITERAL][KEYWORD_TRUE] = 16;
+
+  // literal -> FALSE
+  parse_table[NT_LITERAL][KEYWORD_FALSE] = 17;
 }
 
-static void apply_production(int production) {
+// used for 'i' NT in Parsing Rules
+static void apply_production(stack_t *stack, int production) {
   switch (production) {
-  case 1: // expr -> term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
+  case 1: // i -> ID func_call_or_id
+    PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
+    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     break;
-  case 2: // term_tail -> TYPE_PLUS term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
-    PUSH_SYMBOL(TYPE_PLUS, true);
+  case 2: // i -> literal
+    PUSH_SYMBOL(NT_LITERAL, false);
     break;
-  case 3: // term_tail -> TYPE_MINUS term term_tail
-    PUSH_SYMBOL(NT_TERM_TAIL, false);
-    PUSH_SYMBOL(NT_TERM, false);
-    PUSH_SYMBOL(TYPE_MINUS, true);
+  case 3: // func_call_or_id -> args_call func_call_or_id
+    PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
+    PUSH_SYMBOL(NT_ARGS_CALL, false);
     break;
-  case 4: // term_tail -> eps
+  case 4: // func_call_or_id -> eps
     break;
-  case 5: // term -> unary factor factor_tail
-    PUSH_SYMBOL(NT_FACTOR_TAIL, false);
-    PUSH_SYMBOL(NT_FACTOR, false);
-    PUSH_SYMBOL(NT_UNARY, false);
-    break;
-  case 6: // factor_tail -> mult_op factor factor_tail
-    PUSH_SYMBOL(NT_FACTOR_TAIL, false);
-    PUSH_SYMBOL(NT_FACTOR, false);
-    PUSH_SYMBOL(NT_MULT_OP, false);
-    break;
-  case 7: // factor_tail -> eps
-    break;
-  case 8: // mult_op -> TYPE_MUL
-    PUSH_SYMBOL(TYPE_MUL, true);
-    break;
-  case 9: // mult_op -> TYPE_DIV
-    PUSH_SYMBOL(TYPE_DIV, true);
-    break;
-  case 10: // unary -> TYPE_MINUS unary
-    PUSH_SYMBOL(NT_UNARY, false);
-    PUSH_SYMBOL(TYPE_MINUS, true);
-    break;
-  case 11: // unary -> eps
-    break;
-  case 12: // id_or_func -> func
-    PUSH_SYMBOL(NT_FUNC, false);
-    break;
-  case 13: // id_or_func -> eps
-    break;
-  case 14: // func -> TYPE_LPAREN args TYPE_RPAREN
+  case 5: // args_call -> ( args )
     PUSH_SYMBOL(TYPE_RPAREN, true);
     PUSH_SYMBOL(NT_ARGS, false);
     PUSH_SYMBOL(TYPE_LPAREN, true);
     break;
-  case 15: // args -> TYPE_IDENTIFIER args_tail
+  case 6: // args -> arg args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
-    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
+    PUSH_SYMBOL(NT_ARG, false);
     break;
-  case 16: // args -> eps
+  case 7: // args -> eps
     break;
-  case 17: // args_tail -> TYPE_SEPERATOR TYPE_IDENTIFIER args_tail
+  case 8: // args_tail -> , arg args_tail
     PUSH_SYMBOL(NT_ARGS_TAIL, false);
-    PUSH_SYMBOL(TYPE_IDENTIFIER, true);
+    PUSH_SYMBOL(NT_ARG, false);
     PUSH_SYMBOL(TYPE_SEPERATOR, true);
     break;
-  case 18: // args_tail -> eps
+  case 9: // args_tail -> eps
     break;
-  case 19: // factor -> TYPE_LPAREN expr TYPE_RPAREN
-    PUSH_SYMBOL(TYPE_RPAREN, true);
-    PUSH_SYMBOL(NT_EXPR, false);
-    PUSH_SYMBOL(TYPE_LPAREN, true);
-    break;
-  case 20: // factor -> TYPE_IDENTIFIER id_or_func
-    PUSH_SYMBOL(NT_ID_OR_FUNC, false);
+  case 10: // arg -> ID
     PUSH_SYMBOL(TYPE_IDENTIFIER, true);
     break;
-  case 21: // factor -> TYPE_INT
+  case 11: // arg -> literal
+    PUSH_SYMBOL(NT_LITERAL, false);
+    break;
+  case 12: // arg -> ( ) // Unit
+    PUSH_SYMBOL(TYPE_RPAREN, true);
+    PUSH_SYMBOL(TYPE_LPAREN, true);
+    break;
+  case 13: // literal -> INT
     PUSH_SYMBOL(TYPE_INT, true);
     break;
-  case 22: // factor -> TYPE_DOUBLE
+  case 14: // literal -> DOUBLE
     PUSH_SYMBOL(TYPE_DOUBLE, true);
     break;
+  case 15: // literal -> STRING
+    PUSH_SYMBOL(TYPE_STRING, true);
+    break;
+  case 16: // literal -> TRUE
+    PUSH_SYMBOL(KEYWORD_TRUE, true);
+    break;
+  case 17: // literal -> FALSE
+    PUSH_SYMBOL(KEYWORD_FALSE, true);
+    break;
   default:
-    exit(SYNTAX_ERR);
+    syntax_error("Expression with wrong format");
     break;
   }
 }
 
-// main loop of the predictive parser: runs until the stack is empty
-static int run_parser(void) {
+static void init_precedence_table() {
+  // i
+  precedence_table[EXTRA_I][EXTRA_DOT_ID] = '>';
+  precedence_table[EXTRA_I][TYPE_RPAREN] = '>';
+  precedence_table[EXTRA_I][TYPE_PLUS] = '>';
+  precedence_table[EXTRA_I][TYPE_MINUS] = '>';
+  precedence_table[EXTRA_I][TYPE_MUL] = '>';
+  precedence_table[EXTRA_I][TYPE_DIV] = '>';
+  precedence_table[EXTRA_I][TYPE_OR] = '>';
+  precedence_table[EXTRA_I][TYPE_AND] = '>';
+  precedence_table[EXTRA_I][TYPE_LT] = '>';
+  precedence_table[EXTRA_I][TYPE_LEQ] = '>';
+  precedence_table[EXTRA_I][TYPE_GT] = '>';
+  precedence_table[EXTRA_I][TYPE_GEQ] = '>';
+  precedence_table[EXTRA_I][TYPE_EQ] = '>';
+  precedence_table[EXTRA_I][TYPE_NEQ] = '>';
+  precedence_table[EXTRA_I][TYPE_NOT] = '>';
+  precedence_table[EXTRA_I][EXTRA_DOLLAR] = '>';
+
+  // .ID
+  precedence_table[EXTRA_DOT_ID][EXTRA_DOT_ID] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_RPAREN] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_PLUS] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_MINUS] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_MUL] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_DIV] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_OR] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_AND] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_LT] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_LEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_GT] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_GEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_EQ] = '>';
+  precedence_table[EXTRA_DOT_ID][TYPE_NEQ] = '>';
+  precedence_table[EXTRA_DOT_ID][EXTRA_DOLLAR] = '>';
+
+  // (
+  precedence_table[TYPE_LPAREN][EXTRA_I] = '<';
+  precedence_table[TYPE_LPAREN][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_RPAREN] = '=';
+  precedence_table[TYPE_LPAREN][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_PLUS] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_MINUS] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_MUL] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_DIV] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_OR] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_AND] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_LT] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_LEQ] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_GT] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_GEQ] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_EQ] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_NEQ] = '<';
+  precedence_table[TYPE_LPAREN][TYPE_NOT] = '<';
+
+  // )
+  precedence_table[TYPE_RPAREN][EXTRA_DOT_ID] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_PLUS] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_MINUS] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_MUL] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_DIV] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_OR] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_AND] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_LT] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_LEQ] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_GT] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_GEQ] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_EQ] = '>';
+  precedence_table[TYPE_RPAREN][TYPE_NEQ] = '>';
+  precedence_table[TYPE_RPAREN][EXTRA_DOLLAR] = '>';
+
+  // u-
+  precedence_table[EXTRA_UMINUS][EXTRA_I] = '<';
+  precedence_table[EXTRA_UMINUS][EXTRA_DOT_ID] = '<';
+  precedence_table[EXTRA_UMINUS][TYPE_LPAREN] = '<';
+  precedence_table[EXTRA_UMINUS][TYPE_RPAREN] = '>';
+  precedence_table[EXTRA_UMINUS][EXTRA_UMINUS] = '<';
+  precedence_table[EXTRA_UMINUS][TYPE_PLUS] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_MINUS] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_MUL] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_DIV] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_OR] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_AND] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_LT] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_LEQ] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_GT] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_GEQ] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_EQ] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_NEQ] = '>';
+  precedence_table[EXTRA_UMINUS][TYPE_NOT] = '<';
+  precedence_table[EXTRA_UMINUS][EXTRA_DOLLAR] = '>';
+
+  // +
+  precedence_table[TYPE_PLUS][EXTRA_I] = '<';
+  precedence_table[TYPE_PLUS][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_PLUS][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_PLUS][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_PLUS][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_PLUS][TYPE_PLUS] = '>';
+  precedence_table[TYPE_PLUS][TYPE_MINUS] = '>';
+  precedence_table[TYPE_PLUS][TYPE_MUL] = '<';
+  precedence_table[TYPE_PLUS][TYPE_DIV] = '<';
+  precedence_table[TYPE_PLUS][TYPE_OR] = '>';
+  precedence_table[TYPE_PLUS][TYPE_AND] = '>';
+  precedence_table[TYPE_PLUS][TYPE_LT] = '>';
+  precedence_table[TYPE_PLUS][TYPE_LEQ] = '>';
+  precedence_table[TYPE_PLUS][TYPE_GT] = '>';
+  precedence_table[TYPE_PLUS][TYPE_GEQ] = '>';
+  precedence_table[TYPE_PLUS][TYPE_EQ] = '>';
+  precedence_table[TYPE_PLUS][TYPE_NEQ] = '>';
+  precedence_table[TYPE_PLUS][TYPE_NOT] = '<';
+  precedence_table[TYPE_PLUS][EXTRA_DOLLAR] = '>';
+
+  // -
+  precedence_table[TYPE_MINUS][EXTRA_I] = '<';
+  precedence_table[TYPE_MINUS][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_MINUS][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_MINUS][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_MINUS][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_MINUS][TYPE_PLUS] = '>';
+  precedence_table[TYPE_MINUS][TYPE_MINUS] = '>';
+  precedence_table[TYPE_MINUS][TYPE_MUL] = '<';
+  precedence_table[TYPE_MINUS][TYPE_DIV] = '<';
+  precedence_table[TYPE_MINUS][TYPE_OR] = '>';
+  precedence_table[TYPE_MINUS][TYPE_AND] = '>';
+  precedence_table[TYPE_MINUS][TYPE_LT] = '>';
+  precedence_table[TYPE_MINUS][TYPE_LEQ] = '>';
+  precedence_table[TYPE_MINUS][TYPE_GT] = '>';
+  precedence_table[TYPE_MINUS][TYPE_GEQ] = '>';
+  precedence_table[TYPE_MINUS][TYPE_EQ] = '>';
+  precedence_table[TYPE_MINUS][TYPE_NEQ] = '>';
+  precedence_table[TYPE_MINUS][TYPE_NOT] = '<';
+  precedence_table[TYPE_MINUS][EXTRA_DOLLAR] = '>';
+
+  // *
+  precedence_table[TYPE_MUL][EXTRA_I] = '<';
+  precedence_table[TYPE_MUL][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_MUL][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_MUL][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_MUL][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_MUL][TYPE_PLUS] = '>';
+  precedence_table[TYPE_MUL][TYPE_MINUS] = '>';
+  precedence_table[TYPE_MUL][TYPE_MUL] = '>';
+  precedence_table[TYPE_MUL][TYPE_DIV] = '>';
+  precedence_table[TYPE_MUL][TYPE_OR] = '>';
+  precedence_table[TYPE_MUL][TYPE_AND] = '>';
+  precedence_table[TYPE_MUL][TYPE_LT] = '>';
+  precedence_table[TYPE_MUL][TYPE_LEQ] = '>';
+  precedence_table[TYPE_MUL][TYPE_GT] = '>';
+  precedence_table[TYPE_MUL][TYPE_GEQ] = '>';
+  precedence_table[TYPE_MUL][TYPE_EQ] = '>';
+  precedence_table[TYPE_MUL][TYPE_NEQ] = '>';
+  precedence_table[TYPE_MUL][TYPE_NOT] = '<';
+  precedence_table[TYPE_MUL][EXTRA_DOLLAR] = '>';
+
+  // /
+  precedence_table[TYPE_DIV][EXTRA_I] = '<';
+  precedence_table[TYPE_DIV][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_DIV][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_DIV][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_DIV][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_DIV][TYPE_PLUS] = '>';
+  precedence_table[TYPE_DIV][TYPE_MINUS] = '>';
+  precedence_table[TYPE_DIV][TYPE_MUL] = '>';
+  precedence_table[TYPE_DIV][TYPE_DIV] = '>';
+  precedence_table[TYPE_DIV][TYPE_OR] = '>';
+  precedence_table[TYPE_DIV][TYPE_AND] = '>';
+  precedence_table[TYPE_DIV][TYPE_LT] = '>';
+  precedence_table[TYPE_DIV][TYPE_LEQ] = '>';
+  precedence_table[TYPE_DIV][TYPE_GT] = '>';
+  precedence_table[TYPE_DIV][TYPE_GEQ] = '>';
+  precedence_table[TYPE_DIV][TYPE_EQ] = '>';
+  precedence_table[TYPE_DIV][TYPE_NEQ] = '>';
+  precedence_table[TYPE_DIV][TYPE_NOT] = '<';
+  precedence_table[TYPE_DIV][EXTRA_DOLLAR] = '>';
+
+  // ||
+  precedence_table[TYPE_OR][EXTRA_I] = '<';
+  precedence_table[TYPE_OR][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_OR][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_OR][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_OR][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_OR][TYPE_PLUS] = '<';
+  precedence_table[TYPE_OR][TYPE_MINUS] = '<';
+  precedence_table[TYPE_OR][TYPE_MUL] = '<';
+  precedence_table[TYPE_OR][TYPE_DIV] = '<';
+  precedence_table[TYPE_OR][TYPE_OR] = '>';
+  precedence_table[TYPE_OR][TYPE_AND] = '<';
+  precedence_table[TYPE_OR][TYPE_LT] = '<';
+  precedence_table[TYPE_OR][TYPE_LEQ] = '<';
+  precedence_table[TYPE_OR][TYPE_GT] = '<';
+  precedence_table[TYPE_OR][TYPE_GEQ] = '<';
+  precedence_table[TYPE_OR][TYPE_EQ] = '<';
+  precedence_table[TYPE_OR][TYPE_NEQ] = '<';
+  precedence_table[TYPE_OR][TYPE_NOT] = '<';
+  precedence_table[TYPE_OR][EXTRA_DOLLAR] = '>';
+
+  // &&
+  precedence_table[TYPE_AND][EXTRA_I] = '<';
+  precedence_table[TYPE_AND][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_AND][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_AND][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_AND][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_AND][TYPE_PLUS] = '<';
+  precedence_table[TYPE_AND][TYPE_MINUS] = '<';
+  precedence_table[TYPE_AND][TYPE_MUL] = '<';
+  precedence_table[TYPE_AND][TYPE_DIV] = '<';
+  precedence_table[TYPE_AND][TYPE_OR] = '>';
+  precedence_table[TYPE_AND][TYPE_AND] = '>';
+  precedence_table[TYPE_AND][TYPE_LT] = '<';
+  precedence_table[TYPE_AND][TYPE_LEQ] = '<';
+  precedence_table[TYPE_AND][TYPE_GT] = '<';
+  precedence_table[TYPE_AND][TYPE_GEQ] = '<';
+  precedence_table[TYPE_AND][TYPE_EQ] = '<';
+  precedence_table[TYPE_AND][TYPE_NEQ] = '<';
+  precedence_table[TYPE_AND][TYPE_NOT] = '<';
+  precedence_table[TYPE_AND][EXTRA_DOLLAR] = '>';
+
+  // <
+  precedence_table[TYPE_LT][EXTRA_I] = '<';
+  precedence_table[TYPE_LT][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_LT][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_LT][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_LT][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_LT][TYPE_PLUS] = '<';
+  precedence_table[TYPE_LT][TYPE_MINUS] = '<';
+  precedence_table[TYPE_LT][TYPE_MUL] = '<';
+  precedence_table[TYPE_LT][TYPE_DIV] = '<';
+  precedence_table[TYPE_LT][TYPE_OR] = '>';
+  precedence_table[TYPE_LT][TYPE_AND] = '>';
+  precedence_table[TYPE_LT][TYPE_EQ] = '>';
+  precedence_table[TYPE_LT][TYPE_NEQ] = '>';
+  precedence_table[TYPE_LT][TYPE_NOT] = '<';
+  precedence_table[TYPE_LT][EXTRA_DOLLAR] = '>';
+
+  // <=
+  precedence_table[TYPE_LEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_LEQ][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_LEQ][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_LEQ][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_LEQ][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_LEQ][TYPE_PLUS] = '<';
+  precedence_table[TYPE_LEQ][TYPE_MINUS] = '<';
+  precedence_table[TYPE_LEQ][TYPE_MUL] = '<';
+  precedence_table[TYPE_LEQ][TYPE_DIV] = '<';
+  precedence_table[TYPE_LEQ][TYPE_OR] = '>';
+  precedence_table[TYPE_LEQ][TYPE_AND] = '>';
+  precedence_table[TYPE_LEQ][TYPE_EQ] = '>';
+  precedence_table[TYPE_LEQ][TYPE_NEQ] = '>';
+  precedence_table[TYPE_LEQ][TYPE_NOT] = '<';
+  precedence_table[TYPE_LEQ][EXTRA_DOLLAR] = '>';
+
+  // >
+  precedence_table[TYPE_GT][EXTRA_I] = '<';
+  precedence_table[TYPE_GT][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_GT][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_GT][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_GT][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_GT][TYPE_PLUS] = '<';
+  precedence_table[TYPE_GT][TYPE_MINUS] = '<';
+  precedence_table[TYPE_GT][TYPE_MUL] = '<';
+  precedence_table[TYPE_GT][TYPE_DIV] = '<';
+  precedence_table[TYPE_GT][TYPE_OR] = '>';
+  precedence_table[TYPE_GT][TYPE_AND] = '>';
+  precedence_table[TYPE_GT][TYPE_EQ] = '>';
+  precedence_table[TYPE_GT][TYPE_NEQ] = '>';
+  precedence_table[TYPE_GT][TYPE_NOT] = '<';
+  precedence_table[TYPE_GT][EXTRA_DOLLAR] = '>';
+
+  // >=
+  precedence_table[TYPE_GEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_GEQ][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_GEQ][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_GEQ][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_GEQ][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_GEQ][TYPE_PLUS] = '<';
+  precedence_table[TYPE_GEQ][TYPE_MINUS] = '<';
+  precedence_table[TYPE_GEQ][TYPE_MUL] = '<';
+  precedence_table[TYPE_GEQ][TYPE_DIV] = '<';
+  precedence_table[TYPE_GEQ][TYPE_OR] = '>';
+  precedence_table[TYPE_GEQ][TYPE_AND] = '>';
+  precedence_table[TYPE_GEQ][TYPE_EQ] = '>';
+  precedence_table[TYPE_GEQ][TYPE_NEQ] = '>';
+  precedence_table[TYPE_GEQ][TYPE_NOT] = '<';
+  precedence_table[TYPE_GEQ][EXTRA_DOLLAR] = '>';
+
+  // eq
+  precedence_table[TYPE_EQ][EXTRA_I] = '<';
+  precedence_table[TYPE_EQ][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_EQ][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_EQ][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_EQ][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_EQ][TYPE_PLUS] = '<';
+  precedence_table[TYPE_EQ][TYPE_MINUS] = '<';
+  precedence_table[TYPE_EQ][TYPE_MUL] = '<';
+  precedence_table[TYPE_EQ][TYPE_DIV] = '<';
+  precedence_table[TYPE_EQ][TYPE_OR] = '>';
+  precedence_table[TYPE_EQ][TYPE_AND] = '>';
+  precedence_table[TYPE_EQ][TYPE_LT] = '<';
+  precedence_table[TYPE_EQ][TYPE_LEQ] = '<';
+  precedence_table[TYPE_EQ][TYPE_GT] = '<';
+  precedence_table[TYPE_EQ][TYPE_GEQ] = '<';
+  precedence_table[TYPE_EQ][TYPE_NOT] = '<';
+  precedence_table[TYPE_EQ][EXTRA_DOLLAR] = '>';
+
+  // !=
+  precedence_table[TYPE_NEQ][EXTRA_I] = '<';
+  precedence_table[TYPE_NEQ][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_NEQ][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_NEQ][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_NEQ][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_NEQ][TYPE_PLUS] = '<';
+  precedence_table[TYPE_NEQ][TYPE_MINUS] = '<';
+  precedence_table[TYPE_NEQ][TYPE_MUL] = '<';
+  precedence_table[TYPE_NEQ][TYPE_DIV] = '<';
+  precedence_table[TYPE_NEQ][TYPE_OR] = '>';
+  precedence_table[TYPE_NEQ][TYPE_AND] = '>';
+  precedence_table[TYPE_NEQ][TYPE_LT] = '<';
+  precedence_table[TYPE_NEQ][TYPE_LEQ] = '<';
+  precedence_table[TYPE_NEQ][TYPE_GT] = '<';
+  precedence_table[TYPE_NEQ][TYPE_GEQ] = '<';
+  precedence_table[TYPE_NEQ][TYPE_NOT] = '<';
+  precedence_table[TYPE_NEQ][EXTRA_DOLLAR] = '>';
+
+  // !
+  precedence_table[TYPE_NOT][EXTRA_I] = '<';
+  precedence_table[TYPE_NOT][EXTRA_DOT_ID] = '<';
+  precedence_table[TYPE_NOT][TYPE_LPAREN] = '<';
+  precedence_table[TYPE_NOT][TYPE_RPAREN] = '>';
+  precedence_table[TYPE_NOT][EXTRA_UMINUS] = '<';
+  precedence_table[TYPE_NOT][TYPE_PLUS] = '>';
+  precedence_table[TYPE_NOT][TYPE_MINUS] = '>';
+  precedence_table[TYPE_NOT][TYPE_MUL] = '>';
+  precedence_table[TYPE_NOT][TYPE_DIV] = '>';
+  precedence_table[TYPE_NOT][TYPE_OR] = '>';
+  precedence_table[TYPE_NOT][TYPE_AND] = '>';
+  precedence_table[TYPE_NOT][TYPE_LT] = '>';
+  precedence_table[TYPE_NOT][TYPE_LEQ] = '>';
+  precedence_table[TYPE_NOT][TYPE_GT] = '>';
+  precedence_table[TYPE_NOT][TYPE_GEQ] = '>';
+  precedence_table[TYPE_NOT][TYPE_EQ] = '>';
+  precedence_table[TYPE_NOT][TYPE_NEQ] = '>';
+  precedence_table[TYPE_NOT][TYPE_NOT] = '<';
+  precedence_table[TYPE_NOT][EXTRA_DOLLAR] = '>';
+
+  // $
+  precedence_table[EXTRA_DOLLAR][EXTRA_I] = '<';
+  precedence_table[EXTRA_DOLLAR][EXTRA_DOT_ID] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_LPAREN] = '<';
+  precedence_table[EXTRA_DOLLAR][EXTRA_UMINUS] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_PLUS] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_MINUS] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_MUL] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_DIV] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_OR] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_AND] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_LT] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_LEQ] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_GT] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_GEQ] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_EQ] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_NEQ] = '<';
+  precedence_table[EXTRA_DOLLAR][TYPE_NOT] = '<';
+}
+
+// TODO: {to, until, by} can be ID if not in for loop
+static int remap_next_token(grammar_symbol_t *prev_symbol,
+                            token_t *next_token) {
+  if (next_token->type == TYPE_IDENTIFIER) {
+    char *id_string = next_token->att.string;
+    if (strcmp(id_string, "to") == 0 || strcmp(id_string, "until") == 0 ||
+        strcmp(id_string, "by") == 0) {
+      return (int)EXTRA_DOLLAR;
+    } else {
+      return (int)EXTRA_I;
+    }
+  }
+
+  switch (next_token->type) {
+  case TYPE_INT:
+  case TYPE_STRING:
+  case TYPE_DOUBLE:
+  case KEYWORD_TRUE:
+  case KEYWORD_FALSE:
+    return (int)EXTRA_I;
+  case TYPE_LF:
+  case TYPE_EOF:
+  case TYPE_SEMICOLON:
+  case TYPE_DEDENT:
+  case KEYWORD_DO:
+  case KEYWORD_THEN:
+  case KEYWORD_ELSE:
+  case TYPE_SEPERATOR: // foo(foo()','foo())
+    return (int)EXTRA_DOLLAR;
+  case TYPE_MINUS:
+    if (prev_symbol->terminal &&
+        (prev_symbol->grammar_symbol.token_kw == TYPE_LPAREN ||
+         prev_symbol->grammar_symbol.extra_token == EXTRA_DOLLAR ||
+         prev_symbol->grammar_symbol.extra_token == EXTRA_UMINUS ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_MINUS ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_PLUS ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_MUL ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_DIV ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_OR ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_AND ||
+
+         prev_symbol->grammar_symbol.token_kw == TYPE_LT ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_LEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_GT ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_GEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_EQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_NEQ ||
+         prev_symbol->grammar_symbol.token_kw == TYPE_NOT)) {
+      return (int)EXTRA_UMINUS;
+    } else {
+      return (int)TYPE_MINUS;
+    }
+  case TYPE_DOT:
+    return (int)EXTRA_DOT_ID;
+  default:
+    return next_token->type;
+  }
+}
+
+// main loop of the predictive 'i' parser: runs until the stack is empty
+/**
+ * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
+ * // ID can still be a func_call with no '( params )'
+ * func_call_or_id  -> args_call func_call_or_id | eps
+ * args_call        -> ( args )
+ * args             -> arg args_tail | eps
+ * args_tail        -> , arg args_tail | eps
+ *
+ * arg              -> parse_expression() // recursively
+ * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
+ */
+static int run_i_parser(token_t *next_token) {
+  stack_t *stack = stack_init(STACK_INIT_CAPACITY);
+
+  PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
+  PUSH_SYMBOL(next_token->type, true); // ID
+
   while (stack_stored_cnt(stack) != 0) {
-    grammar_symbol_t *symbol = stack_get_top(stack);
+    grammar_symbol_t *symbol = stack_pop(stack);
+
+    if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
+      parse_expression(next_token); // foo(goo(expression)) - recursively
+      continue;
+    }
 
     if (symbol->terminal) {
-      match_grammar_symbol(*symbol);
-    } else if (!symbol->terminal) {
-      int rule = parse_table[symbol->grammar_symbol.non_terminal][token->type];
-
-      if (rule == NO_RULE) {
-        exit(SYNTAX_ERR);
+      if (!symbol_eq(symbol, next_token)) {
+        syntax_error("Expression wrong format");
       }
-      stack_pop(stack);
-      apply_production(rule);
+      int rc = get_next_token(next_token);
+      if (rc != EXIT_SUCCESS) { // TODO: new syntax_error func
+        exit(rc);
+      }
+    } else if (!symbol->terminal) {
+      int rule =
+          parse_table[symbol->grammar_symbol.non_terminal][next_token->type];
+      if (rule == NO_RULE) {
+        syntax_error("Expression wrong format");
+      }
+
+      apply_production(stack, rule);
     } else {
-      exit(SYNTAX_ERR);
-      // syntax error message
+      syntax_error("Expression wrong format");
     }
   }
 
@@ -284,38 +694,337 @@ static int run_parser(void) {
   return EXIT_SUCCESS;
 }
 
-int parse_expression(token_t *next_token) {
-  token = next_token;
-  init_parse_table();
-  stack = stack_init(STACK_INIT_CAPACITY);
+// todo: refactor, don't pop in advance, cleaner
+static void pop_all_and_push_e_helper(stack_t *stack) {
+  grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
+  if (!tmp->terminal) {
+    syntax_error("Expression wrong format");
+  } // we have a terminal
+  switch (tmp->grammar_symbol.token_kw) {
+  case TYPE_AND:
+  case TYPE_OR:
+  case TYPE_LT:
+  case TYPE_GT:
+  case TYPE_LEQ:
+  case TYPE_GEQ:
+  case TYPE_EQ:
+  case TYPE_NEQ:
 
-  grammar_symbol_t expression = {.grammar_symbol.non_terminal = NT_EXPR,
-                                 .terminal = false};
-  // TODO
-  // make stack that copies grammar_symbol_t, not pointers
-  stack_push(stack, allocate_grammar_symbol(expression));
+  case TYPE_MUL:
+  case TYPE_DIV:
+  case TYPE_PLUS:
+  case TYPE_MINUS:
+    // terminal okay
+    break;
+  default:
+    syntax_error("Expression wrong format");
+  }
 
-  return run_parser();
+  // tmp != E
+  tmp = stack_pop(stack); // pop E
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
+    syntax_error("Expression wrong format");
+  }
+
+  // tmp != '<'
+  tmp = stack_pop(stack);
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  }
+
+  // push E
+  PUSH_SYMBOL(EXTRA_E, false);
 }
-// Same as parse_expression(), but the caller (parser.c) has already consumed
-// the first token of the expression, which was a TYPE_IDENTIFIER; *next_token
-// is the token after it.
-//
-// Instead of NT_EXPR, the stack gets what is left of
-//   expr -> term term_tail  ->  unary factor factor_tail term_tail
-//   factor -> TYPE_IDENTIFIER id_or_func
-// after the identifier: id_or_func factor_tail term_tail
-// (pushed in reverse order, id_or_func is on top).
-// Whenever a nonterminal is added above term_tail in the grammar (relational
-// operators ...), its tail belongs here under NT_TERM_TAIL.
-int parse_expression_after_id(token_t *next_token) {
-  token = next_token;
+
+static void not_pop_and_push_helper(stack_t *stack) {
+  grammar_symbol_t *tmp = stack_pop(stack); // pop '!'
+  // tmp != '!'
+  if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_NOT)) {
+    syntax_error("Expression wrong format");
+  }
+
+  tmp = stack_pop(stack); // pop '<'
+  // tmp != '<'
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  }
+  PUSH_SYMBOL(EXTRA_E, false);
+}
+
+static void parens_pop_and_push_helper(stack_t *stack) {
+  grammar_symbol_t *tmp = stack_pop(stack); // pop
+
+  // ( E ) // tmp == E
+  if (!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E) {
+    tmp = stack_pop(stack);
+    // tmp != (
+    if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
+      syntax_error("Expression wrong format");
+    }
+    tmp = stack_pop(stack);
+    // tmp != '<'
+    if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+      syntax_error("Expression wrong format");
+    } // we cleared "<(E)>", now push E
+    PUSH_SYMBOL(EXTRA_E, false);
+
+    // () Unit // tmp == (
+  } else if (tmp->terminal &&
+             (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
+    tmp = stack_pop(stack);
+    // tmp != '<'
+    if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+      syntax_error("Expression wrong format");
+    } // we cleared "<()>"
+    PUSH_SYMBOL(EXTRA_E, false);
+  }
+}
+
+static void extra_dot_id_pop_and_push_helper(stack_t *stack) {
+  grammar_symbol_t *tmp = stack_get_top(stack);
+
+  tmp = stack_pop(stack);
+  // E -> 'E' .id check
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
+    syntax_error("Expression wrong format");
+  }
+
+  tmp = stack_pop(stack);
+  // tmp != '<'
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  } // we cleared < E .id >
+
+  PUSH_SYMBOL(EXTRA_E, false);
+}
+
+static void apply_parsing_rule(stack_t *stack) {
+  grammar_symbol_t *symbol = stack_pop(stack);
+  grammar_symbol_t *tmp;
+
+  if (symbol->terminal) {
+    switch ((int)symbol->grammar_symbol.token_kw) {
+    case EXTRA_I: // E -> i
+      // tmp == '<'
+      tmp = stack_pop(stack);
+      if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        syntax_error("Expression wrong format");
+      }
+      PUSH_SYMBOL(EXTRA_E, false);
+      break;
+    case TYPE_RPAREN: // ( E ) | ()
+      parens_pop_and_push_helper(stack);
+      break;
+    case EXTRA_DOT_ID: // E -> E .id
+      extra_dot_id_pop_and_push_helper(stack);
+      break;
+    default:
+      syntax_error("Expression wrong format");
+    }
+  } else { // !symbol->terminal
+    // E -> E op E | uop E
+    // if E op 'E' not on the top, error
+    if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
+      syntax_error("Expression wrong format");
+    } else {                      // E on the top
+      tmp = stack_get_top(stack); // get op: E 'op' E
+
+      if (!tmp->terminal) {
+        syntax_error("Expression wrong format");
+      } // we have a non-terminal E
+
+      switch ((int)tmp->grammar_symbol.token_kw) // determine second symbol
+      {
+      // LOGICAL
+      case TYPE_NOT: // !E
+        not_pop_and_push_helper(stack);
+        break;
+      case TYPE_AND: // E && E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_OR: // E || E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_LT: // E < E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_GT: // E > E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_LEQ: // E <= E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_GEQ: // E >= E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_EQ: // E == E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_NEQ: // E != E
+        pop_all_and_push_e_helper(stack);
+        break;
+
+      // ARITHMETIC
+      case TYPE_MUL: // E * E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_DIV: // E / E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_PLUS: // E + E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case TYPE_MINUS: // E - E
+        pop_all_and_push_e_helper(stack);
+        break;
+      case EXTRA_UMINUS:        // UMINUS E
+        tmp = stack_pop(stack); // pop UMINUS
+        // tmp != UMINUS
+        if (!(tmp->terminal &&
+              tmp->grammar_symbol.extra_token == EXTRA_UMINUS)) {
+          syntax_error("Expression wrong format");
+        }
+
+        tmp = stack_pop(stack); // pop <
+        // tmp != <
+        if (!(!tmp->terminal &&
+              tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+          syntax_error("Expression wrong format");
+        }
+        PUSH_SYMBOL(EXTRA_E, false); // < UMINUS E -> E
+        break;
+      default:
+        syntax_error("Expression wrong format");
+        break;
+      }
+    }
+  }
+}
+
+static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
+  stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
+
+  if (prec_symbol == '=') { // we don't push '<' on stack
+    return;
+  } else if (prec_symbol == '<') { // push '<' after last terminal
+    grammar_symbol_t *cur_symbol = stack_get_top(stack);
+    // push until terminal or $ on top
+    while (stack_stored_cnt(stack) != 0 && !cur_symbol->terminal) {
+      stack_push(tmp_stack, stack_pop(stack));
+      cur_symbol = stack_get_top(stack);
+    }
+    PUSH_SYMBOL(EXTRA_LSTOP, false); // push to *stack
+    while (stack_stored_cnt(tmp_stack) != 0) {
+      stack_push(stack, stack_pop(tmp_stack));
+    }
+  }
+}
+
+static int get_top_terminal_token(stack_t *stack) {
+  stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
+  int to_return = EXTRA_DOLLAR;
+
+  while (stack_stored_cnt(stack) != 0) {
+    grammar_symbol_t *gs = stack_get_top(stack);
+    if (gs->terminal) {
+      to_return = gs->grammar_symbol.token_kw;
+      break;
+    }
+    stack_push(tmp_stack, stack_pop(stack));
+  }
+  while (stack_stored_cnt(tmp_stack) != 0) {
+    stack_push(stack, stack_pop(tmp_stack));
+  }
+
+  return to_return;
+}
+
+// TODO: syntax_error function reformat
+static int run_precedence_parser(stack_t *stack, token_t *next_token) {
+  grammar_symbol_t prev_symbol = {
+      // used for determining UMINUS / MINUS
+      .terminal = true, // UMINUS if prev_symbol == $ | ) |
+      .grammar_symbol.extra_token =
+          EXTRA_DOLLAR, // remap_next_token() function handles it
+  };
+  int precedence_symbol =
+      precedence_table[get_top_terminal_token(stack)]
+                      [remap_next_token(&prev_symbol, next_token)];
+
+  // while Parsing Rule exists ('<' || '=' || '>')
+  while (precedence_symbol != 0) {
+    if (precedence_symbol == '<' || precedence_symbol == '=') {
+      push_precedence_symbol(stack, precedence_symbol);
+      PUSH_SYMBOL(remap_next_token(&prev_symbol, next_token), true);
+
+      // next token == foo() || id &&
+      // next token != "to" | "until" | "by"
+      if (remap_next_token(&prev_symbol, next_token) == EXTRA_I) {
+        run_i_parser(next_token); // LL parsing for id
+
+        prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
+        prev_symbol.grammar_symbol.extra_token = EXTRA_I;
+      } else if (remap_next_token(&prev_symbol, next_token) == EXTRA_DOT_ID) {
+        int rc;
+        if ((rc = get_next_token(next_token)) != EXIT_SUCCESS) {
+          exit(rc);
+        } // next token loaded, check if it is ID
+        if (next_token->type != TYPE_IDENTIFIER) {
+          syntax_error("Expression wrong format");
+        } // it is ID, we can call i_parser normally
+        run_i_parser(next_token);
+
+        prev_symbol.terminal = true;
+        prev_symbol.grammar_symbol.extra_token = EXTRA_DOT_ID;
+      } else {                       // get next token without LL parsing for id
+        prev_symbol.terminal = true; // save prev_symbol before get_next_token()
+        prev_symbol.grammar_symbol.token_kw =
+            remap_next_token(&prev_symbol, next_token);
+
+        int rc = get_next_token(next_token);
+        if (rc != EXIT_SUCCESS) {
+          if (rc == SYNTAX_ERR) {
+            syntax_error("Expression wrong format");
+          }
+          exit(rc);
+        }
+      }
+    } else { // '>'
+      apply_parsing_rule(stack);
+
+      prev_symbol.terminal = false; // prev_symbol must be E - reduction
+      prev_symbol.grammar_symbol.extra_token = EXTRA_E;
+    }
+
+    precedence_symbol =
+        precedence_table[get_top_terminal_token(stack)]
+                        [remap_next_token(&prev_symbol, next_token)];
+  }
+
+  int rc = parse_check(stack);
+  if (rc != EXIT_SUCCESS) {
+    syntax_error("Expression wrong format");
+  }
+  return rc;
+}
+
+static int parse_check(stack_t *stack) {
+  if (stack_stored_cnt(stack) != 1) {
+    return EXIT_FAILURE;
+  }
+
+  grammar_symbol_t *tmp = stack_pop(stack);
+  if (!(!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E)) {
+    return EXIT_FAILURE;
+  }
+
+  return EXIT_SUCCESS;
+}
+
+int parse_expression(token_t *next_token) {
   init_parse_table();
-  stack = stack_init(STACK_INIT_CAPACITY);
+  init_precedence_table();
+  stack_t *stack = stack_init(STACK_INIT_CAPACITY);
 
-  PUSH_SYMBOL(NT_TERM_TAIL, false);
-  PUSH_SYMBOL(NT_FACTOR_TAIL, false);
-  PUSH_SYMBOL(NT_ID_OR_FUNC, false);
-
-  return run_parser();
+  return run_precedence_parser(stack, next_token);
 }

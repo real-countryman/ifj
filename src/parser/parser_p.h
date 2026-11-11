@@ -4,10 +4,9 @@
 #include "../scanner.h"
 #include "expression.h" // int parse_expression(void), defined in expression.c
 #include "parser.h"
+#include "parser_expr_shared.h"
 
 extern token_t next_token;
-
-static void syntax_error(const char *msg);
 
 static void match(TokenTypeKeyword token, token_t *next_token);
 
