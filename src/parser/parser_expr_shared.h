@@ -3,4 +3,4 @@
 
 void syntax_error(const char *msg);
 
-#endif PARSER_EXPR_SHARED_H__
+#endif

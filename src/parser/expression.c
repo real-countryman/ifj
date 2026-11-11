@@ -1,7 +1,7 @@
+#include "expression.h"
 #include "../global_utils/safe_alloc_utils.h"
 #include "../stack/include/stack.h"
 #include "expression_p.h"
-#include "parser_p.h"
 
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
 static int precedence_table[PTAB_SIZE][PTAB_SIZE];
