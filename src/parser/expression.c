@@ -19,6 +19,15 @@ static postfix_t *init_postfix_tokens(int init_token_cnt) {
   return postfix_tokens;
 }
 
+static val_type_t get_type_from_previous_term(postfix_t *output) {
+  for (int i = output->token_cnt - 1; i >= 0; i--) {
+    if (output->expr_type != UNKNOWN) {
+      return output->expr_type;
+    }
+  }
+  return UNKNOWN;
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -27,6 +36,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
 
     output->token_cap *= 2;
   }
+
   output->tokens[output->token_cnt].token = gs->token;
   switch (gs->token.type)
   {
@@ -86,7 +96,11 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     default:
       break;
     }
-  break;
+    break;
+  case TYPE_PLUS:
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
+    break;
   default:
     break;
   }
@@ -1007,7 +1021,11 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
         pop_all_and_push_e_helper(stack);
         break;
       case TYPE_PLUS: // E + E
+        tmp = stack_get_top(stack);
+
         pop_all_and_push_e_helper(stack);
+
+        add_token_to_output(output, tmp);
         break;
       case TYPE_MINUS: // E - E
         pop_all_and_push_e_helper(stack);
