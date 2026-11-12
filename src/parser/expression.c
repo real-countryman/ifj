@@ -945,7 +945,10 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
     case TYPE_RPAREN: // ( E ) | ()
       parens_pop_and_push_helper(stack);
 
-      add_token_to_output(output, symbol);
+      tmp = stack_get_top(stack);
+      if (tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
+        add_token_to_output(output, symbol);
+      }
       break;
     case EXTRA_DOT_ID: // E -> E .id
       extra_dot_id_pop_and_push_helper(stack);
