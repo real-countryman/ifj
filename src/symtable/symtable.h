@@ -70,15 +70,15 @@ typedef struct
 typedef struct
 {
     char* identifier;
-    val_type_t return_val;
-    parameter_t* parameters;
-}temp_func_symbol_t;
-
+    val_type_t type;
+}parameter_t;
 typedef struct
 {
     char* identifier;
-    val_type_t type;
-}parameter_t;
+    val_type_t return_val;
+    parameter_t* parameters;
+    int param_count;
+}temp_func_symbol_t;
 /**
  * @brief Initializes a symtable structure
  * @note Note that symtable is initialized with one scope already (global)
