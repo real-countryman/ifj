@@ -56,6 +56,12 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
     break;
+  case TYPE_RPAREN:
+    output->expr_type = VAL_UNIT;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_UNIT;
+    output->tokens[output->token_cnt].token.type = TYPE_UNIT;
+    break;
   default:
     // lookup in symtable
     break;
@@ -914,6 +920,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
       break;
     case TYPE_RPAREN: // ( E ) | ()
       parens_pop_and_push_helper(stack);
+
+      add_token_to_output(output, symbol);
       break;
     case EXTRA_DOT_ID: // E -> E .id
       extra_dot_id_pop_and_push_helper(stack);
