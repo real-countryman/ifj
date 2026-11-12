@@ -308,9 +308,8 @@ static void apply_production(stack_t *stack, int production) {
     break;
   case 7: // args -> eps
     break;
-  case 8: // args_tail -> , arg args_tail
-    push_symbol(stack, NT_ARGS_TAIL, false);
-    push_symbol(stack, NT_ARG, false);
+  case 8: // args_tail -> , args (args may be eps => trailing comma)
+    push_symbol(stack, NT_ARGS, false);
     push_symbol(stack, TYPE_SEPERATOR, true);
     break;
   case 9: // args_tail -> eps
@@ -817,9 +816,14 @@ static int run_i_parser(token_t *next_token, token_t **lookahead_token) {
       if (!symbol_eq(symbol, next_token)) {
         syntax_error("Expression wrong format");
       }
+      bool was_comma = (symbol->grammar_symbol.token_kw == TYPE_SEPERATOR);
       int rc = get_next_token_lookahead(next_token, lookahead_token);
       if (rc != EXIT_SUCCESS) { // TODO: new syntax_error func
         exit(rc);
+      }
+      // trailing comma needs a LF before ')'
+      if (was_comma && next_token->type == TYPE_RPAREN && !next_token->nl_before) {
+        syntax_error("Trailing comma requires a line break before ')'");
       }
     } else if (!symbol->terminal) {
       int rule =
