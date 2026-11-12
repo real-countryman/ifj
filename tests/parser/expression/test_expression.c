@@ -4,7 +4,8 @@
  *        parse_expression() from src/parser/expression.h.
  *
  * Contract under test (expression.h + IFJ26 specification):
- *     int parse_expression(token_t *next_token, token_t *lookahead_token);
+ *     int parse_expression(token_t *next_token, token_t *lookahead_token,
+ *                          postfix_t *output);
  *   - on entry, *next_token already holds the first token of the expression
  *     (the caller fetched it),
  *   - lookahead_token is NULL, or the token right after *next_token that the
@@ -138,6 +139,7 @@ static token_t cur; /* the caller's lookahead token */
 /* the second token, when the caller already read it (see give_two) */
 static token_t second;
 static token_t *second_ptr; /* &second or NULL */
+static postfix_t out; /* postfix output (not checked here) */
 
 static const char *tok_name(TokenType t) {
   switch (t) {
@@ -181,7 +183,7 @@ static void prime(void) {
 /* parse one expression and check it stopped on `follow` without reading
  * anything after it */
 static void parse_and_expect_stop(const token_t *follow) {
-  int rc = parse_expression(&cur, second_ptr);
+  int rc = parse_expression(&cur, second_ptr, &out);
   ck_assert_int_eq(rc, EXIT_SUCCESS);
   ck_assert_msg(cur.type == follow->type,
                 "expression ended on %s (%d), expected %s (%d)",
@@ -204,7 +206,7 @@ static void expect_ok(const token_t *follow) {
 
 /* parse; the test is registered as an exit test, so returning is a failure */
 static void parse_and_expect_exit(void) {
-  parse_expression(&cur, second_ptr);
+  parse_expression(&cur, second_ptr, &out);
   ck_abort_msg("parse_expression returned instead of ending the program "
                "(stopped on %s)",
                tok_name(cur.type));
@@ -618,7 +620,7 @@ START_TEST(two_expressions_in_a_row) {
   PUSH(ID("a"), ADD, ID("b"), lf, ID("c"), MUL, LP, ID("d"), SUB, N(1), RP,
        lf, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL, &out), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS); /* skip LF */
   parse_and_expect_stop(&lf);
@@ -640,7 +642,7 @@ START_TEST(many_expressions_in_a_row) {
   PUSH(SENTINEL);
   prime();
   for (int i = 0; i < ROUNDS; i++) {
-    ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
+    ck_assert_int_eq(parse_expression(&cur, NULL, &out), EXIT_SUCCESS);
     ck_assert_msg(cur.type == TYPE_SEMICOLON,
                   "round %d ended on %s instead of ';'", i, tok_name(cur.type));
     if (i + 1 < ROUNDS)
@@ -654,10 +656,10 @@ END_TEST
 START_TEST(error_after_successful_parse) {
   PUSH(ID("a"), ADD, ID("b"), LF, ID("c"), MUL, LF, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL, &out), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS);
-  parse_expression(&cur, NULL);
+  parse_expression(&cur, NULL, &out);
   ck_abort_msg("second expression 'c *' was accepted");
 }
 END_TEST
@@ -666,7 +668,7 @@ END_TEST
 START_TEST(token_count_is_exact) {
   PUSH(ID("a"), ADD, LP, ID("b"), MUL, N(2), RP, LF, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL, &out), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   /* 7 expression tokens + the follow token */
   ck_assert_uint_eq(mock_calls(), 8);
@@ -802,7 +804,7 @@ START_TEST(la_then_plain_expression) {
   token_t lf = LF;
   PUSH(N(1), lf, ID("c"), MUL, N(3), lf, SENTINEL);
   give_two(ID("a"), ADD);
-  ck_assert_int_eq(parse_expression(&cur, &second), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, &second, &out), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS); /* skip LF */
   second_ptr = NULL;
@@ -815,7 +817,7 @@ START_TEST(la_twice_in_a_row) {
   token_t lf = LF;
   PUSH(N(1), lf, /* second statement: */ ID("y"), RP, lf, SENTINEL);
   give_two(ID("a"), ADD);
-  ck_assert_int_eq(parse_expression(&cur, &second), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, &second, &out), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   give_two(ID("print"), LP);
   parse_and_expect_stop(&lf);

@@ -4,18 +4,33 @@
 #include "../scanner.h"
 #include "../symtable/symtable.h"
 
-typedef enum extra_attribute {
+typedef enum identifier_type {
   LITERAL,
   FUNC,
   EXTKW,
   VALMEM,
-  IMPLICIT_INT_CONVERSION,
-  UMINUS,
-} extra_attribute_t;
+} IDENTIFIER_TYPE_T;
 
+/**
+ * One item of the postfix output.
+ *  token               literal / identifier / operator token (no parens);
+ *                      the Unit literal () is a TYPE_UNIT token
+ *  identifier_type     LITERAL for literals and variables, FUNC for a call
+ *                      (its arguments are the items before it), VALMEM for a
+ *                      member like .length (receiver is the item before it)
+ *  type                result type of this item (codegen: IDIV vs DIV,
+ *                      ADD vs CONCAT, 0 vs 0.0 for unary minus, ...)
+ *  impl_int_conversion after evaluating this item, convert the Int on top of
+ *                      the stack to Double (INT2FLOAT); set on the last item
+ *                      of the Int operand, so `type` stays VAL_INT
+ *  uminus              TYPE_MINUS item that is unary (one operand)
+ */
 typedef struct symtable_token {
   token_t token;
-  sym_data_t extra_attribute;
+  IDENTIFIER_TYPE_T identifier_type;
+  val_type_t type;
+  bool impl_int_conversion;
+  bool uminus;
 } symtable_token_t;
 
 typedef struct postfix {

@@ -13,11 +13,11 @@
  *
  * Expectations on the items:
  *   - parentheses never appear in the postfix,
- *   - literals keep their token (type + attribute) and have extra_att LITERAL,
+ *   - literals keep their token (type + attribute) and have identifier_type LITERAL,
  *   - binary operators keep their token type (TYPE_PLUS, TYPE_LT, ...),
- *   - unary minus is a TYPE_MINUS token with extra_att UMINUS,
+ *   - unary minus is a TYPE_MINUS token with uminus == true,
  *   - `!` is a TYPE_NOT token.
- *   extra_att of operators other than unary minus is not checked.
+ *   identifier_type of operators is not checked.
  *
  * Only literals are used, so the expressions are type-correct without any
  * symbols in the symtable. Distinct literal values make the order visible.
@@ -163,7 +163,7 @@ static void fmt_actual(const symtable_token_t *t, char *buf, size_t cap) {
       append(buf, cap, "<type %d>", (int)t->token.type);
   }
   }
-  if (t->extra_att == UMINUS)
+  if (t->uminus)
     append(buf, cap, "(u)");
 }
 
@@ -226,19 +226,19 @@ static bool item_matches(const symtable_token_t *a, const exp_item_t *e) {
     return false;
   switch (e->kind) {
   case X_INT:
-    return a->extra_att == LITERAL && a->token.att.integer == e->i;
+    return a->identifier_type == LITERAL && a->token.att.integer == e->i;
   case X_DBL:
-    return a->extra_att == LITERAL && a->token.att.decimal == e->d;
+    return a->identifier_type == LITERAL && a->token.att.decimal == e->d;
   case X_STR:
-    return a->extra_att == LITERAL && a->token.att.string != NULL &&
+    return a->identifier_type == LITERAL && a->token.att.string != NULL &&
            strcmp(a->token.att.string, e->s) == 0;
   case X_BOOL:
-    return a->extra_att == LITERAL;
+    return a->identifier_type == LITERAL;
   case X_NEG:
-    return a->extra_att == UMINUS;
+    return a->uminus;
   case X_OP:
     /* binary '-' must not be marked as unary */
-    return !(e->type == TYPE_MINUS && a->extra_att == UMINUS);
+    return !(e->type == TYPE_MINUS && a->uminus);
   }
   return false;
 }
