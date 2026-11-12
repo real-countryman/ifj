@@ -34,8 +34,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* public interface of src/parser/expression.h + the shared lookahead */
-int parse_expression(token_t *next_token);
+/* public interface of src/parser/expression.h; these tests always pass
+ * lookahead_token = NULL (the two-token entry is covered by
+ * tests/parser/expression/test_expression.c) */
+#include "expression.h"
 token_t next_token;
 
 #define SENTINEL ID("__sentinel__")
@@ -50,7 +52,7 @@ static void prime(void) {
  * without touching anything after it. */
 static void run_and_expect_stop(TokenType follow) {
   prime();
-  int rc = parse_expression(&next_token);
+  int rc = parse_expression(&next_token, NULL);
   ck_assert_int_eq(rc, EXIT_SUCCESS);
   ck_assert_msg(next_token.type == follow,
                 "expression ended on token type %d, expected %d",
@@ -77,7 +79,7 @@ static void run_and_expect_stop(TokenType follow) {
   START_TEST(name) {                                                           \
     PUSH(__VA_ARGS__, SENTINEL);                                               \
     prime();                                                                   \
-    parse_expression(&next_token);                                             \
+    parse_expression(&next_token, NULL);                                             \
   }                                                                            \
   END_TEST
 
@@ -223,7 +225,7 @@ END_TEST
 START_TEST(stops_at_end_of_input) {
   PUSH(LIT_INT(1), TY(PLUS), LIT_INT(2));
   prime();
-  ck_assert_int_eq(parse_expression(&next_token), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&next_token, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(next_token.type, TYPE_EOF);
   ck_assert_uint_eq(mock_unread(), 0);
 }
@@ -498,10 +500,10 @@ START_TEST(regress_two_consecutive_expressions) {
   PUSH(LIT_INT(1), TY(PLUS), LIT_INT(2), LF, ID("a"), TY(MUL), LP, ID("b"),
        TY(MINUS), LIT_INT(1), RP, SEMI, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&next_token), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&next_token, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(next_token.type, TYPE_LF);
   prime(); /* the caller consumes the LF */
-  ck_assert_int_eq(parse_expression(&next_token), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&next_token, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(next_token.type, TYPE_SEMICOLON);
   ck_assert_uint_eq(mock_unread(), 1);
 }
@@ -513,7 +515,7 @@ START_TEST(regress_hundred_consecutive_expressions) {
   PUSH(SENTINEL);
   for (int i = 0; i < 100; i++) {
     prime();
-    ck_assert_int_eq(parse_expression(&next_token), EXIT_SUCCESS);
+    ck_assert_int_eq(parse_expression(&next_token, NULL), EXIT_SUCCESS);
     ck_assert_int_eq(next_token.type, TYPE_LF);
   }
   ck_assert_uint_eq(mock_unread(), 1);
@@ -557,7 +559,7 @@ START_TEST(regress_deep_parentheses_unclosed) {
     PUSH(RP);
   PUSH(LF, SENTINEL);
   prime();
-  parse_expression(&next_token);
+  parse_expression(&next_token, NULL);
 }
 END_TEST
 
@@ -598,7 +600,7 @@ START_TEST(scanner_error_inside_expression) {
   PUSH(LIT_INT(1), TY(PLUS), LIT_INT(2), LF);
   mock_fail_at(2); /* call 0 = prime, call 2 would return the `2` */
   prime();
-  parse_expression(&next_token);
+  parse_expression(&next_token, NULL);
 }
 END_TEST
 
@@ -607,7 +609,7 @@ START_TEST(scanner_error_on_follow_token) {
   PUSH(LIT_INT(1), TY(PLUS), LIT_INT(2), LF);
   mock_fail_at(3);
   prime();
-  parse_expression(&next_token);
+  parse_expression(&next_token, NULL);
 }
 END_TEST
 
@@ -616,7 +618,7 @@ START_TEST(scanner_error_at_any_position) {
   PUSH(LP, ID("a"), TY(PLUS), LIT_INT(1), RP, TY(MUL), TY(MINUS), ID("b"), LF);
   mock_fail_at(_i);
   prime();
-  parse_expression(&next_token);
+  parse_expression(&next_token, NULL);
 }
 END_TEST
 
@@ -625,7 +627,7 @@ START_TEST(scanner_internal_error_propagates) {
   PUSH(LIT_INT(1), TY(PLUS), LIT_INT(2), LF);
   mock_fail_with(2, INTERN_ERR);
   prime();
-  parse_expression(&next_token);
+  parse_expression(&next_token, NULL);
 }
 END_TEST
 

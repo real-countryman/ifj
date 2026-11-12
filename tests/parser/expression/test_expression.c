@@ -4,8 +4,14 @@
  *        parse_expression() from src/parser/expression.h.
  *
  * Contract under test (expression.h + IFJ26 specification):
+ *     int parse_expression(token_t *next_token, token_t *lookahead_token);
  *   - on entry, *next_token already holds the first token of the expression
  *     (the caller fetched it),
+ *   - lookahead_token is NULL, or the token right after *next_token that the
+ *     caller has already read from the scanner (parser.c does this for
+ *     statements starting with an identifier, to tell `x = ...` from `x + 1`).
+ *     It is used as the second token of the expression, exactly once, and
+ *     the scanner is only asked for the tokens after it,
  *   - the function consumes exactly one expression and returns EXIT_SUCCESS,
  *   - on return, *next_token holds the first token AFTER the expression; that
  *     token is consumed from the scanner, but nothing after it is read,
@@ -15,6 +21,8 @@
  *
  * Every OK test appends <follow token> <sentinel> after the expression and
  * checks that next_token is the follow token and the sentinel was never read.
+ * Tests in the "*_lookahead" groups call parse_expression() with the second
+ * token already read; all other tests pass NULL.
  *
  * The tests never send a '$' token. The scanner only produces the tokens in
  * scanner.h, and the expression ends at the first one that cannot continue
@@ -127,6 +135,10 @@ static token_t mk_dbl(double v) {
 
 static token_t cur; /* the caller's lookahead token */
 
+/* the second token, when the caller already read it (see give_two) */
+static token_t second;
+static token_t *second_ptr; /* &second or NULL */
+
 static const char *tok_name(TokenType t) {
   switch (t) {
   case TYPE_IDENTIFIER: return "IDENTIFIER";
@@ -156,6 +168,8 @@ static const char *tok_name(TokenType t) {
 static void setup(void) {
   mock_reset();
   memset(&cur, 0, sizeof cur);
+  memset(&second, 0, sizeof second);
+  second_ptr = NULL;
 }
 
 /* load the first token into `cur`, like the caller does */
@@ -167,7 +181,7 @@ static void prime(void) {
 /* parse one expression and check it stopped on `follow` without reading
  * anything after it */
 static void parse_and_expect_stop(const token_t *follow) {
-  int rc = parse_expression(&cur);
+  int rc = parse_expression(&cur, second_ptr);
   ck_assert_int_eq(rc, EXIT_SUCCESS);
   ck_assert_msg(cur.type == follow->type,
                 "expression ended on %s (%d), expected %s (%d)",
@@ -189,12 +203,24 @@ static void expect_ok(const token_t *follow) {
 }
 
 /* parse; the test is registered as an exit test, so returning is a failure */
-static void expect_exit(void) {
-  prime();
-  parse_expression(&cur);
+static void parse_and_expect_exit(void) {
+  parse_expression(&cur, second_ptr);
   ck_abort_msg("parse_expression returned instead of ending the program "
                "(stopped on %s)",
                tok_name(cur.type));
+}
+
+static void expect_exit(void) {
+  prime();
+  parse_and_expect_exit();
+}
+
+/* the caller read the first two tokens itself (like parse_identifier_statement
+ * in parser.c); the scanner script holds only the tokens after them */
+static void give_two(token_t first, token_t sec) {
+  cur = first;
+  second = sec;
+  second_ptr = &second;
 }
 
 /* the expression followed by `follow` must be accepted */
@@ -214,6 +240,26 @@ static void expect_exit(void) {
   START_TEST(name) {                                                           \
     PUSH(__VA_ARGS__, SENTINEL);                                               \
     expect_exit();                                                             \
+  }                                                                            \
+  END_TEST
+
+/* like OK, but `first` and `sec` are handed in by the caller and only the
+ * rest of the expression comes from the scanner */
+#define OK_LA(name, first, sec, ...)                                           \
+  START_TEST(name) {                                                           \
+    token_t f_ = LF;                                                           \
+    PUSH(__VA_ARGS__, f_, SENTINEL);                                           \
+    give_two(first, sec);                                                      \
+    parse_and_expect_stop(&f_);                                                \
+  }                                                                            \
+  END_TEST
+
+/* like BAD, with `first` and `sec` handed in by the caller */
+#define BAD_LA(name, first, sec, ...)                                          \
+  START_TEST(name) {                                                           \
+    PUSH(__VA_ARGS__, SENTINEL);                                               \
+    give_two(first, sec);                                                      \
+    parse_and_expect_exit();                                                   \
   }                                                                            \
   END_TEST
 
@@ -572,7 +618,7 @@ START_TEST(two_expressions_in_a_row) {
   PUSH(ID("a"), ADD, ID("b"), lf, ID("c"), MUL, LP, ID("d"), SUB, N(1), RP,
        lf, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS); /* skip LF */
   parse_and_expect_stop(&lf);
@@ -594,7 +640,7 @@ START_TEST(many_expressions_in_a_row) {
   PUSH(SENTINEL);
   prime();
   for (int i = 0; i < ROUNDS; i++) {
-    ck_assert_int_eq(parse_expression(&cur), EXIT_SUCCESS);
+    ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
     ck_assert_msg(cur.type == TYPE_SEMICOLON,
                   "round %d ended on %s instead of ';'", i, tok_name(cur.type));
     if (i + 1 < ROUNDS)
@@ -608,10 +654,10 @@ END_TEST
 START_TEST(error_after_successful_parse) {
   PUSH(ID("a"), ADD, ID("b"), LF, ID("c"), MUL, LF, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS);
-  parse_expression(&cur);
+  parse_expression(&cur, NULL);
   ck_abort_msg("second expression 'c *' was accepted");
 }
 END_TEST
@@ -620,7 +666,7 @@ END_TEST
 START_TEST(token_count_is_exact) {
   PUSH(ID("a"), ADD, LP, ID("b"), MUL, N(2), RP, LF, SENTINEL);
   prime();
-  ck_assert_int_eq(parse_expression(&cur), EXIT_SUCCESS);
+  ck_assert_int_eq(parse_expression(&cur, NULL), EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   /* 7 expression tokens + the follow token */
   ck_assert_uint_eq(mock_calls(), 8);
@@ -687,6 +733,152 @@ START_TEST(intern_error_on_follow_token) {
   expect_exit();
 }
 END_TEST
+
+/* ================================================================== */
+/* base: the caller already read the second token (lookahead_token)    */
+/* parser.c reads the token after an identifier to tell `x = ...` from */
+/* an expression statement, then hands both tokens to the parser.      */
+/* ================================================================== */
+
+OK_LA(la_add, ID("x"), ADD, N(1))
+OK_LA(la_sub_is_binary, ID("x"), SUB, N(1))
+OK_LA(la_sub_then_unary_minus, ID("x"), SUB, NEG, N(1))
+OK_LA(la_mul, ID("x"), MUL, ID("y"))
+OK_LA(la_div, ID("x"), DIV, N(2))
+OK_LA(la_mul_before_add, ID("a"), MUL, ID("b"), ADD, ID("c"))
+OK_LA(la_add_before_mul, ID("a"), ADD, ID("b"), MUL, ID("c"))
+OK_LA(la_add_parens, ID("a"), ADD, LP, ID("b"), SUB, N(1), RP)
+OK_LA(la_relational, ID("a"), LT, N(3))
+OK_LA(la_equality, ID("a"), EQ, ID("b"))
+OK_LA(la_relational_of_sums, ID("a"), ADD, N(1), GE, ID("b"), MUL, N(2))
+OK_LA(la_long_chain, ID("a"), ADD, ID("b"), SUB, ID("c"), ADD, ID("d"), SUB,
+      ID("e"))
+OK_LA(la_call_no_args, ID("f"), LP, RP)
+OK_LA(la_call_one_arg, ID("print"), LP, ID("x"), RP)
+OK_LA(la_call_literal_arg, ID("print"), LP, S("hello"), RP)
+OK_LA(la_call_two_args, ID("f"), LP, ID("a"), COMMA, N(2), RP)
+OK_LA(la_call_unit_arg, ID("f"), LP, LP, RP, RP)
+/* the second token does not have to follow an identifier */
+OK_LA(la_literal_first, N(1), ADD, ID("x"))
+OK_LA(la_paren_first, LP, ID("x"), RP)
+OK_LA(la_paren_sum_first, LP, ID("x"), ADD, N(1), RP, MUL, N(2))
+OK_LA(la_unary_minus_first, NEG, ID("x"), ADD, N(1))
+OK_LA(la_unary_minus_twice, NEG, NEG, ID("x"))
+
+/* the second token is already the token after the expression: nothing may be
+ * read from the scanner */
+#define OK_LA_ONLY(name, first, follow)                                        \
+  START_TEST(name) {                                                           \
+    token_t f_ = follow;                                                       \
+    PUSH(SENTINEL);                                                            \
+    give_two(first, f_);                                                       \
+    parse_and_expect_stop(&f_);                                                \
+    ck_assert_uint_eq(mock_calls(), 0);                                        \
+  }                                                                            \
+  END_TEST
+
+OK_LA_ONLY(la_bare_id_before_lf, ID("x"), LF)
+OK_LA_ONLY(la_bare_id_before_semicolon, ID("x"), SEMI)
+OK_LA_ONLY(la_bare_id_before_dedent, ID("x"), DEDENT)
+OK_LA_ONLY(la_bare_id_before_eof, ID("x"), END)
+OK_LA_ONLY(la_bare_literal_before_lf, N(7), LF)
+OK_LA_ONLY(la_bare_id_before_then, ID("x"), KW(THEN))
+OK_LA_ONLY(la_bare_id_before_identifier, ID("lo"), ID("to"))
+
+/* the handed-in token is used exactly once: `x + 1` reads `1` and the
+ * follow token from the scanner, nothing more */
+START_TEST(la_token_count_is_exact) {
+  token_t f = LF;
+  PUSH(LP, ID("b"), MUL, N(2), RP, f, SENTINEL);
+  give_two(ID("a"), ADD);
+  parse_and_expect_stop(&f);
+  /* 5 tokens after `a +`, plus the follow token */
+  ck_assert_uint_eq(mock_calls(), 6);
+}
+END_TEST
+
+/* the next expression (no lookahead) must not see the old second token */
+START_TEST(la_then_plain_expression) {
+  token_t lf = LF;
+  PUSH(N(1), lf, ID("c"), MUL, N(3), lf, SENTINEL);
+  give_two(ID("a"), ADD);
+  ck_assert_int_eq(parse_expression(&cur, &second), EXIT_SUCCESS);
+  ck_assert_int_eq(cur.type, TYPE_LF);
+  ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS); /* skip LF */
+  second_ptr = NULL;
+  parse_and_expect_stop(&lf);
+}
+END_TEST
+
+/* two statements in a row, both with a handed-in second token */
+START_TEST(la_twice_in_a_row) {
+  token_t lf = LF;
+  PUSH(N(1), lf, /* second statement: */ ID("y"), RP, lf, SENTINEL);
+  give_two(ID("a"), ADD);
+  ck_assert_int_eq(parse_expression(&cur, &second), EXIT_SUCCESS);
+  ck_assert_int_eq(cur.type, TYPE_LF);
+  give_two(ID("print"), LP);
+  parse_and_expect_stop(&lf);
+}
+END_TEST
+
+BAD_LA(la_bad_trailing_op, ID("x"), ADD, LF)
+BAD_LA(la_bad_trailing_op_eof, ID("x"), MUL, END)
+BAD_LA(la_bad_double_op, ID("x"), ADD, MUL, ID("y"), LF)
+BAD_LA(la_bad_unclosed_call, ID("f"), LP, ID("a"), LF)
+BAD_LA(la_bad_call_missing_comma, ID("f"), LP, ID("a"), ID("b"), RP, LF)
+BAD_LA(la_bad_call_trailing_op_arg, ID("f"), LP, ID("a"), ADD, RP, LF)
+BAD_LA(la_bad_unclosed_paren_first, LP, ID("x"), LF)
+BAD_LA(la_bad_chained_relational, ID("a"), LT, ID("b"), LT, ID("c"), LF)
+
+/* scanner errors after the handed-in token; call 0 is the parser's first
+ * read, because the caller already read both tokens */
+START_TEST(la_lex_error_on_first_read) {
+  PUSH(N(1), LF, SENTINEL);
+  mock_fail_at(0);
+  give_two(ID("x"), ADD);
+  parse_and_expect_exit();
+}
+END_TEST
+
+START_TEST(la_lex_error_on_follow_token) {
+  PUSH(N(1), LF, SENTINEL);
+  mock_fail_at(1);
+  give_two(ID("x"), ADD);
+  parse_and_expect_exit();
+}
+END_TEST
+
+START_TEST(la_lex_error_inside_call) {
+  PUSH(ID("a"), RP, LF, SENTINEL);
+  mock_fail_at(0);
+  give_two(ID("f"), LP);
+  parse_and_expect_exit();
+}
+END_TEST
+
+START_TEST(la_intern_error_is_passed_on) {
+  PUSH(N(1), LF, SENTINEL);
+  mock_fail_with(1, INTERN_ERR);
+  give_two(ID("x"), ADD);
+  parse_and_expect_exit();
+}
+END_TEST
+
+/* FUNEXP with a handed-in second token */
+OK_LA(la_fx_call_plus_literal, ID("f"), LP, ID("a"), RP, ADD, N(1))
+OK_LA(la_fx_call_expr_arg, ID("f"), LP, ID("a"), ADD, N(1), RP)
+OK_LA(la_fx_nested_call, ID("f"), LP, ID("g"), LP, ID("x"), RP, RP)
+OK_LA(la_fx_nested_call_args, ID("f"), LP, ID("g"), LP, ID("x"), COMMA, N(1),
+      RP, COMMA, ID("h"), LP, RP, RP)
+OK_LA(la_fx_id_plus_call, ID("x"), ADD, ID("f"), LP, ID("y"), RP)
+
+/* VALMEM / EXTKW with a handed-in second token */
+OK_LA(la_vm_member, ID("x"), DOT, ID("toString"))
+OK_LA(la_vm_member_chain, ID("x"), DOT, ID("floor"), DOT, ID("toInt"))
+OK_LA(la_ext_method_call, ID("x"), DOT, ID("plus"), LP, N(12), RP)
+OK_LA(la_ext_method_no_args, ID("x"), DOT, ID("foo"), LP, RP)
+BAD_LA(la_bad_member_missing_name, ID("x"), DOT, LF)
 
 /* ================================================================== */
 /* FUNEXP: function calls inside expressions, any expression as arg    */
@@ -1204,6 +1396,68 @@ static Suite *expression_suite(void) {
   T_EXIT(lex_error_inside_call, SCANNER_ERR);
   T_EXIT(intern_error_is_passed_on, INTERN_ERR);
   T_EXIT(intern_error_on_follow_token, INTERN_ERR);
+
+  tc = new_tcase(s, "base_lookahead", "base");
+  T(la_add);
+  T(la_sub_is_binary);
+  T(la_sub_then_unary_minus);
+  T(la_mul);
+  T(la_div);
+  T(la_mul_before_add);
+  T(la_add_before_mul);
+  T(la_add_parens);
+  T(la_relational);
+  T(la_equality);
+  T(la_relational_of_sums);
+  T(la_long_chain);
+  T(la_call_no_args);
+  T(la_call_one_arg);
+  T(la_call_literal_arg);
+  T(la_call_two_args);
+  T(la_call_unit_arg);
+  T(la_literal_first);
+  T(la_paren_first);
+  T(la_paren_sum_first);
+  T(la_unary_minus_first);
+  T(la_unary_minus_twice);
+  T(la_bare_id_before_lf);
+  T(la_bare_id_before_semicolon);
+  T(la_bare_id_before_dedent);
+  T(la_bare_id_before_eof);
+  T(la_bare_literal_before_lf);
+  T(la_bare_id_before_then);
+  T(la_bare_id_before_identifier);
+  T(la_token_count_is_exact);
+  T(la_then_plain_expression);
+  T(la_twice_in_a_row);
+  T_BAD(la_bad_trailing_op);
+  T_BAD(la_bad_trailing_op_eof);
+  T_BAD(la_bad_double_op);
+  T_BAD(la_bad_unclosed_call);
+  T_BAD(la_bad_call_missing_comma);
+  T_BAD(la_bad_call_trailing_op_arg);
+  T_BAD(la_bad_unclosed_paren_first);
+  T_BAD(la_bad_chained_relational);
+  T_EXIT(la_lex_error_on_first_read, SCANNER_ERR);
+  T_EXIT(la_lex_error_on_follow_token, SCANNER_ERR);
+  T_EXIT(la_lex_error_inside_call, SCANNER_ERR);
+  T_EXIT(la_intern_error_is_passed_on, INTERN_ERR);
+
+  tc = new_tcase(s, "funexp_lookahead", "FUNEXP");
+  T(la_fx_call_plus_literal);
+  T(la_fx_call_expr_arg);
+  T(la_fx_nested_call);
+  T(la_fx_nested_call_args);
+  T(la_fx_id_plus_call);
+
+  tc = new_tcase(s, "valmem_lookahead", "VALMEM");
+  T(la_vm_member);
+  T(la_vm_member_chain);
+  T_BAD(la_bad_member_missing_name);
+
+  tc = new_tcase(s, "extkw_lookahead", "EXTKW");
+  T(la_ext_method_call);
+  T(la_ext_method_no_args);
 
   tc = new_tcase(s, "funexp", "FUNEXP");
   T(fx_call_plus_literal);
