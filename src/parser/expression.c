@@ -943,9 +943,9 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
       add_token_to_output(output, symbol);
       break;
     case TYPE_RPAREN: // ( E ) | ()
+      tmp = stack_get_top(stack);
       parens_pop_and_push_helper(stack);
 
-      tmp = stack_get_top(stack);
       if (tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
         add_token_to_output(output, symbol);
       }
