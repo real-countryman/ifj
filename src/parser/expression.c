@@ -643,6 +643,19 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
   }
 }
 
+static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_token) {
+  int rc;
+  if (*lookahead_token == NULL) {
+    if ((rc = get_next_token(next_token)) != EXIT_SUCCESS) {
+      return rc;
+    }
+  } else {
+    *next_token = **lookahead_token;
+    *lookahead_token = NULL;
+  }
+  return EXIT_SUCCESS;
+}
+
 // main loop of the predictive 'i' parser: runs until the stack is empty
 /**
  * i                -> ID func_call_or_id | literal // Unit rule in E -> ()
@@ -655,7 +668,7 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
-static int run_i_parser(token_t *next_token) {
+static int run_i_parser(token_t *next_token, token_t **lookahead_token) {
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
 
   PUSH_SYMBOL(NT_FUNC_CALL_OR_ID, false);
@@ -665,7 +678,7 @@ static int run_i_parser(token_t *next_token) {
     grammar_symbol_t *symbol = stack_pop(stack);
 
     if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
-      parse_expression(next_token); // foo(goo(expression)) - recursively
+      parse_expression(next_token, NULL); // foo(goo(expression)) - recursively
       continue;
     }
 
@@ -673,7 +686,7 @@ static int run_i_parser(token_t *next_token) {
       if (!symbol_eq(symbol, next_token)) {
         syntax_error("Expression wrong format");
       }
-      int rc = get_next_token(next_token);
+      int rc = get_next_token_lookahead(next_token, lookahead_token);
       if (rc != EXIT_SUCCESS) { // TODO: new syntax_error func
         exit(rc);
       }
@@ -940,7 +953,7 @@ static int get_top_terminal_token(stack_t *stack) {
 }
 
 // TODO: syntax_error function reformat
-static int run_precedence_parser(stack_t *stack, token_t *next_token) {
+static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token) {
   grammar_symbol_t prev_symbol = {
       // used for determining UMINUS / MINUS
       .terminal = true, // UMINUS if prev_symbol == $ | ) |
@@ -960,28 +973,28 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token) {
       // next token == foo() || id &&
       // next token != "to" | "until" | "by"
       if (remap_next_token(&prev_symbol, next_token) == EXTRA_I) {
-        run_i_parser(next_token); // LL parsing for id
+        run_i_parser(next_token, lookahead_token); // LL parsing for id
 
         prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
         prev_symbol.grammar_symbol.extra_token = EXTRA_I;
       } else if (remap_next_token(&prev_symbol, next_token) == EXTRA_DOT_ID) {
         int rc;
-        if ((rc = get_next_token(next_token)) != EXIT_SUCCESS) {
+        if ((rc = get_next_token_lookahead(next_token, lookahead_token)) != EXIT_SUCCESS) {
           exit(rc);
         } // next token loaded, check if it is ID
         if (next_token->type != TYPE_IDENTIFIER) {
           syntax_error("Expression wrong format");
         } // it is ID, we can call i_parser normally
-        run_i_parser(next_token);
+        run_i_parser(next_token, lookahead_token);
 
         prev_symbol.terminal = true;
         prev_symbol.grammar_symbol.extra_token = EXTRA_DOT_ID;
       } else {                       // get next token without LL parsing for id
-        prev_symbol.terminal = true; // save prev_symbol before get_next_token()
+        prev_symbol.terminal = true; // save prev_symbol before get_next_token_lookahead()
         prev_symbol.grammar_symbol.token_kw =
             remap_next_token(&prev_symbol, next_token);
 
-        int rc = get_next_token(next_token);
+        int rc = get_next_token_lookahead(next_token, lookahead_token);
         if (rc != EXIT_SUCCESS) {
           if (rc == SYNTAX_ERR) {
             syntax_error("Expression wrong format");
@@ -1021,10 +1034,10 @@ static int parse_check(stack_t *stack) {
   return EXIT_SUCCESS;
 }
 
-int parse_expression(token_t *next_token) {
+int parse_expression(token_t *next_token, token_t *lookahead_token) {
   init_parse_table();
   init_precedence_table();
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
 
-  return run_precedence_parser(stack, next_token);
+  return run_precedence_parser(stack, next_token, &lookahead_token);
 }
