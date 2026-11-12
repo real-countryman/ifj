@@ -40,6 +40,8 @@ typedef union token_or_nonterminal {
 // todo: change bool terminal for enum (extra, nt, t)
 typedef struct grammar_symbol {
   token_or_nonterminal_t grammar_symbol;
+  token_t token;
+  bool has_token;
   bool terminal; // true = terminal, false = nonterminal
 } grammar_symbol_t;
 
@@ -64,21 +66,5 @@ static void not_pop_and_push_helper(stack_t *stack);
 static int parse_check(stack_t *stack);
 
 static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
-
-#define PUSH_SYMBOL(SYMBOL, is_terminal)                                       \
-  do {                                                                         \
-    grammar_symbol_t gs;                                                       \
-    if ((is_terminal)) {                                                       \
-      gs.grammar_symbol.token_kw = ((int)SYMBOL);                              \
-    } else {                                                                   \
-      if ((int)SYMBOL < (int)EXTRA_UMINUS) {                                   \
-        gs.grammar_symbol.non_terminal = ((int)SYMBOL);                        \
-      } else {                                                                 \
-        gs.grammar_symbol.extra_token = ((int)SYMBOL);                         \
-      }                                                                        \
-    }                                                                          \
-    gs.terminal = (is_terminal);                                               \
-    stack_push(stack, allocate_grammar_symbol(gs));                            \
-  } while (0)
 
 #endif
