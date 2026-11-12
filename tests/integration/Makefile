@@ -45,7 +45,17 @@ UUT_SRCS := $(SRC_DIR)/parser/parser.c \
             $(SRC_DIR)/hashtable/src/htab_utils.c \
             $(SRC_DIR)/stack/src/stack.c \
             $(SRC_DIR)/global_utils/allocator/allocator.c
-vpath %.c $(sort $(dir $(UUT_SRCS)))
+# The integration tests judge syntax only. By default a permissive symtable is
+# linked (every name exists), so expression.c does not exit with SEM_ERR_UNDEF
+# for built-ins / functions / parameters. `make test SYMTAB=real` links the
+# real src/symtable/symtable.c instead.
+SYMTAB ?= stub
+ifeq ($(SYMTAB),real)
+UUT_SRCS += $(SRC_DIR)/symtable/symtable.c
+else
+UUT_SRCS += syntax_only_symtable.c
+endif
+vpath %.c . $(sort $(dir $(UUT_SRCS)))
 
 BIN  := $(BUILD)/test_integration
 OBJS := $(BUILD)/test_integration.o \

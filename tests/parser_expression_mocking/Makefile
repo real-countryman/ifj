@@ -25,7 +25,7 @@ SRC_DIR := ../../src
 BUILD   := build
 
 CFLAGS  := -std=c11 -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I. $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include -I. $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -38,8 +38,15 @@ endif
 PARSER_SRC ?= $(SRC_DIR)/parser/parser.c
 
 TARGET := $(BUILD)/test_parser
+# parser.c needs the symtable (real one) and what it is built on
+SYM_SRCS := $(SRC_DIR)/symtable/symtable.c $(SRC_DIR)/stack/src/stack.c \
+            $(SRC_DIR)/hashtable/src/htab.c $(SRC_DIR)/hashtable/src/htab_utils.c \
+            $(SRC_DIR)/global_utils/allocator/allocator.c
+vpath %.c $(sort $(dir $(SYM_SRCS)))
+
 OBJS   := $(BUILD)/test_parser.o $(BUILD)/mock_scanner.o \
-          $(BUILD)/fake_expression.o $(BUILD)/parser.o
+          $(BUILD)/fake_expression.o $(BUILD)/parser.o \
+          $(addprefix $(BUILD)/,$(notdir $(SYM_SRCS:.c=.o)))
 
 RUN_ENV := CK_FORK=yes
 ifneq ($(strip $(EXCLUDE)),)
@@ -66,6 +73,9 @@ $(BUILD)/fake_expression.o: fake_expression.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/parser.o: $(PARSER_SRC) | $(BUILD)
+> $(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: %.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD):

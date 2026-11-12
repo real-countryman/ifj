@@ -162,6 +162,17 @@ ACCEPT(id_calls_one_per_line,
  * more than the line with the statement */
 ACCEPT(id_call_args_over_several_lines,
        IN_MAIN("  val s = \"abc\"\n  ord(\n    s,\n    1\n    )\n  print(s)\n"))
+/* spec 1.2: trailing comma only directly before ')' after a line break */
+ACCEPT(tc_call_args,
+       IN_MAIN("  val s = \"abc\"\n  ord(\n    s,\n    1,\n    )\n"))
+ACCEPT(tc_call_args_comment,
+       IN_MAIN("  val s = \"abc\"\n  ord(\n    s,\n    1, // c\n    )\n"))
+ACCEPT(tc_params,
+       PROLOG "def f(\n  a: Int,\n  b: Int,\n  ): Int = a\n\n@main def run(): Unit =\n  print(1)\n")
+REJECT(tc_call_args_one_line, IN_MAIN("  val s = \"abc\"\n  ord(s, 1,)\n"))
+REJECT(tc_params_one_line,
+       PROLOG "def f(a: Int,): Int = a\n\n@main def run(): Unit =\n  print(1)\n")
+REJECT(tc_call_double_comma, IN_MAIN("  print(1,,\n    )\n"))
 ACCEPT(id_call_with_comment, IN_MAIN("  print(1)  // comment\n"))
 
 /* assignment: (x, '=') is not an expression */
@@ -664,6 +675,9 @@ static Suite *integration_suite(void) {
   T(id_call_two_args);
   T(id_calls_one_per_line);
   T(id_call_args_over_several_lines);
+  T(tc_call_args);
+  T(tc_call_args_comment);
+  T(tc_params);
   T(id_call_with_comment);
   T(id_assign_literal);
   T(id_assign_self_plus_one);
@@ -702,6 +716,9 @@ static Suite *integration_suite(void) {
   T_SYNTAX(id_bad_compound_assign);
   T_SYNTAX(id_bad_type_annotation);
   T_SYNTAX(id_bad_trailing_operator);
+  T_SYNTAX(tc_call_args_one_line);
+  T_SYNTAX(tc_params_one_line);
+  T_SYNTAX(tc_call_double_comma);
   T_SYNTAX(id_bad_unclosed_call);
   T_SYNTAX(id_bad_extra_paren);
   T_SYNTAX(id_bad_missing_comma);
