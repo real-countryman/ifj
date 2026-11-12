@@ -62,8 +62,32 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     output->tokens[output->token_cnt].type = VAL_UNIT;
     output->tokens[output->token_cnt].token.type = TYPE_UNIT;
     break;
+  case TYPE_IDENTIFIER:
+    sym_data_t *sd = find_global(symtable, gs->token.att.string);
+    if (sd == NULL) {
+      fprintf(stderr, "Variable not found\n");
+      exit(SEM_ERR_UNDEF);
+    }
+
+    switch (sd->kind)
+    {
+    case SYM_VAR:
+      val_type_t var_ret_type = sd->details.var.type;
+      output->expr_type = var_ret_type;
+      output->tokens[output->token_cnt].identifier_type = LITERAL;
+      output->tokens[output->token_cnt].type = var_ret_type;
+      break;
+    case SYM_FUNC:
+      val_type_t func_ret_type = sd->details.func.ret_type;
+      output->expr_type = func_ret_type;
+      output->tokens[output->token_cnt].identifier_type = FUNC;
+      output->tokens[output->token_cnt].type = func_ret_type;
+      break;
+    default:
+      break;
+    }
+  break;
   default:
-    // lookup in symtable
     break;
   }
 
