@@ -153,7 +153,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-
 temp_varval_symbol_t varval_buffer;
 
 temp_func_symbol_t func_buffer;
@@ -311,6 +310,7 @@ static void parse_lf_or_def(token_t *next_token) {
 
 static void parse_def_non_main(token_t *next_token) {
   TERMINAL(KEYWORD_DEF);
+  //ADD TO SYMTABLE
   TERMINAL(TYPE_IDENTIFIER);
   NON_TERMINAL(omit_parentheses);
   NON_TERMINAL(omit_return_type);
@@ -395,8 +395,10 @@ static void parse_block_or_oneline(token_t *next_token) {
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_IDENTIFIER:
+  //identifikator 
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
+    //typ
     NON_TERMINAL(type);
     NON_TERMINAL(comma);
     break;
@@ -696,6 +698,7 @@ static void parse_val_definition(token_t *next_token) {
 static void parse_var_val_ids(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
+    
     TERMINAL(TYPE_COLON);
 
     varval_buffer.has_type = true;

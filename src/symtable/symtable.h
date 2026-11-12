@@ -79,6 +79,7 @@ typedef struct
     parameter_t* parameters;
     int param_count;
 }temp_func_symbol_t;
+
 /**
  * @brief Initializes a symtable structure
  * @note Note that symtable is initialized with one scope already (global)
