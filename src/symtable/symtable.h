@@ -25,7 +25,8 @@ typedef enum
     VAL_DOUBLE,
     VAL_STRING,
     VAL_BOOLEAN,
-    VAL_UNIT
+    VAL_UNIT,
+    UNKNOWN,
 } val_type_t;
 
 typedef struct

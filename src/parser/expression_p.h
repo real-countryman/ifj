@@ -57,8 +57,6 @@ static void apply_production(stack_t *stack, int production);
 
 static int run_i_parser(token_t *next_token, token_t **lookahead_token);
 
-static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token);
-
 static void parens_pop_and_push_helper(stack_t *stack);
 
 static void not_pop_and_push_helper(stack_t *stack);

@@ -3,11 +3,69 @@
 #include "../stack/include/stack.h"
 #include "expression_p.h"
 
+#define INIT_POSTFIX_TOKEN_COUNT 100
+
 static int parse_table[NON_TERMINAL_CNT][TERMINAL_CNT];
 static int precedence_table[PTAB_SIZE][PTAB_SIZE];
 
+static postfix_t *init_postfix_tokens(int init_token_cnt) {
+  postfix_t *postfix_tokens;
+  SAFE_MALLOC(postfix_tokens, sizeof(postfix_t));
+  postfix_tokens->expr_type = UNKNOWN;
+  postfix_tokens->token_cnt = 0;
+  postfix_tokens->token_cap = init_token_cnt;
+
+  SAFE_CALLOC(postfix_tokens->tokens, init_token_cnt, sizeof(symtable_token_t));
+  return postfix_tokens;
+}
+
+static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
+  if (output->token_cnt == output->token_cap) {
+    symtable_token_t *realloc_ptr;
+    SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
+    output->tokens = realloc_ptr;
+
+    output->token_cap *= 2;
+  }
+  output->tokens[output->token_cnt].token = gs->token;
+  switch (gs->token.type)
+  {
+  case TYPE_INT:
+    output->expr_type = VAL_INT;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_INT;
+    output->tokens[output->token_cnt].impl_int_conversion = false;
+    break;
+  case TYPE_DOUBLE:
+    output->expr_type = VAL_DOUBLE;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_DOUBLE;
+    break;
+  case TYPE_STRING:
+    output->expr_type = VAL_STRING;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_STRING;
+    break;
+  case KEYWORD_TRUE:
+    output->expr_type = VAL_BOOLEAN;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_BOOLEAN;
+    break;
+  case KEYWORD_FALSE:
+    output->expr_type = VAL_BOOLEAN;
+    output->tokens[output->token_cnt].identifier_type = LITERAL;
+    output->tokens[output->token_cnt].type = VAL_BOOLEAN;
+    break;
+  default:
+    // lookup in symtable
+    break;
+  }
+
+  output->token_cnt++;
+}
+
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
-  grammar_symbol_t gs;
+  grammar_symbol_t gs = {0};
     if ((is_terminal)) {
       gs.grammar_symbol.token_kw = (TokenTypeKeyword)symbol;
     } else {
@@ -18,7 +76,6 @@ static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_term
       }
     }
     gs.terminal = is_terminal;
-    stack_push(stack, allocate_grammar_symbol(gs));
 
     if (token != NULL) {
       gs.token = *token;
@@ -26,6 +83,8 @@ static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_term
     } else {
       gs.has_token = false;
     }
+
+    stack_push(stack, allocate_grammar_symbol(gs));
 }
 
 static void push_symbol(stack_t *stack, int symbol, bool is_terminal) {
@@ -837,7 +896,7 @@ static void extra_dot_id_pop_and_push_helper(stack_t *stack) {
   push_symbol(stack, EXTRA_E, false);
 }
 
-static void apply_parsing_rule(stack_t *stack) {
+static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
   grammar_symbol_t *symbol = stack_pop(stack);
   grammar_symbol_t *tmp;
 
@@ -850,6 +909,8 @@ static void apply_parsing_rule(stack_t *stack) {
         syntax_error("Expression wrong format");
       }
       push_symbol(stack, EXTRA_E, false);
+
+      add_token_to_output(output, symbol);
       break;
     case TYPE_RPAREN: // ( E ) | ()
       parens_pop_and_push_helper(stack);
@@ -979,7 +1040,7 @@ static int get_top_terminal_token(stack_t *stack) {
 }
 
 // TODO: syntax_error function reformat
-static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token) {
+static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token, postfix_t *output) {
   grammar_symbol_t prev_symbol = {
       // used for determining UMINUS / MINUS
       .terminal = true, // UMINUS if prev_symbol == $ | ) |
@@ -1029,7 +1090,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         }
       }
     } else { // '>'
-      apply_parsing_rule(stack);
+      apply_parsing_rule(stack, output);
 
       prev_symbol.terminal = false; // prev_symbol must be E - reduction
       prev_symbol.grammar_symbol.extra_token = EXTRA_E;
@@ -1060,10 +1121,44 @@ static int parse_check(stack_t *stack) {
   return EXIT_SUCCESS;
 }
 
+static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output) {
+  if (output == NULL) { // caller doesn't want the postfix
+    return;
+  }
+
+  size_t needed = output->token_cnt + tokens_postfix->token_cnt;
+  if (needed > output->token_cap) {
+    size_t new_cap = output->token_cap ? output->token_cap : INIT_POSTFIX_TOKEN_COUNT;
+    while (new_cap < needed) {
+      new_cap *= 2;
+    }
+    symtable_token_t *new_ptr;
+    SAFE_REALLOC(new_ptr, output->tokens, new_cap * sizeof(symtable_token_t));
+
+    output->tokens = new_ptr;
+    output->token_cap = new_cap;
+  }
+
+  for (size_t i = 0; i < tokens_postfix->token_cnt; i++) {
+    output->tokens[output->token_cnt++] = tokens_postfix->tokens[i];
+  }
+
+  if (tokens_postfix->expr_type != UNKNOWN) {
+    output->expr_type = tokens_postfix->expr_type;
+  }
+}
+
+
 int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output) {
   init_parse_table();
   init_precedence_table();
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
 
-  return run_precedence_parser(stack, next_token, &lookahead_token);
+  postfix_t *tokens_postfix = init_postfix_tokens(INIT_POSTFIX_TOKEN_COUNT);
+
+  int rc = run_precedence_parser(stack, next_token, &lookahead_token, tokens_postfix);
+
+  add_tokens_to_output(tokens_postfix, output);
+
+  return rc;
 }
