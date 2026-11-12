@@ -15,7 +15,7 @@ typedef enum extra_attribute {
 
 typedef struct symtable_token {
   token_t token;
-  extra_attribute_t extra_att;
+  sym_data_t extra_attribute;
 } symtable_token_t;
 
 typedef struct postfix {
@@ -24,6 +24,6 @@ typedef struct postfix {
   symtable_token_t *tokens;
 } postfix_t;
 
-int parse_expression(token_t *next_token, token_t *lookahead_token);
+int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output);
 
 #endif

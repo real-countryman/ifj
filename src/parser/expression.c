@@ -704,7 +704,7 @@ static int run_i_parser(token_t *next_token, token_t **lookahead_token) {
     grammar_symbol_t *symbol = stack_pop(stack);
 
     if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
-      parse_expression(next_token, NULL); // foo(goo(expression)) - recursively
+      parse_expression(next_token, NULL, NULL); // foo(goo(expression)) - recursively
       continue;
     }
 
@@ -994,7 +994,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
-      push_symbol(stack, remap_next_token(&prev_symbol, next_token), true);
+      push_symbol_stack_and_token(stack, remap_next_token(&prev_symbol, next_token), true, next_token);
 
       // next token == foo() || id &&
       // next token != "to" | "until" | "by"
@@ -1060,7 +1060,7 @@ static int parse_check(stack_t *stack) {
   return EXIT_SUCCESS;
 }
 
-int parse_expression(token_t *next_token, token_t *lookahead_token) {
+int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output) {
   init_parse_table();
   init_precedence_table();
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
