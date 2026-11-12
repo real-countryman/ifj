@@ -4,6 +4,7 @@
 #   make test         build and run all tests
 #   make test-base    run only base-language tests (no extensions)
 #   make asan         rebuild with AddressSanitizer/UBSan and run
+#   make test-postfix run the postfix output tests (test_postfix.c)
 #   make clean
 #
 # Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS
@@ -42,6 +43,11 @@ OBJS := $(BUILD)/test_expression.o $(BUILD)/mock_scanner.o \
         $(BUILD)/syntax_error_stub.o \
         $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
 
+PF_BIN  := $(BUILD)/test_postfix
+PF_OBJS := $(BUILD)/test_postfix.o $(BUILD)/mock_scanner.o \
+           $(BUILD)/syntax_error_stub.o \
+           $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
+
 RUN_ENV := CK_FORK=yes
 ifneq ($(strip $(EXCLUDE)),)
 RUN_ENV += CK_EXCLUDE_TAGS="$(EXCLUDE)"
@@ -56,7 +62,7 @@ ifneq ($(strip $(VERBOSE)),)
 RUN_ENV += CK_VERBOSITY=verbose
 endif
 
-.PHONY: all test test-base asan clean
+.PHONY: all test test-base test-postfix asan clean
 
 all: $(BIN)
 
@@ -64,6 +70,12 @@ $(BIN): $(OBJS)
 > $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
 
 $(BUILD)/test_expression.o: test_expression.c | $(BUILD)
+> $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
+
+$(PF_BIN): $(PF_OBJS)
+> $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
+
+$(BUILD)/test_postfix.o: test_postfix.c | $(BUILD)
 > $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
 
 $(BUILD)/mock_scanner.o: mock_scanner.c | $(BUILD)
@@ -81,6 +93,10 @@ $(BUILD):
 
 test: $(BIN)
 > $(RUN_ENV) ./$(BIN)
+
+# postfix / semantic output of parse_expression (test_postfix.c)
+test-postfix: $(PF_BIN)
+> CK_FORK=yes $(if $(CASE),CK_RUN_CASE="$(CASE)") ./$(PF_BIN)
 
 test-base: $(BIN)
 > CK_FORK=yes CK_INCLUDE_TAGS=base ./$(BIN)
