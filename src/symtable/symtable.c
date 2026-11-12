@@ -191,7 +191,7 @@ void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buff
     }
     else
     {
-        if(varval_buffer->type != expr_type)
+        if((varval_buffer->type != expr_type) && !((varval_buffer->type == VAL_DOUBLE) && expr_type == VAL_INT))
         {
             exit(SEM_ERR_COMP);
         }

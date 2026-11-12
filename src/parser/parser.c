@@ -154,7 +154,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-
 temp_varval_symbol_t varval_buffer;
 
 temp_func_symbol_t func_buffer;
@@ -312,11 +311,20 @@ static void parse_lf_or_def(token_t *next_token) {
 
 static void parse_def_non_main(token_t *next_token) {
   TERMINAL(KEYWORD_DEF);
+  //ADD TO SYMTABLE
   TERMINAL(TYPE_IDENTIFIER);
+    if(enter_scope(symtable) == NULL)
+    {
+        exit(INTERN_ERR);
+    }
   NON_TERMINAL(omit_parentheses);
   NON_TERMINAL(omit_return_type);
   TERMINAL(TYPE_ASSIGN);
   NON_TERMINAL(block_or_oneline);
+  if(leave_scope(symtable) == NULL)
+  {
+    exit(INTERN_ERR);
+  }
 }
 
 static void parse_omit_return_type(token_t *next_token) {
@@ -396,8 +404,10 @@ static void parse_block_or_oneline(token_t *next_token) {
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_IDENTIFIER:
+  //identifikator 
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
+    //typ
     NON_TERMINAL(type);
     NON_TERMINAL(comma);
     break;
@@ -645,13 +655,13 @@ static void parse_var_definition(token_t *next_token) {
   case KEYWORD_VAR:
     TERMINAL(KEYWORD_VAR);
 
-    if (next_token->type == TYPE_IDENTIFIER) {
-        add_identifier_buffer(&varval_buffer, next_token->att.string);
-        if (find_local(symtable, varval_buffer.identifier) != NULL) {
-            exit(SEM_ERR_REDEF); 
-        }
-        varval_buffer.is_modifiable = true;
+
+    //Add identifier information to buffer
+    add_identifier_buffer(&varval_buffer, next_token->att.string);
+    if (find_local(symtable, varval_buffer.identifier) != NULL) {
+        exit(SEM_ERR_REDEF); 
     }
+    varval_buffer.is_modifiable = true;
 
     TERMINAL(TYPE_IDENTIFIER);
     NON_TERMINAL(var_val_ids);
@@ -679,8 +689,8 @@ static void parse_val_definition(token_t *next_token) {
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
-    break;
     store_varval_buffer(symtable, &varval_buffer, VAL_INT);
+    break;
   default:
     syntax_error("val_definition");
   }
@@ -689,6 +699,7 @@ static void parse_val_definition(token_t *next_token) {
 static void parse_var_val_ids(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
+    
     TERMINAL(TYPE_COLON);
 
     varval_buffer.has_type = true;
@@ -696,7 +707,6 @@ static void parse_var_val_ids(token_t *next_token) {
 
     NON_TERMINAL(type);
     break;
-  
     case TYPE_ASSIGN:
     varval_buffer.has_type = false;
     break;

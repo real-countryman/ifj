@@ -16,7 +16,8 @@
 typedef enum
 {
     SYM_VAR,
-    SYM_FUNC
+    SYM_FUNC,
+    SYM_EXTW
 } sym_kind_t;
 
 typedef enum
@@ -25,7 +26,8 @@ typedef enum
     VAL_DOUBLE,
     VAL_STRING,
     VAL_BOOLEAN,
-    VAL_UNIT
+    VAL_UNIT,
+    VAL_UKNOWN
 } val_type_t;
 
 typedef struct
