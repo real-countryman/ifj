@@ -4,6 +4,9 @@
 #   make test         build and run all tests
 #   make test-base    run only base-language tests (no extensions)
 #   make asan         rebuild with AddressSanitizer/UBSan and run
+#   make test-postfix run the postfix output tests (test_postfix.c)
+#   make test-semantic run the semantic/postfix TDD tests (test_semantic.c,
+#                     scanner and symtable mocked)
 #   make clean
 #
 # Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS
@@ -39,8 +42,18 @@ vpath %.c $(sort $(dir $(UUT_SRCS)))
 
 BIN  := $(BUILD)/test_expression
 OBJS := $(BUILD)/test_expression.o $(BUILD)/mock_scanner.o \
-        $(BUILD)/syntax_error_stub.o \
+        $(BUILD)/mock_symtable.o $(BUILD)/syntax_error_stub.o \
         $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
+
+PF_BIN  := $(BUILD)/test_postfix
+PF_OBJS := $(BUILD)/test_postfix.o $(BUILD)/mock_scanner.o \
+           $(BUILD)/mock_symtable.o $(BUILD)/syntax_error_stub.o \
+           $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
+
+SEM_BIN  := $(BUILD)/test_semantic
+SEM_OBJS := $(BUILD)/test_semantic.o $(BUILD)/mock_scanner.o \
+            $(BUILD)/mock_symtable.o $(BUILD)/syntax_error_stub.o \
+            $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
 
 RUN_ENV := CK_FORK=yes
 ifneq ($(strip $(EXCLUDE)),)
@@ -56,7 +69,7 @@ ifneq ($(strip $(VERBOSE)),)
 RUN_ENV += CK_VERBOSITY=verbose
 endif
 
-.PHONY: all test test-base asan clean
+.PHONY: all test test-base test-postfix test-semantic asan clean
 
 all: $(BIN)
 
@@ -66,8 +79,24 @@ $(BIN): $(OBJS)
 $(BUILD)/test_expression.o: test_expression.c | $(BUILD)
 > $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
 
+$(PF_BIN): $(PF_OBJS)
+> $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
+
+$(BUILD)/test_postfix.o: test_postfix.c | $(BUILD)
+> $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
+
+$(SEM_BIN): $(SEM_OBJS)
+> $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
+
+$(BUILD)/test_semantic.o: test_semantic.c | $(BUILD)
+> $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
+
 $(BUILD)/mock_scanner.o: mock_scanner.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
+
+# the symtable mock fails tests through Check, so it needs the Check headers
+$(BUILD)/mock_symtable.o: mock_symtable.c | $(BUILD)
+> $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
 
 $(BUILD)/syntax_error_stub.o: syntax_error_stub.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
@@ -81,6 +110,14 @@ $(BUILD):
 
 test: $(BIN)
 > $(RUN_ENV) ./$(BIN)
+
+# postfix / semantic output of parse_expression (test_postfix.c)
+test-postfix: $(PF_BIN)
+> CK_FORK=yes $(if $(CASE),CK_RUN_CASE="$(CASE)") ./$(PF_BIN)
+
+# semantic analysis + postfix with mocked scanner and symtable
+test-semantic: $(SEM_BIN)
+> $(RUN_ENV) ./$(SEM_BIN)
 
 test-base: $(BIN)
 > CK_FORK=yes CK_INCLUDE_TAGS=base ./$(BIN)

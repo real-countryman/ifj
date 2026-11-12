@@ -1,11 +1,14 @@
 /**
  * @file tests/parser_expression_mocking/fake_expression.h
- * @brief Stand-in for src/parser/expression.c (`int parse_expression(token_t *next_token)`)
- *        so parser.c can be tested while the real expression parser is
- *        unfinished.
+ * @brief Stand-in for src/parser/expression.c
+ *        (`int parse_expression(token_t *next_token, token_t *lookahead_token)`)
+ *        so parser.c can be tested without the real expression parser.
  *
  * Contract it implements (same as the real module):
  *   - on entry, *next_token holds the first token of the expression,
+ *   - lookahead_token is NULL, or the token after *next_token that the caller
+ *     already read from the scanner; it is used once as the second token and
+ *     the scanner is only asked for the tokens after it,
  *   - it consumes one expression and returns EXIT_SUCCESS,
  *   - on return, *next_token holds the first token after the expression,
  *   - a missing operand / unclosed parenthesis ends the program with
@@ -31,8 +34,10 @@
 #include <stddef.h>
 
 typedef struct {
-  token_t first; /**< *next_token when parse_expression was called */
-  token_t stop;  /**< *next_token when it returned */
+  token_t first;   /**< *next_token when parse_expression was called */
+  bool has_second; /**< lookahead_token was not NULL */
+  token_t second;  /**< *lookahead_token, if has_second */
+  token_t stop;    /**< *next_token when it returned */
 } fake_expr_call_t;
 
 /** Forget the call log (used as a test fixture). */

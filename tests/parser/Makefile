@@ -46,8 +46,10 @@ vpath %.c $(sort $(dir $(PARSER_SRCS) $(EXPR_SRCS)))
 
 EXPR_BIN   := $(BUILD)/test_expression
 PARSER_BIN := $(BUILD)/test_parser
+# expression.c calls syntax_error(), which lives in parser.c; the expression
+# binary does not link parser.c, so it gets the stub from expression/
 EXPR_OBJS   := $(BUILD)/test_expression.o $(BUILD)/mock_scanner.o \
-               $(call obj,$(EXPR_SRCS))
+               $(BUILD)/syntax_error_stub.o $(call obj,$(EXPR_SRCS))
 PARSER_OBJS := $(BUILD)/test_parser.o $(BUILD)/mock_scanner.o \
                $(call obj,$(PARSER_SRCS))
 
@@ -74,6 +76,9 @@ $(BUILD)/test_%.o: test_%.c | $(BUILD)
 > $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
 
 $(BUILD)/mock_scanner.o: mock_scanner.c | $(BUILD)
+> $(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/syntax_error_stub.o: expression/syntax_error_stub.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
 
 # project sources (found through vpath)
