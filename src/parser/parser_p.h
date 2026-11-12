@@ -36,7 +36,6 @@ static void parse_while_loop(token_t *next_token);
 static void parse_if_body(token_t *next_token);
 static void parse_block_tail(token_t *next_token);
 static void parse_identifier_statement(token_t *next_token);
-static void parse_identifier_statement_tail(token_t *next_token);
 static void parse_return_statement(token_t *next_token);
 static void parse_block_cont(token_t *next_token);
 
