@@ -98,6 +98,8 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     }
     break;
   case TYPE_PLUS:
+  case TYPE_MUL:
+  case TYPE_DIV:
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
     break;
@@ -1015,10 +1017,18 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
 
       // ARITHMETIC
       case TYPE_MUL: // E * E
+        tmp = stack_get_top(stack);
+
         pop_all_and_push_e_helper(stack);
+
+        add_token_to_output(output, tmp);
         break;
       case TYPE_DIV: // E / E
+        tmp = stack_get_top(stack);
+
         pop_all_and_push_e_helper(stack);
+
+        add_token_to_output(output, tmp);
         break;
       case TYPE_PLUS: // E + E
         tmp = stack_get_top(stack);
@@ -1028,7 +1038,11 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output) {
         add_token_to_output(output, tmp);
         break;
       case TYPE_MINUS: // E - E
+        tmp = stack_get_top(stack);
+
         pop_all_and_push_e_helper(stack);
+
+        add_token_to_output(output, tmp);
         break;
       case EXTRA_UMINUS:        // UMINUS E
         tmp = stack_pop(stack); // pop UMINUS
