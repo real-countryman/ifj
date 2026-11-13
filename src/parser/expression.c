@@ -44,6 +44,29 @@ static void check_implicit_conversion(postfix_t *output) {
   }
 }
 
+static void check_operator_expr_type(postfix_t *output) {
+  // E E op
+  symtable_token_t *first_term = &output->tokens[output->token_cnt - 3];
+  symtable_token_t *second_term = &output->tokens[output->token_cnt - 2];
+  symtable_token_t *postfix_op = &output->tokens[output->token_cnt - 1];
+
+  // INT | DOUBLE, INT | DOUBLE, op
+  if ((first_term->type == VAL_INT || first_term->type == VAL_DOUBLE) &&
+    (second_term->type == VAL_INT || second_term->type == VAL_DOUBLE)
+  ) {
+    // both same
+    if (first_term->type == second_term->type) {
+      output->expr_type = first_term->type;
+      postfix_op->type = first_term->type;
+    } else { // one different
+      output->expr_type = VAL_DOUBLE;
+    }
+  } else if (first_term->type != second_term->type) {
+    fprintf(stderr, "Semantic error");
+    exit(SEM_ERR_COMP);
+  }
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -138,11 +161,15 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     output->token_cnt++;
 
     check_implicit_conversion(output);
+    check_operator_expr_type(output);
     break;
   case TYPE_MINUS:
     if (gs->grammar_symbol.token_kw == TYPE_MINUS) {
       output->tokens[output->token_cnt].identifier_type = LITERAL;
       output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
+
+      check_implicit_conversion(output);
+      check_operator_expr_type(output);
     }
 
     output->token_cnt++;
