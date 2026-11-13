@@ -135,6 +135,13 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
 
     check_implicit_conversion(output);
     break;
+  case TYPE_MINUS:
+    if (gs->grammar_symbol.token_kw == TYPE_MINUS) {
+      output->tokens[output->token_cnt].identifier_type = LITERAL;
+      output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
+    }
+
+    output->token_cnt++;
   default:
     break;
   }
