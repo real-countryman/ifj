@@ -37,6 +37,10 @@ static void check_implicit_conversion(postfix_t *output) {
     first_term->impl_int_conversion = true;
   } else if (first_term->type == VAL_DOUBLE && second_term->type == VAL_INT) {
     second_term->impl_int_conversion = true;
+
+    // E E 'op'
+    symtable_token_t *postfix_op = &output->tokens[output->token_cnt - 1];
+    postfix_op->type = VAL_DOUBLE;
   }
 }
 
