@@ -28,6 +28,18 @@ static val_type_t get_type_from_previous_term(postfix_t *output) {
   return UNKNOWN;
 }
 
+static void check_implicit_conversion(postfix_t *output) {
+  // E 'E' +
+  symtable_token_t *first_term = &output->tokens[output->token_cnt - 3];
+  symtable_token_t *second_term = &output->tokens[output->token_cnt - 2];
+
+  if (first_term->type == VAL_INT && second_term->type == VAL_DOUBLE) {
+    first_term->impl_int_conversion = true;
+  } else if (first_term->type == VAL_DOUBLE && second_term->type == VAL_INT) {
+    second_term->impl_int_conversion = true;
+  }
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -45,32 +57,44 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_INT;
     output->tokens[output->token_cnt].impl_int_conversion = false;
+
+    output->token_cnt++;
     break;
   case TYPE_DOUBLE:
     output->expr_type = VAL_DOUBLE;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_DOUBLE;
+
+    output->token_cnt++;
     break;
   case TYPE_STRING:
     output->expr_type = VAL_STRING;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_STRING;
+
+    output->token_cnt++;
     break;
   case KEYWORD_TRUE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
+
+    output->token_cnt++;
     break;
   case KEYWORD_FALSE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
+
+    output->token_cnt++;
     break;
   case TYPE_RPAREN:
     output->expr_type = VAL_UNIT;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_UNIT;
     output->tokens[output->token_cnt].token.type = TYPE_UNIT;
+
+    output->token_cnt++;
     break;
   case TYPE_IDENTIFIER:
     sym_data_t *sd = find_global(symtable, gs->token.att.string);
@@ -86,12 +110,16 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
       output->expr_type = var_ret_type;
       output->tokens[output->token_cnt].identifier_type = LITERAL;
       output->tokens[output->token_cnt].type = var_ret_type;
+
+      output->token_cnt++;
       break;
     case SYM_FUNC:
       val_type_t func_ret_type = sd->details.func.ret_type;
       output->expr_type = func_ret_type;
       output->tokens[output->token_cnt].identifier_type = FUNC;
       output->tokens[output->token_cnt].type = func_ret_type;
+
+      output->token_cnt++;
       break;
     default:
       break;
@@ -102,12 +130,14 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
   case TYPE_DIV:
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
+
+    output->token_cnt++;
+
+    check_implicit_conversion(output);
     break;
   default:
     break;
   }
-
-  output->token_cnt++;
 }
 
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
