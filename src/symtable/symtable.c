@@ -28,6 +28,7 @@ symtable_t* symtable_init(void)
         free(ret_ptr);
         return NULL;
     }
+    ret_ptr->global_scope = stack_get_top(ret_ptr->stack_ptr);
     return ret_ptr;
 }
 
@@ -54,6 +55,12 @@ symtable_t* leave_scope(symtable_t* symtab_ptr)
     {
         return NULL;
     }
+
+    if(stack_get_top(symtab_ptr->stack_ptr) == get_global_scope(symtab_ptr))
+    {
+        return NULL;
+    }
+
     htab_destroy(stack_get_top(symtab_ptr->stack_ptr));
     stack_pop(symtab_ptr->stack_ptr);
     return symtab_ptr;
@@ -124,7 +131,7 @@ static void restore_stack(stack_t* tmp_stack, stack_t* to_restore)
     stack_destroy(tmp_stack);
 }
 
-sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key)
+sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key)
 {
     if(symtab_ptr == NULL || key == NULL)
     {
@@ -203,4 +210,31 @@ void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buff
     }
     varval_buffer->has_type = false;
 
+}
+
+htab_t* get_global_scope(symtable_t* symtab)
+{
+    if(symtab == NULL)
+    {
+        return NULL;
+    }
+
+    return symtab->global_scope;
+}
+
+sym_data_t* find_function(symtable_t* symtab, char* function_name)
+{
+    if(symtab == NULL || function_name == NULL)
+    {
+        return NULL;
+    }
+
+    htab_pair_t* found_pair = htab_find(get_global_scope(symtab), function_name);
+
+    if(found_pair == NULL || (*(sym_data_t*)found_pair->value).kind != SYM_FUNC)
+    {
+        return NULL;
+    }
+
+    return found_pair->value;
 }

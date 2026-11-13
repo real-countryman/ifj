@@ -27,7 +27,8 @@ typedef enum
     VAL_STRING,
     VAL_BOOLEAN,
     VAL_UNIT,
-    VAL_UKNOWN
+    VAL_UKNOWN,
+    VAL_ANY
 } val_type_t;
 
 typedef struct
@@ -42,6 +43,7 @@ typedef struct
     int param_count;
     val_type_t* param_types;
     bool is_main;
+    bool return_value_provided;
 } func_info_t;
 
 typedef union
@@ -58,7 +60,8 @@ typedef struct
 
 typedef struct
 {
-    stack_t* stack_ptr;
+    stack_t *stack_ptr;
+    htab_t *global_scope;
 }symtable_t;
 
 typedef struct
@@ -137,11 +140,15 @@ sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key);
  * @param key Name of the symbol
  * @return sym_data_t* Returns the data about the "key" symbol or NULL
  */
-sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key);
+sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key);
 
 void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier);
 
 val_type_t keyword_to_type(token_t* token);
 
 void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type);
+
+htab_t* get_global_scope(symtable_t* symtab);
+
+sym_data_t* find_function(symtable_t* symtab, char* function_name);
 #endif
