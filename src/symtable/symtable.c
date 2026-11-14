@@ -69,7 +69,7 @@ symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_
         return NULL;
     }
 
-    htab_pair_t inserted_pair = {.key = key, .value = sym_data_ptr};
+    htab_pair_t inserted_pair = {.key = key, .value = (htab_value_ptr_t)sym_data_ptr};
 
     if(htab_insert(stack_get_top(symtab_ptr->stack_ptr),inserted_pair, sizeof(sym_data_t)) == false)
     {
@@ -271,7 +271,12 @@ static void insert_builtin_function(symtable_t* symtable, char* function_name ,i
     }
     symbol_data_buffer.details.func.ret_type = ret_type;
 
-    insert_symbol(symtable, function_name, &symbol_data_buffer);
+    if(insert_symbol(symtable, function_name, &symbol_data_buffer)==NULL){
+        for(int i=0; i<param_count; i++)
+            free(symbol_data_buffer.details.func.param_names[i]);
+        free(symbol_data_buffer.details.func.param_names);
+        free(symbol_data_buffer.details.func.param_types);
+    }
 
 }
 
