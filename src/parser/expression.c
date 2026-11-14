@@ -152,19 +152,36 @@ static bool types_neq(val_type_t type_1, val_type_t type_2) {
   return !(type_1 == type_2);
 }
 
-static void binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
   // add op if both sides compatible
   if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
     output->tokens[output->token_cnt].token = op->token;
-    output->tokens[output->token_cnt].impl_int_conversion = types_neq(left_e->subexpr_type, right_e->subexpr_type);
+
+    if (left_e->subexpr_type == VAL_INT) {
+      output->tokens[output->token_cnt].impl_int_conversion = false;
+    }
+
+    bool mixed = types_neq(left_e->subexpr_type, right_e->subexpr_type);
+    output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
     output->tokens[output->token_cnt].token = op->token;
     output->tokens[output->token_cnt].impl_int_conversion = false;
-  } else { // not compatible -> error
+    output->tokens[output->token_cnt].type = left_e->subexpr_type;
+    } else {
     fprintf(stderr, "Not compatible types at reduction");
     exit(SEM_ERR_COMP);
   }
+
+  // push new E
+  val_type_t res_type = output->tokens[output->token_cnt].type;
   output->token_cnt++;
+
+  grammar_symbol_t *tmp = stack_pop(stack);
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  }
+  push_e(stack, res_type, left_e->subexpr_size + right_e->subexpr_size + 1);
 }
 
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
@@ -1208,12 +1225,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
           syntax_error("Expression wrong format");
         }
 
-        binary_reduction_to_output(output, left_e, op, right_e);
-
-        if (!(!(tmp = stack_pop(stack))->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-          syntax_error("Expression wrong format");
-        }
-        push_e(stack, subexpr_type, left_e->subexpr_size + right_e->subexpr_size + 1);
+        binary_reduction_to_output(output, stack, left_e, op, right_e);
         break;
       case EXTRA_UMINUS:        // UMINUS E
         tmp = stack_pop(stack); // pop UMINUS
