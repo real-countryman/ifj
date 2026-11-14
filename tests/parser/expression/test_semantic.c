@@ -1,422 +1,86 @@
 /**
  * @file tests/parser/expression/test_semantic.c
- * @brief TDD tests of the semantic output of parse_expression():
- *        postfix items, their types, implicit conversions and semantic
- *        errors. The scanner and the symtable are mocked.
+ * @brief TDD tests of the semantic output of parse_expression(): item types,
+ *        implicit Int->Double conversions, the type of the whole expression
+ *        and semantic errors. The scanner and the symtable are mocked.
  *
  *     int parse_expression(token_t *next_token, token_t *lookahead_token,
  *                          postfix_t *output);
  *
  * Contract (see src/parser/expression.h):
- *   output->tokens[0 .. token_cnt-1]  postfix order, no parentheses
+ *   output->tokens[0 .. token_cnt-1]  postfix order (test_postfix.c)
  *   output->expr_type                 type of the whole expression
  *   every item:
  *     token                literal / identifier / operator; () -> TYPE_UNIT
- *     identifier_type      LITERAL (literal, variable), FUNC (call; its
- *                          arguments are the items before it, left to right),
- *                          VALMEM (member such as .length)
- *     type                 result type of the item
+ *     identifier_type      LITERAL (literal, variable), FUNC (call, also a
+ *                          parameterless function), VALMEM (built-in member),
+ *                          EXTKW (extension method)
+ *     type                 result type of the item (an operator: its result,
+ *                          a call: return type, a comparison: Boolean)
  *     impl_int_conversion  INT2FLOAT the value after this item; set on the
  *                          LAST item of an Int operand whose partner (or
- *                          parameter) is Double
+ *                          parameter) is Double; the item keeps type Int
  *     uminus               TYPE_MINUS used as unary minus
  *
- * Why codegen needs all of this (Specifikace IFJ26, section 7.4.3):
+ * Why codegen needs all of this (Specifikace IFJ26, section 7):
  *   - ADD/SUB/MUL/LT/GT/EQ need both operands of the same type -> conversions
  *   - IDIV (Int) and DIV (Double) are different instructions   -> item type
  *   - String + String is CONCAT, not ADD                         -> item type
  *   - there is no negation instruction: -x is 0 - x or 0.0 - x   -> uminus+type
- *   - next_token alone does not say whether an identifier is a variable,
- *     a function call or a member, nor whether '-' is unary     -> flags
+ *   - a call needs to know where its arguments end              -> FUNC/EXTKW
  *
- * The symtable is mocked (mock_symtable.c): each test declares its
- * variables and functions. expression.c may only READ the symtable; adding
- * symbols is done by the caller with output->expr_type.
+ * Symtable (src/symtable/symtable.h, mocked in mock_symtable.c):
+ *   - expression.c only READS it; adding symbols is the caller's job
+ *   - variables and functions: find_global(symtable, name) (all scopes)
+ *   - extension methods: find_global(symtable, key) with
+ *     ext_method_key(key, size, receiver_type, name), e.g. "Int.twice"
+ *   - func_info_t: parameterless / param_list_count / param_list_sizes
+ *     (PARAMLISTS), receiver_type (EXTKW), VAL_ANY parameters (print, toStr)
  *
- * Error codes (Specifikace, section 1 / error.h):
- *   3 SEM_ERR_UNDEF  undefined variable or function
- *   5 SEM_ERR_ARGS   wrong number / type of arguments (also built-ins)
+ * Error codes (Specifikace, section 6 / error.h):
+ *   3 SEM_ERR_UNDEF  undefined variable, function or method
+ *   5 SEM_ERR_ARGS   wrong number / type of arguments, wrong number of
+ *                    argument lists (PARAMLISTS)
  *   6 SEM_ERR_COMP   type mismatch of operands
  *
- * Assumptions that the spec does not state word for word (marked ASSUMED
- * below; change them if the team decides otherwise):
+ * Assumptions that the spec does not state word for word (marked ASSUMED;
+ * change them if the team decides otherwise):
  *   - an Int argument for a Double parameter is widened (Int->Double is the
- *     only implicit conversion and applies wherever Double is expected)
- *   - a VALMEM member on a wrong receiver type ("abc".toInt) is error 6
- *   - variables use identifier_type LITERAL (the enum has no VAR value)
+ *     only implicit conversion and applies wherever Double is expected);
+ *     a VAL_ANY parameter takes any type without conversion
+ *   - a built-in member on a wrong receiver type ("abc".toInt) is error 6,
+ *     a member name that is neither built-in nor an extension is error 3
+ *   - calling a variable (x(1)) is error 3: there is no such function
+ *   - a function with a parameter list used without one (readInt) and a
+ *     parameterless function / method called with one (answer(), x.twice())
+ *     are error 5, like a wrong number of argument lists in PARAMLISTS
+ *   - member receivers are not converted: Int.floor is error 6
  *
- * Built-in functions are expected to be in the symtable like user functions
- * (the tests register the ones they use). print/toStr are not tested: they
- * take `Any`, which val_type_t cannot express yet.
+ * Not covered: ALGEBDT, LISTS, INTERPOLATEDS, LAMBDAS (not implemented).
+ * CONTROL needs no new expression syntax: the tests check that expressions
+ * end at else / to / until / by / do and report their type (the caller
+ * checks that range bounds are Int and conditions Boolean).
  *
- * Not covered: EXTKW (the symtable has no representation for extension
- * methods yet), ALGEBDT, LISTS, INTERPOLATEDS, LAMBDAS (not implemented).
- *
- * Tags: base FUNEXP BOOLTHEN VALMEM, e.g.
- *     make test-semantic EXCLUDE="VALMEM"
+ * Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS, e.g.
+ *     make test-semantic EXCLUDE="EXTKW PARAMLISTS"
  *     make test-semantic CASE=conversion
  */
 
-#include "error.h"
-#include "expression.h"
-#include "mock_scanner.h"
-#include "mock_symtable.h"
-#include "scanner.h"
-
-#include <check.h>
-#include <stdarg.h>
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-/* ================================================================== */
-/* input tokens                                                        */
-/* ================================================================== */
-
-static token_t mk(TokenType t) {
-  token_t x;
-  memset(&x, 0, sizeof x);
-  x.type = t;
-  return x;
-}
-static token_t mk_int(int v) {
-  token_t x = mk(TYPE_INT);
-  x.att.integer = v;
-  return x;
-}
-static token_t mk_dbl(double v) {
-  token_t x = mk(TYPE_DOUBLE);
-  x.att.decimal = v;
-  return x;
-}
-static token_t mk_str(TokenType t, const char *s) {
-  token_t x = mk(t);
-  x.att.string = (char *)s;
-  return x;
-}
-
-#define N(v) mk_int(v)
-#define D(v) mk_dbl(v)
-#define S(s) mk_str(TYPE_STRING, (s))
-#define ID(s) mk_str(TYPE_IDENTIFIER, (s))
-#define TRUE_ mk(KEYWORD_TRUE)
-#define FALSE_ mk(KEYWORD_FALSE)
-#define ADD mk(TYPE_PLUS)
-#define SUB mk(TYPE_MINUS)
-#define NEG mk(TYPE_MINUS) /* same token as SUB; used where '-' is unary */
-#define MUL mk(TYPE_MUL)
-#define DIV mk(TYPE_DIV)
-#define LT mk(TYPE_LT)
-#define LE mk(TYPE_LEQ)
-#define GT mk(TYPE_GT)
-#define GE mk(TYPE_GEQ)
-#define EQ mk(TYPE_EQ)
-#define NE mk(TYPE_NEQ)
-#define NOT mk(TYPE_NOT)
-#define AND mk(TYPE_AND)
-#define OR mk(TYPE_OR)
-#define LP mk(TYPE_LPAREN)
-#define RP mk(TYPE_RPAREN)
-#define COMMA mk(TYPE_SEPERATOR)
-#define DOT mk(TYPE_DOT)
-#define LF mk(TYPE_LF)
-#define SENTINEL ID("__sentinel__")
-
-/* ================================================================== */
-/* expected postfix items                                              */
-/* ================================================================== */
-
-/* identifier_type values; rename here if the enum changes */
-#define K_TERM LITERAL
-#define K_CALL FUNC
-#define K_MEMBER VALMEM
-
-typedef enum { X_INT, X_DBL, X_STR, X_TOK, X_ID, X_OP } exp_kind_t;
-
-typedef struct {
-  exp_kind_t kind;
-  TokenType tok;
-  int i;
-  double d;
-  const char *s;    /* string literal / identifier name */
-  int id_type;      /* checked for X_ID */
-  val_type_t vtype; /* checked for every item */
-  bool conv;        /* impl_int_conversion */
-  bool uminus;      /* checked for TYPE_MINUS */
-} exp_item_t;
-
-static exp_item_t ex(exp_kind_t k, TokenType t, val_type_t vt) {
-  exp_item_t e;
-  memset(&e, 0, sizeof e);
-  e.kind = k;
-  e.tok = t;
-  e.vtype = vt;
-  return e;
-}
-static exp_item_t e_int(int v) {
-  exp_item_t e = ex(X_INT, TYPE_INT, VAL_INT);
-  e.i = v;
-  return e;
-}
-static exp_item_t e_dbl(double v) {
-  exp_item_t e = ex(X_DBL, TYPE_DOUBLE, VAL_DOUBLE);
-  e.d = v;
-  return e;
-}
-static exp_item_t e_str(const char *s) {
-  exp_item_t e = ex(X_STR, TYPE_STRING, VAL_STRING);
-  e.s = s;
-  return e;
-}
-static exp_item_t e_id(const char *name, int id_type, val_type_t vt) {
-  exp_item_t e = ex(X_ID, TYPE_IDENTIFIER, vt);
-  e.s = name;
-  e.id_type = id_type;
-  return e;
-}
-static exp_item_t e_neg(val_type_t vt) {
-  exp_item_t e = ex(X_OP, TYPE_MINUS, vt);
-  e.uminus = true;
-  return e;
-}
-/* mark: the value of this item is converted Int -> Double */
-static exp_item_t cv(exp_item_t e) {
-  e.conv = true;
-  return e;
-}
-
-#define I(v) e_int(v)
-#define DB(v) e_dbl(v)
-#define ST(s) e_str(s)
-#define E_TRUE ex(X_TOK, KEYWORD_TRUE, VAL_BOOLEAN)
-#define E_FALSE ex(X_TOK, KEYWORD_FALSE, VAL_BOOLEAN)
-#define E_UNIT ex(X_TOK, TYPE_UNIT, VAL_UNIT)
-#define VAR(name, vt) e_id((name), K_TERM, (vt))
-#define CALL(name, vt) e_id((name), K_CALL, (vt))
-#define MEMBER(name, vt) e_id((name), K_MEMBER, (vt))
-#define OP(t, vt) ex(X_OP, TYPE_##t, (vt))
-#define UMINUS_(vt) e_neg(vt)
-
-/* ================================================================== */
-/* failure messages                                                    */
-/* ================================================================== */
-
-#define BUF 2048
-
-static void append(char *buf, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
-static void append(char *buf, const char *fmt, ...) {
-  size_t len = strlen(buf);
-  if (len >= BUF - 1)
-    return;
-  va_list ap;
-  va_start(ap, fmt);
-  vsnprintf(buf + len, BUF - len, fmt, ap);
-  va_end(ap);
-}
-
-static const char *tok_str(TokenType t) {
-  switch (t) {
-  case TYPE_PLUS: return "+";
-  case TYPE_MINUS: return "-";
-  case TYPE_MUL: return "*";
-  case TYPE_DIV: return "/";
-  case TYPE_LT: return "<";
-  case TYPE_LEQ: return "<=";
-  case TYPE_GT: return ">";
-  case TYPE_GEQ: return ">=";
-  case TYPE_EQ: return "==";
-  case TYPE_NEQ: return "!=";
-  case TYPE_NOT: return "!";
-  case TYPE_AND: return "&&";
-  case TYPE_OR: return "||";
-  case TYPE_LPAREN: return "(";
-  case TYPE_RPAREN: return ")";
-  case TYPE_UNIT: return "()";
-  case KEYWORD_TRUE: return "true";
-  case KEYWORD_FALSE: return "false";
-  default: return NULL;
-  }
-}
-
-static const char *type_str(val_type_t t) {
-  switch (t) {
-  case VAL_INT: return "Int";
-  case VAL_DOUBLE: return "Double";
-  case VAL_STRING: return "String";
-  case VAL_BOOLEAN: return "Boolean";
-  case VAL_UNIT: return "Unit";
-  }
-  return "?";
-}
-
-static const char *id_type_str(int k) {
-  if (k == K_TERM)
-    return "";
-  if (k == K_CALL)
-    return "()";
-  if (k == K_MEMBER)
-    return ".";
-  return "<?>";
-}
-
-static void fmt_actual(const symtable_token_t *t, char *buf) {
-  const token_t *k = &t->token;
-  switch (k->type) {
-  case TYPE_INT: append(buf, "%d", k->att.integer); break;
-  case TYPE_DOUBLE: append(buf, "%g", k->att.decimal); break;
-  case TYPE_STRING:
-    append(buf, "\"%s\"", k->att.string ? k->att.string : "(null)");
-    break;
-  case TYPE_IDENTIFIER:
-    append(buf, "%s%s", k->att.string ? k->att.string : "(null)",
-           id_type_str(t->identifier_type));
-    break;
-  default: {
-    const char *o = tok_str(k->type);
-    if (o)
-      append(buf, "%s%s", o, t->uminus ? "u" : "");
-    else
-      append(buf, "<tok %d>", (int)k->type);
-  }
-  }
-  append(buf, ":%s%s", type_str(t->type), t->impl_int_conversion ? "^D" : "");
-}
-
-static void fmt_expected(const exp_item_t *e, char *buf) {
-  switch (e->kind) {
-  case X_INT: append(buf, "%d", e->i); break;
-  case X_DBL: append(buf, "%g", e->d); break;
-  case X_STR: append(buf, "\"%s\"", e->s); break;
-  case X_ID: append(buf, "%s%s", e->s, id_type_str(e->id_type)); break;
-  default:
-    append(buf, "%s%s", tok_str(e->tok), e->uminus ? "u" : "");
-    break;
-  }
-  append(buf, ":%s%s", type_str(e->vtype), e->conv ? "^D" : "");
-}
-
-/* ================================================================== */
-/* running parse_expression                                            */
-/* ================================================================== */
-
-static token_t cur;
-static postfix_t out;
-
-static void setup(void) {
-  mock_reset();
-  mock_sym_reset();
-  memset(&cur, 0, sizeof cur);
-  memset(&out, 0, sizeof out);
-}
-
-/* the only place that calls parse_expression: adapt here if the API changes
- * (e.g. a symtable parameter is added) */
-static int call_parse(token_t *first, token_t *lookahead, postfix_t *o) {
-  return parse_expression(first, lookahead, o);
-}
-
-/* expression + LF + sentinel are scripted; parse and check where it stopped */
-static void parse_ok(void) {
-  ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS);
-  int rc = call_parse(&cur, NULL, &out);
-  ck_assert_int_eq(rc, EXIT_SUCCESS);
-  ck_assert_msg(cur.type == TYPE_LF,
-                "expression ended on token type %d, expected LF (%d)",
-                (int)cur.type, (int)TYPE_LF);
-  ck_assert_msg(mock_unread() == 1, "read past the end of the expression");
-}
-
-/* registered as an exit test: returning normally is a failure */
-static void parse_expect_exit(void) {
-  ck_assert_int_eq(get_next_token(&cur), EXIT_SUCCESS);
-  call_parse(&cur, NULL, &out);
-  ck_abort_msg("parse_expression returned instead of exiting with a "
-               "semantic error");
-}
-
-static bool item_matches(const symtable_token_t *a, const exp_item_t *e) {
-  const token_t *t = &a->token;
-  if (t->type != e->tok || a->type != e->vtype ||
-      a->impl_int_conversion != e->conv)
-    return false;
-  if (t->type == TYPE_MINUS && a->uminus != e->uminus)
-    return false;
-  switch (e->kind) {
-  case X_INT:
-    return a->identifier_type == K_TERM && t->att.integer == e->i;
-  case X_DBL:
-    return a->identifier_type == K_TERM && t->att.decimal == e->d;
-  case X_STR:
-    return a->identifier_type == K_TERM && t->att.string != NULL &&
-           strcmp(t->att.string, e->s) == 0;
-  case X_ID:
-    return (int)a->identifier_type == e->id_type && t->att.string != NULL &&
-           strcmp(t->att.string, e->s) == 0;
-  case X_TOK:
-    return a->identifier_type == K_TERM;
-  case X_OP:
-    return true;
-  }
-  return false;
-}
-
-static void check_output(const exp_item_t *exp, size_t n, val_type_t type) {
-  char got[BUF] = "", want[BUF] = "";
-  ck_assert_msg(out.tokens != NULL, "output->tokens is NULL");
-  for (size_t i = 0; i < out.token_cnt; i++) {
-    if (i)
-      append(got, " ");
-    fmt_actual(&out.tokens[i], got);
-  }
-  for (size_t i = 0; i < n; i++) {
-    if (i)
-      append(want, " ");
-    fmt_expected(&exp[i], want);
-  }
-  /* legend: x() call, x. member, -u unary minus, :Type item type,
-   * ^D converted to Double after the item */
-  ck_assert_msg(out.token_cnt == n,
-                "postfix has %zu items, expected %zu\n  got:  %s\n  want: %s",
-                out.token_cnt, n, got, want);
-  for (size_t i = 0; i < n; i++) {
-    ck_assert_msg(item_matches(&out.tokens[i], &exp[i]),
-                  "postfix differs at item %zu\n  got:  %s\n  want: %s", i,
-                  got, want);
-  }
-  ck_assert_msg(out.expr_type == type,
-                "expr_type is %s, expected %s\n  postfix: %s",
-                type_str(out.expr_type), type_str(type), got);
-}
-
-/* ================================================================== */
-/* test macros                                                         */
-/* ================================================================== */
-
-#define UNPAREN(...) __VA_ARGS__
-
-#define PUSH(...)                                                              \
-  do {                                                                         \
-    token_t seq_[] = {__VA_ARGS__};                                            \
-    for (size_t i_ = 0; i_ < sizeof seq_ / sizeof seq_[0]; i_++)               \
-      mock_push(seq_[i_]);                                                     \
-  } while (0)
-
-/* symbol declarations for the `syms` argument */
-#define V(name, vt) mock_sym_var((name), (vt))
-#define V_OUTER(name, vt) mock_sym_var_outer((name), (vt))
-#define F(name, ret, ...) mock_sym_func((name), (ret), __VA_ARGS__)
-#define NOSYMS ((void)0)
+#include "expr_test_common.h"
 
 /* OK(name, symbols, (input...), (expected postfix...), expr_type) */
 #define OK(name, syms, input, expected, type)                                  \
+  OK_UNTIL(name, syms, LF, input, expected, type)
+
+/* OK_UNTIL(name, symbols, follow token, (input...), (expected...), type) */
+#define OK_UNTIL(name, syms, follow, input, expected, type)                    \
   START_TEST(name) {                                                           \
     syms;                                                                      \
-    PUSH(UNPAREN input, LF, SENTINEL);                                         \
-    parse_ok();                                                                \
+    PUSH(UNPAREN input, follow, SENTINEL);                                     \
+    parse_ok_until(follow);                                                    \
     exp_item_t exp_[] = {UNPAREN expected};                                    \
-    check_output(exp_, sizeof exp_ / sizeof exp_[0], (type));                  \
+    check_items(exp_, sizeof exp_ / sizeof exp_[0], true);                     \
+    check_type(type);                                                          \
   }                                                                            \
   END_TEST
 
@@ -459,11 +123,16 @@ OK(term_paren_var, V("x", VAL_INT), (LP, LP, ID("x"), RP, RP),
 
 OK(arith_int_add, NOSYMS, (N(1), ADD, N(2)), (I(1), I(2), OP(PLUS, VAL_INT)),
    VAL_INT)
+OK(arith_int_sub, NOSYMS, (N(1), SUB, N(2)), (I(1), I(2), OP(MINUS, VAL_INT)),
+   VAL_INT)
 OK(arith_double_mul, NOSYMS, (D(1.5), MUL, D(2.5)),
    (DB(1.5), DB(2.5), OP(MUL, VAL_DOUBLE)), VAL_DOUBLE)
 /* Int / Int is integer division (IDIV), result Int */
 OK(arith_int_div, NOSYMS, (N(7), DIV, N(2)), (I(7), I(2), OP(DIV, VAL_INT)),
    VAL_INT)
+/* division by zero is a run-time error, not a compile-time one */
+OK(arith_int_div_zero, NOSYMS, (N(1), DIV, N(0)),
+   (I(1), I(0), OP(DIV, VAL_INT)), VAL_INT)
 /* Double / Double is DIV, result Double */
 OK(arith_double_div, NOSYMS, (D(7.0), DIV, D(2.0)),
    (DB(7.0), DB(2.0), OP(DIV, VAL_DOUBLE)), VAL_DOUBLE)
@@ -480,6 +149,9 @@ OK(arith_int_vars, (V("x", VAL_INT), V("y", VAL_INT)),
    (VAR("x", VAL_INT), VAR("y", VAL_INT), I(3), OP(MUL, VAL_INT),
     OP(MINUS, VAL_INT)),
    VAL_INT)
+/* the type of every inner operator is its own: (1 + 2) * 3 */
+OK(arith_inner_types, NOSYMS, (LP, N(1), ADD, N(2), RP, MUL, N(3)),
+   (I(1), I(2), OP(PLUS, VAL_INT), I(3), OP(MUL, VAL_INT)), VAL_INT)
 
 /* ================================================================== */
 /* base: implicit Int -> Double conversion                             */
@@ -504,9 +176,28 @@ OK(conv_div, NOSYMS, (N(1), DIV, D(0.5)),
 OK(conv_vars, (V("i", VAL_INT), V("d", VAL_DOUBLE)), (ID("i"), MUL, ID("d")),
    (cv(VAR("i", VAL_INT)), VAR("d", VAL_DOUBLE), OP(MUL, VAL_DOUBLE)),
    VAL_DOUBLE)
+/* parentheses add no item: (1) + 2.5  ->  1^D 2.5 + */
+OK(conv_parenthesized_literal, NOSYMS, (LP, N(1), RP, ADD, D(2.5)),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE)), VAL_DOUBLE)
 /* (1 + 2) * 2.5  ->  1 2 +^D 2.5 *   (whole Int subexpression converted) */
 OK(conv_subexpression, NOSYMS, (LP, N(1), ADD, N(2), RP, MUL, D(2.5)),
    (I(1), I(2), cv(OP(PLUS, VAL_INT)), DB(2.5), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* 1.5 * (2 + 3)  ->  1.5 2 3 +^D *   (Int subexpression on the right) */
+OK(conv_right_subexpression, NOSYMS, (D(1.5), MUL, LP, N(2), ADD, N(3), RP),
+   (DB(1.5), I(2), I(3), cv(OP(PLUS, VAL_INT)), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* 2 * (3 + 1.5)  ->  2^D 3^D 1.5 + *   (left operand is a single item,
+ * right operand is three items) */
+OK(conv_left_term_right_subexpression, NOSYMS,
+   (N(2), MUL, LP, N(3), ADD, D(1.5), RP),
+   (cv(I(2)), cv(I(3)), DB(1.5), OP(PLUS, VAL_DOUBLE), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* (1 + 2) * (3 + 0.5)  ->  1 2 +^D 3^D 0.5 + * */
+OK(conv_both_subexpressions, NOSYMS,
+   (LP, N(1), ADD, N(2), RP, MUL, LP, N(3), ADD, D(0.5), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), cv(I(3)), DB(0.5),
+    OP(PLUS, VAL_DOUBLE), OP(MUL, VAL_DOUBLE)),
    VAL_DOUBLE)
 /* 1 + 2 + 2.5  ->  1 2 +^D 2.5 +   (left assoc: Int sum first) */
 OK(conv_after_int_sum, NOSYMS, (N(1), ADD, N(2), ADD, D(2.5)),
@@ -528,6 +219,12 @@ OK(conv_double_div_chain, NOSYMS, (D(0.2), DIV, N(5), DIV, N(5)),
 OK(conv_precedence, NOSYMS, (N(1), ADD, N(2), MUL, D(2.5)),
    (cv(I(1)), cv(I(2)), DB(2.5), OP(MUL, VAL_DOUBLE), OP(PLUS, VAL_DOUBLE)),
    VAL_DOUBLE)
+/* x * 2 + y * 0.5  ->  x 2 *^D y^D 0.5 * + */
+OK(conv_two_products, (V("x", VAL_INT), V("y", VAL_INT)),
+   (ID("x"), MUL, N(2), ADD, ID("y"), MUL, D(0.5)),
+   (VAR("x", VAL_INT), I(2), cv(OP(MUL, VAL_INT)), cv(VAR("y", VAL_INT)),
+    DB(0.5), OP(MUL, VAL_DOUBLE), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
 /* -1 + 2.5  ->  1 -u^D 2.5 +   (last item of the Int operand is the -u) */
 OK(conv_uminus_operand, NOSYMS, (NEG, N(1), ADD, D(2.5)),
    (I(1), cv(UMINUS_(VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)), VAL_DOUBLE)
@@ -536,6 +233,10 @@ OK(conv_lt, NOSYMS, (N(1), LT, D(2.5)),
    (cv(I(1)), DB(2.5), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
 OK(conv_ge, NOSYMS, (D(2.5), GE, N(1)),
    (DB(2.5), cv(I(1)), OP(GEQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* 1 + 2 < 2.5  ->  1 2 +^D 2.5 < */
+OK(conv_lt_of_sum, NOSYMS, (N(1), ADD, N(2), LT, D(2.5)),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), DB(2.5), OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
 /* EQ needs the same type: 2.5 == 1  ->  2.5 1^D == */
 OK(conv_eq, NOSYMS, (D(2.5), EQ, N(1)),
    (DB(2.5), cv(I(1)), OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
@@ -547,19 +248,25 @@ OK(conv_none_int_eq, NOSYMS, (N(1), EQ, N(2)),
    (I(1), I(2), OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
 
 /* ================================================================== */
-/* base: unary minus                                                   */
+/* base: unary minus (only numbers, keeps the type)                    */
 /* ================================================================== */
 
 OK(uminus_int, V("x", VAL_INT), (NEG, ID("x")),
    (VAR("x", VAL_INT), UMINUS_(VAL_INT)), VAL_INT)
 OK(uminus_double, NOSYMS, (NEG, D(2.5)), (DB(2.5), UMINUS_(VAL_DOUBLE)),
    VAL_DOUBLE)
+OK(uminus_twice, NOSYMS, (NEG, NEG, N(2)),
+   (I(2), UMINUS_(VAL_INT), UMINUS_(VAL_INT)), VAL_INT)
 /* 1 - -2: the first '-' is binary, the second unary */
 OK(uminus_after_binary, NOSYMS, (N(1), SUB, NEG, N(2)),
    (I(1), I(2), UMINUS_(VAL_INT), OP(MINUS, VAL_INT)), VAL_INT)
 /* -(1.5 + 2)  ->  1.5 2^D + -u */
 OK(uminus_of_subexpression, NOSYMS, (NEG, LP, D(1.5), ADD, N(2), RP),
    (DB(1.5), cv(I(2)), OP(PLUS, VAL_DOUBLE), UMINUS_(VAL_DOUBLE)), VAL_DOUBLE)
+/* 2.5 * -x  ->  2.5 x -u^D * */
+OK(uminus_converted_right, V("x", VAL_INT), (D(2.5), MUL, NEG, ID("x")),
+   (DB(2.5), VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
 
 /* ================================================================== */
 /* base: relational operators                                          */
@@ -574,11 +281,24 @@ OK(rel_gt_doubles, NOSYMS, (D(1.5), GT, D(2.5)),
 /* strings compare lexicographically */
 OK(rel_strings_lt, NOSYMS, (S("a"), LT, S("b")),
    (ST("a"), ST("b"), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
+OK(rel_strings_ge, (V("a", VAL_STRING), V("b", VAL_STRING)),
+   (ID("a"), GE, ID("b")),
+   (VAR("a", VAL_STRING), VAR("b", VAL_STRING), OP(GEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
 OK(rel_strings_eq, NOSYMS, (S("a"), EQ, S("b")),
    (ST("a"), ST("b"), OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* == and != work on any two values of the same type, Unit included */
+OK(rel_unit_eq, V("u", VAL_UNIT), (ID("u"), EQ, LP, RP),
+   (VAR("u", VAL_UNIT), E_UNIT, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+OK(rel_unit_ne, NOSYMS, (LP, RP, NE, LP, RP),
+   (E_UNIT, E_UNIT, OP(NEQ, VAL_BOOLEAN)), VAL_BOOLEAN)
 /* arithmetic operand types stay visible on the inner operators */
 OK(rel_of_arith, (V("x", VAL_INT)), (ID("x"), ADD, N(1), LT, N(10)),
    (VAR("x", VAL_INT), I(1), OP(PLUS, VAL_INT), I(10), OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+OK(rel_concat_eq, V("s", VAL_STRING), (ID("s"), ADD, S("x"), NE, S("ax")),
+   (VAR("s", VAL_STRING), ST("x"), OP(PLUS, VAL_STRING), ST("ax"),
+    OP(NEQ, VAL_BOOLEAN)),
    VAL_BOOLEAN)
 
 /* ================================================================== */
@@ -586,25 +306,64 @@ OK(rel_of_arith, (V("x", VAL_INT)), (ID("x"), ADD, N(1), LT, N(10)),
 /* ================================================================== */
 
 /* readInt()  ->  readInt() */
-OK(call_no_args, F("readInt", VAL_INT, 0), (ID("readInt"), LP, RP),
+OK(call_no_args, BUILTINS, (ID("readInt"), LP, RP),
    (CALL("readInt", VAL_INT)), VAL_INT)
+OK(call_read_line, BUILTINS, (ID("readLine"), LP, RP),
+   (CALL("readLine", VAL_STRING)), VAL_STRING)
+OK(call_read_double, BUILTINS, (ID("readDouble"), LP, RP),
+   (CALL("readDouble", VAL_DOUBLE)), VAL_DOUBLE)
 /* arguments come before the call, left to right */
 OK(call_term_args,
    (F("f", VAL_STRING, 2, VAL_INT, VAL_INT), V("x", VAL_INT)),
    (ID("f"), LP, N(1), COMMA, ID("x"), RP),
    (I(1), VAR("x", VAL_INT), CALL("f", VAL_STRING)), VAL_STRING)
-OK(call_builtin_substr,
-   F("subStr", VAL_STRING, 3, VAL_STRING, VAL_INT, VAL_INT),
+OK(call_builtin_substr, BUILTINS,
    (ID("subStr"), LP, S("abc"), COMMA, N(0), COMMA, N(2), RP),
    (ST("abc"), I(0), I(2), CALL("subStr", VAL_STRING)), VAL_STRING)
+OK(call_builtin_ord, BUILTINS, (ID("ord"), LP, S("a"), COMMA, N(0), RP),
+   (ST("a"), I(0), CALL("ord", VAL_INT)), VAL_INT)
+OK(call_builtin_chr, BUILTINS, (ID("chr"), LP, N(65), RP),
+   (I(65), CALL("chr", VAL_STRING)), VAL_STRING)
+OK(call_builtin_strlength_var, (BUILTINS, V("s", VAL_STRING)),
+   (ID("strLength"), LP, ID("s"), RP),
+   (VAR("s", VAL_STRING), CALL("strLength", VAL_INT)), VAL_INT)
+OK(call_builtin_toint, BUILTINS, (ID("toInt"), LP, D(2.5), RP),
+   (DB(2.5), CALL("toInt", VAL_INT)), VAL_INT)
 OK(call_returns_unit, F("g", VAL_UNIT, 0), (ID("g"), LP, RP),
    (CALL("g", VAL_UNIT)), VAL_UNIT)
+OK(call_unit_param, F("g", VAL_UNIT, 1, VAL_UNIT), (ID("g"), LP, LP, RP, RP),
+   (E_UNIT, CALL("g", VAL_UNIT)), VAL_UNIT)
 /* ASSUMED: Int argument for a Double parameter is widened */
 OK(call_arg_int_to_double, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
    (ID("f"), LP, N(1), RP), (cv(I(1)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+OK(call_arg_var_int_to_double, (F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+                                V("x", VAL_INT)),
+   (ID("f"), LP, ID("x"), RP), (cv(VAR("x", VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* only the second argument is converted: f(1, 2) with f(Int, Double) */
+OK(call_second_arg_converted, F("f", VAL_INT, 2, VAL_INT, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, N(2), RP),
+   (I(1), cv(I(2)), CALL("f", VAL_INT)), VAL_INT)
+OK(call_builtin_toint_of_int, BUILTINS, (ID("toInt"), LP, N(2), RP),
+   (cv(I(2)), CALL("toInt", VAL_INT)), VAL_INT)
+/* Any parameters (print, toStr) take every type without conversion */
+OK(call_print_string, BUILTINS, (ID("print"), LP, S("hi"), RP),
+   (ST("hi"), CALL("print", VAL_UNIT)), VAL_UNIT)
+OK(call_print_unit, BUILTINS, (ID("print"), LP, LP, RP, RP),
+   (E_UNIT, CALL("print", VAL_UNIT)), VAL_UNIT)
+OK(call_tostr_int, BUILTINS, (ID("toStr"), LP, N(1), RP),
+   (I(1), CALL("toStr", VAL_STRING)), VAL_STRING)
+OK(call_tostr_double_var, (BUILTINS, V("d", VAL_DOUBLE)),
+   (ID("toStr"), LP, ID("d"), RP),
+   (VAR("d", VAL_DOUBLE), CALL("toStr", VAL_STRING)), VAL_STRING)
 /* parenthesised call */
-OK(call_in_parens, F("readInt", VAL_INT, 0), (LP, ID("readInt"), LP, RP, RP),
+OK(call_in_parens, BUILTINS, (LP, ID("readInt"), LP, RP, RP),
    (CALL("readInt", VAL_INT)), VAL_INT)
+/* an argument variable from an enclosing block */
+OK(call_arg_from_outer_scope, (V_OUTER("n", VAL_INT),
+                                      F("g", VAL_STRING, 1, VAL_INT)),
+   (ID("g"), LP, ID("n"), RP), (VAR("n", VAL_INT), CALL("g", VAL_STRING)),
+   VAL_STRING)
 
 /* ================================================================== */
 /* FUNEXP: calls inside expressions, expression arguments             */
@@ -623,33 +382,72 @@ OK(funexp_nested, (F("f", VAL_STRING, 1, VAL_INT), F("g", VAL_INT, 1, VAL_INT)),
    (ID("f"), LP, ID("g"), LP, N(1), RP, RP),
    (I(1), CALL("g", VAL_INT), CALL("f", VAL_STRING)), VAL_STRING)
 /* strLength("ab") + 1 */
-OK(funexp_builtin_plus, F("strLength", VAL_INT, 1, VAL_STRING),
+OK(funexp_builtin_plus, BUILTINS,
    (ID("strLength"), LP, S("ab"), RP, ADD, N(1)),
    (ST("ab"), CALL("strLength", VAL_INT), I(1), OP(PLUS, VAL_INT)), VAL_INT)
 /* f(1) + 2.5  ->  1 f()^D 2.5 +   (Int result of the call converted) */
 OK(funexp_call_converted, F("f", VAL_INT, 1, VAL_INT),
    (ID("f"), LP, N(1), RP, ADD, D(2.5)),
    (I(1), cv(CALL("f", VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1) * g(2) with f: Int, g: Double  ->  1 f()^D 2 g() * */
+OK(funexp_two_calls_converted,
+   (F("f", VAL_INT, 1, VAL_INT), F("g", VAL_DOUBLE, 1, VAL_INT)),
+   (ID("f"), LP, N(1), RP, MUL, ID("g"), LP, N(2), RP),
+   (I(1), cv(CALL("f", VAL_INT)), I(2), CALL("g", VAL_DOUBLE),
+    OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
 /* toInt(2.5) / 2 is an integer division */
-OK(funexp_toint_div, F("toInt", VAL_INT, 1, VAL_DOUBLE),
-   (ID("toInt"), LP, D(2.5), RP, DIV, N(2)),
+OK(funexp_toint_div, BUILTINS, (ID("toInt"), LP, D(2.5), RP, DIV, N(2)),
    (DB(2.5), CALL("toInt", VAL_INT), I(2), OP(DIV, VAL_INT)), VAL_INT)
 /* the Int argument expression is converted as a whole: f(1 + 2) */
 OK(funexp_arg_expr_converted, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
    (ID("f"), LP, N(1), ADD, N(2), RP),
    (I(1), I(2), cv(OP(PLUS, VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* the argument is Double already: f(1 + 2.5)  ->  1^D 2.5 + f() */
+OK(funexp_arg_double_expr, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(1), ADD, D(2.5), RP),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(g()) with f(Double), g(): Int  ->  g()^D f() */
+OK(funexp_call_arg_converted,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), F("g", VAL_INT, 0)),
+   (ID("f"), LP, ID("g"), LP, RP, RP),
+   (cv(CALL("g", VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
 /* a variable and a call in one expression: x + f(x) */
 OK(funexp_var_and_call, (V("x", VAL_INT), F("f", VAL_INT, 1, VAL_INT)),
    (ID("x"), ADD, ID("f"), LP, ID("x"), RP),
    (VAR("x", VAL_INT), VAR("x", VAL_INT), CALL("f", VAL_INT),
     OP(PLUS, VAL_INT)),
    VAL_INT)
+/* -f(1)  ->  1 f() -u */
+OK(funexp_neg_call, F("f", VAL_DOUBLE, 1, VAL_INT),
+   (NEG, ID("f"), LP, N(1), RP),
+   (I(1), CALL("f", VAL_DOUBLE), UMINUS_(VAL_DOUBLE)), VAL_DOUBLE)
+/* readInt() < 10 */
+OK(funexp_call_compare, BUILTINS, (ID("readInt"), LP, RP, LT, N(10)),
+   (CALL("readInt", VAL_INT), I(10), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* g() == ()   (Unit values compare) */
+OK(funexp_unit_call_eq, F("g", VAL_UNIT, 0), (ID("g"), LP, RP, EQ, LP, RP),
+   (CALL("g", VAL_UNIT), E_UNIT, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* toStr(1 + 2.5)  ->  1^D 2.5 + toStr()   (Any: no conversion of the arg) */
+OK(funexp_tostr_expr, BUILTINS, (ID("toStr"), LP, N(1), ADD, D(2.5), RP),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE), CALL("toStr", VAL_STRING)),
+   VAL_STRING)
+/* print(toStr(result + strLength(subStr("abcd", 1, 3))))  (spec example) */
+OK(funexp_spec_example, (BUILTINS, V("result", VAL_INT)),
+   (ID("print"), LP, ID("toStr"), LP, ID("result"), ADD, ID("strLength"), LP,
+    ID("subStr"), LP, S("abcd"), COMMA, N(1), COMMA, N(3), RP, RP, RP, RP),
+   (VAR("result", VAL_INT), ST("abcd"), I(1), I(3),
+    CALL("subStr", VAL_STRING), CALL("strLength", VAL_INT), OP(PLUS, VAL_INT),
+    CALL("toStr", VAL_STRING), CALL("print", VAL_UNIT)),
+   VAL_UNIT)
 
 /* ================================================================== */
 /* BOOLTHEN                                                            */
 /* ================================================================== */
 
 OK(bool_true, NOSYMS, (TRUE_), (E_TRUE), VAL_BOOLEAN)
+OK(bool_false, NOSYMS, (FALSE_), (E_FALSE), VAL_BOOLEAN)
 OK(bool_not, NOSYMS, (NOT, FALSE_), (E_FALSE, OP(NOT, VAL_BOOLEAN)),
    VAL_BOOLEAN)
 OK(bool_var, V("b", VAL_BOOLEAN), (ID("b"), OR, FALSE_),
@@ -661,43 +459,298 @@ OK(bool_and_of_compare, (V("x", VAL_INT), V("b", VAL_BOOLEAN)),
     OP(AND, VAL_BOOLEAN)),
    VAL_BOOLEAN)
 /* Booleans compare with == and != */
-OK(bool_eq, NOSYMS, (TRUE_, NE, FALSE_),
+OK(bool_ne, NOSYMS, (TRUE_, NE, FALSE_),
    (E_TRUE, E_FALSE, OP(NEQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* a < b == c < d: two Boolean comparisons compared with == */
+OK(bool_eq_of_compares,
+   (V("a", VAL_INT), V("b", VAL_INT), V("c", VAL_DOUBLE), V("d", VAL_DOUBLE)),
+   (ID("a"), LT, ID("b"), EQ, ID("c"), LT, ID("d")),
+   (VAR("a", VAL_INT), VAR("b", VAL_INT), OP(LT, VAL_BOOLEAN),
+    VAR("c", VAL_DOUBLE), VAR("d", VAL_DOUBLE), OP(LT, VAL_BOOLEAN),
+    OP(EQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
 /* !(1 < 2.5) */
 OK(bool_not_compare_conv, NOSYMS, (NOT, LP, N(1), LT, D(2.5), RP),
    (cv(I(1)), DB(2.5), OP(LT, VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN)),
    VAL_BOOLEAN)
+/* !b || x == 1 && y != 2.5 */
+OK(bool_mixed, (V("b", VAL_BOOLEAN), V("x", VAL_INT), V("y", VAL_INT)),
+   (NOT, ID("b"), OR, ID("x"), EQ, N(1), AND, ID("y"), NE, D(2.5)),
+   (VAR("b", VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN), VAR("x", VAL_INT), I(1),
+    OP(EQ, VAL_BOOLEAN), cv(VAR("y", VAL_INT)), DB(2.5), OP(NEQ, VAL_BOOLEAN),
+    OP(AND, VAL_BOOLEAN), OP(OR, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* readBoolean() && true   (FUNEXP) */
+OK(bool_read_boolean, BUILTINS, (ID("readBoolean"), LP, RP, AND, TRUE_),
+   (CALL("readBoolean", VAL_BOOLEAN), E_TRUE, OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* a Boolean argument: f(1 < 2)   (FUNEXP) */
+OK(bool_call_arg, F("f", VAL_STRING, 1, VAL_BOOLEAN),
+   (ID("f"), LP, N(1), LT, N(2), RP),
+   (I(1), I(2), OP(LT, VAL_BOOLEAN), CALL("f", VAL_STRING)), VAL_STRING)
+OK(bool_tostr, BUILTINS, (ID("toStr"), LP, TRUE_, RP),
+   (E_TRUE, CALL("toStr", VAL_STRING)), VAL_STRING)
 
 /* ================================================================== */
-/* VALMEM: members (receiver is the item before the member)           */
+/* VALMEM: built-in members (receiver is the item before the member)  */
+/*   toString: any -> String, toInt: Double -> Int,                   */
+/*   floor: Double -> Double, length: String -> Int                   */
 /* ================================================================== */
 
-/* "abc".length  ->  "abc" length. */
+/* "abc".length  ->  "abc" .length */
 OK(member_length, NOSYMS, (S("abc"), DOT, ID("length")),
    (ST("abc"), MEMBER("length", VAL_INT)), VAL_INT)
 OK(member_tostring_int, V("x", VAL_INT), (ID("x"), DOT, ID("toString")),
    (VAR("x", VAL_INT), MEMBER("toString", VAL_STRING)), VAL_STRING)
-/* d.floor.toInt  ->  d floor. toInt. */
+OK(member_tostring_double, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("toString")),
+   (VAR("d", VAL_DOUBLE), MEMBER("toString", VAL_STRING)), VAL_STRING)
+OK(member_tostring_unit, V("u", VAL_UNIT), (ID("u"), DOT, ID("toString")),
+   (VAR("u", VAL_UNIT), MEMBER("toString", VAL_STRING)), VAL_STRING)
+OK(member_toint, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("toInt")),
+   (VAR("d", VAL_DOUBLE), MEMBER("toInt", VAL_INT)), VAL_INT)
+OK(member_floor, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("floor")),
+   (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE)), VAL_DOUBLE)
+/* d.floor.toInt  ->  d .floor .toInt */
 OK(member_chain, V("d", VAL_DOUBLE),
    (ID("d"), DOT, ID("floor"), DOT, ID("toInt")),
    (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE),
     MEMBER("toInt", VAL_INT)),
    VAL_INT)
+/* s.length.toString */
+OK(member_chain_tostring, V("s", VAL_STRING),
+   (ID("s"), DOT, ID("length"), DOT, ID("toString")),
+   (VAR("s", VAL_STRING), MEMBER("length", VAL_INT),
+    MEMBER("toString", VAL_STRING)),
+   VAL_STRING)
 /* (1 + 2).toString */
 OK(member_of_parens, NOSYMS, (LP, N(1), ADD, N(2), RP, DOT, ID("toString")),
    (I(1), I(2), OP(PLUS, VAL_INT), MEMBER("toString", VAL_STRING)),
    VAL_STRING)
-/* s.length + 1.5  ->  s length.^D 1.5 + */
+/* s.length + 1.5  ->  s .length^D 1.5 + */
 OK(member_converted, V("s", VAL_STRING),
    (ID("s"), DOT, ID("length"), ADD, D(1.5)),
    (VAR("s", VAL_STRING), cv(MEMBER("length", VAL_INT)), DB(1.5),
     OP(PLUS, VAL_DOUBLE)),
    VAL_DOUBLE)
+/* d.floor * 2  ->  d .floor 2^D * */
+OK(member_double_times_int, V("d", VAL_DOUBLE),
+   (ID("d"), DOT, ID("floor"), MUL, N(2)),
+   (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE), cv(I(2)),
+    OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* d.toInt / 2 is an integer division */
+OK(member_toint_div, V("d", VAL_DOUBLE),
+   (ID("d"), DOT, ID("toInt"), DIV, N(2)),
+   (VAR("d", VAL_DOUBLE), MEMBER("toInt", VAL_INT), I(2), OP(DIV, VAL_INT)),
+   VAL_INT)
 /* member binds tighter than the operator: 1 + s.length */
 OK(member_precedence, V("s", VAL_STRING),
    (N(1), ADD, ID("s"), DOT, ID("length")),
    (I(1), VAR("s", VAL_STRING), MEMBER("length", VAL_INT), OP(PLUS, VAL_INT)),
    VAL_INT)
+/* -d.floor  ->  d .floor -u */
+OK(member_neg, V("d", VAL_DOUBLE), (NEG, ID("d"), DOT, ID("floor")),
+   (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE), UMINUS_(VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* readLine().length   (FUNEXP) */
+OK(member_of_call, BUILTINS, (ID("readLine"), LP, RP, DOT, ID("length")),
+   (CALL("readLine", VAL_STRING), MEMBER("length", VAL_INT)), VAL_INT)
+/* toInt(d.floor)   (FUNEXP) */
+OK(member_as_arg, (BUILTINS, V("d", VAL_DOUBLE)),
+   (ID("toInt"), LP, ID("d"), DOT, ID("floor"), RP),
+   (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE),
+    CALL("toInt", VAL_INT)),
+   VAL_INT)
+/* b.toString   (BOOLTHEN) */
+OK(member_tostring_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("toString")),
+   (VAR("b", VAL_BOOLEAN), MEMBER("toString", VAL_STRING)), VAL_STRING)
+
+/* ================================================================== */
+/* EXTKW: extension methods                                            */
+/*   extension (value: Int)                                           */
+/*     def twice: Int                                                 */
+/*     def foo(): String                                              */
+/*     def plus(other: Int): Int                                      */
+/*     def scale(k: Double): Double                                   */
+/* ================================================================== */
+
+#define EXT_INT                                                                \
+  (X0(VAL_INT, "twice", VAL_INT), X(VAL_INT, "foo", VAL_STRING, 0),             \
+   X(VAL_INT, "plus", VAL_INT, 1, VAL_INT),                                    \
+   X(VAL_INT, "scale", VAL_DOUBLE, 1, VAL_DOUBLE), V("x", VAL_INT),             \
+   V("y", VAL_INT), V("d", VAL_DOUBLE), V("s", VAL_STRING))
+
+/* x.twice  ->  x ~twice */
+OK(ext_parameterless, EXT_INT, (ID("x"), DOT, ID("twice")),
+   (VAR("x", VAL_INT), EXT("twice", VAL_INT)), VAL_INT)
+/* x.foo()  ->  x ~foo */
+OK(ext_empty_list, EXT_INT, (ID("x"), DOT, ID("foo"), LP, RP),
+   (VAR("x", VAL_INT), EXT("foo", VAL_STRING)), VAL_STRING)
+/* x.plus(12)  ->  x 12 ~plus */
+OK(ext_with_arg, EXT_INT, (ID("x"), DOT, ID("plus"), LP, N(12), RP),
+   (VAR("x", VAL_INT), I(12), EXT("plus", VAL_INT)), VAL_INT)
+/* the argument is widened, never the receiver: x.scale(2) -> x 2^D ~scale */
+OK(ext_arg_converted, EXT_INT, (ID("x"), DOT, ID("scale"), LP, N(2), RP),
+   (VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE)), VAL_DOUBLE)
+/* x.twice + 0.5  ->  x ~twice^D 0.5 + */
+OK(ext_result_converted, EXT_INT,
+   (ID("x"), DOT, ID("twice"), ADD, D(0.5)),
+   (VAR("x", VAL_INT), cv(EXT("twice", VAL_INT)), DB(0.5),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* (x + 1).twice: the receiver type is the type of the subexpression */
+OK(ext_on_parens, EXT_INT, (LP, ID("x"), ADD, N(1), RP, DOT, ID("twice")),
+   (VAR("x", VAL_INT), I(1), OP(PLUS, VAL_INT), EXT("twice", VAL_INT)),
+   VAL_INT)
+/* x.plus(1).twice */
+OK(ext_chain, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, N(1), RP, DOT, ID("twice")),
+   (VAR("x", VAL_INT), I(1), EXT("plus", VAL_INT), EXT("twice", VAL_INT)),
+   VAL_INT)
+/* x.plus(y.twice) */
+OK(ext_as_arg, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, ID("y"), DOT, ID("twice"), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), EXT("twice", VAL_INT),
+    EXT("plus", VAL_INT)),
+   VAL_INT)
+/* the receiver type selects the method: half on Int and on Double */
+OK(ext_overload_int,
+   (X0(VAL_INT, "half", VAL_INT), X0(VAL_DOUBLE, "half", VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("half")), (VAR("x", VAL_INT), EXT("half", VAL_INT)),
+   VAL_INT)
+OK(ext_overload_double,
+   (X0(VAL_INT, "half", VAL_INT), X0(VAL_DOUBLE, "half", VAL_DOUBLE),
+    V("d", VAL_DOUBLE)),
+   (ID("d"), DOT, ID("half")), (VAR("d", VAL_DOUBLE), EXT("half", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* a method on String */
+OK(ext_on_string,
+   (X(VAL_STRING, "pad", VAL_STRING, 2, VAL_INT, VAL_STRING),
+    V("s", VAL_STRING)),
+   (ID("s"), DOT, ID("pad"), LP, N(1), COMMA, S("-"), RP),
+   (VAR("s", VAL_STRING), I(1), ST("-"), EXT("pad", VAL_STRING)), VAL_STRING)
+/* an extension method may use the name of a built-in member on a type that
+ * does not have that member: Int.length */
+OK(ext_named_like_member, (X0(VAL_INT, "length", VAL_STRING), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("length")),
+   (VAR("x", VAL_INT), EXT("length", VAL_STRING)), VAL_STRING)
+/* x.plus(y * 2)   (FUNEXP: expression argument) */
+OK(ext_expr_arg, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, ID("y"), MUL, N(2), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), I(2), OP(MUL, VAL_INT),
+    EXT("plus", VAL_INT)),
+   VAL_INT)
+/* readInt().twice   (FUNEXP) */
+OK(ext_on_call, (BUILTINS, X0(VAL_INT, "twice", VAL_INT)),
+   (ID("readInt"), LP, RP, DOT, ID("twice")),
+   (CALL("readInt", VAL_INT), EXT("twice", VAL_INT)), VAL_INT)
+/* s.length.twice   (VALMEM: Int result of a member is the receiver) */
+OK(ext_on_member, EXT_INT, (ID("s"), DOT, ID("length"), DOT, ID("twice")),
+   (VAR("s", VAL_STRING), MEMBER("length", VAL_INT), EXT("twice", VAL_INT)),
+   VAL_INT)
+/* x.twice.toString   (VALMEM) */
+OK(member_on_ext, EXT_INT, (ID("x"), DOT, ID("twice"), DOT, ID("toString")),
+   (VAR("x", VAL_INT), EXT("twice", VAL_INT), MEMBER("toString", VAL_STRING)),
+   VAL_STRING)
+
+/* ================================================================== */
+/* PARAMLISTS                                                          */
+/*   def answer: Int = 42                                             */
+/*   def add(a: Int)(b: Int)(c: Int): Int                             */
+/*   def offset()(value: Int): Int                                    */
+/*   def mix(a: Double)(b: Int): Double                               */
+/* ================================================================== */
+
+#define PL_SYMS                                                                \
+  (F0("answer", VAL_INT),                                                      \
+   FL("add", VAL_INT, 3, 1, 1, 1, VAL_INT, VAL_INT, VAL_INT),                   \
+   FL("offset", VAL_INT, 2, 0, 1, VAL_INT),                                    \
+   FL("mix", VAL_DOUBLE, 2, 1, 1, VAL_DOUBLE, VAL_INT), V("x", VAL_INT),        \
+   V("y", VAL_INT))
+
+/* answer  ->  answer() */
+OK(pl_parameterless, PL_SYMS, (ID("answer")), (CALL("answer", VAL_INT)),
+   VAL_INT)
+/* answer * 0.5  ->  answer()^D 0.5 * */
+OK(pl_parameterless_converted, PL_SYMS, (ID("answer"), MUL, D(0.5)),
+   (cv(CALL("answer", VAL_INT)), DB(0.5), OP(MUL, VAL_DOUBLE)), VAL_DOUBLE)
+/* add(x)(y)(1)  ->  x y 1 add() */
+OK(pl_three_lists, PL_SYMS,
+   (ID("add"), LP, ID("x"), RP, LP, ID("y"), RP, LP, N(1), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), I(1), CALL("add", VAL_INT)),
+   VAL_INT)
+/* offset()(x)  ->  x offset() */
+OK(pl_empty_first_list, PL_SYMS, (ID("offset"), LP, RP, LP, ID("x"), RP),
+   (VAR("x", VAL_INT), CALL("offset", VAL_INT)), VAL_INT)
+/* f()()  ->  f() */
+OK(pl_two_empty_lists, FL("f", VAL_UNIT, 2, 0, 0), (ID("f"), LP, RP, LP, RP),
+   (CALL("f", VAL_UNIT)), VAL_UNIT)
+/* each list is checked against its own parameters:
+ * mix(1)(2)  ->  1^D 2 mix() */
+OK(pl_conversion_per_list, PL_SYMS,
+   (ID("mix"), LP, N(1), RP, LP, N(2), RP),
+   (cv(I(1)), I(2), CALL("mix", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1, 2)(3)  ->  1 2 3 f() */
+OK(pl_two_args_then_one,
+   FL("f", VAL_STRING, 2, 2, 1, VAL_INT, VAL_STRING, VAL_INT),
+   (ID("f"), LP, N(1), COMMA, S("a"), RP, LP, N(3), RP),
+   (I(1), ST("a"), I(3), CALL("f", VAL_STRING)), VAL_STRING)
+/* f(answer): a parameterless function is allowed as an argument even
+ * without FUNEXP */
+OK(pl_parameterless_as_arg, (PL_SYMS, F("f", VAL_STRING, 1, VAL_INT)),
+   (ID("f"), LP, ID("answer"), RP),
+   (CALL("answer", VAL_INT), CALL("f", VAL_STRING)), VAL_STRING)
+/* answer + add(1)(2)(3)   (FUNEXP) */
+OK(pl_in_arith, PL_SYMS,
+   (ID("answer"), ADD, ID("add"), LP, N(1), RP, LP, N(2), RP, LP, N(3), RP),
+   (CALL("answer", VAL_INT), I(1), I(2), I(3), CALL("add", VAL_INT),
+    OP(PLUS, VAL_INT)),
+   VAL_INT)
+/* x.between(1)(10)   (EXTKW) */
+OK(pl_ext_lists,
+   (XL(VAL_INT, "between", VAL_BOOLEAN, 2, 1, 1, VAL_INT, VAL_INT),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("between"), LP, N(1), RP, LP, N(10), RP),
+   (VAR("x", VAL_INT), I(1), I(10), EXT("between", VAL_BOOLEAN)), VAL_BOOLEAN)
+
+/* ================================================================== */
+/* where an expression ends; the type goes to the caller              */
+/* ================================================================== */
+
+/* base: `if cond then`, `while cond do` */
+OK_UNTIL(end_then_boolean, V("x", VAL_INT), THEN_, (ID("x"), LT, N(10)),
+         (VAR("x", VAL_INT), I(10), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
+OK_UNTIL(end_do_boolean, V("x", VAL_DOUBLE), DO_, (ID("x"), GT, N(0)),
+         (VAR("x", VAL_DOUBLE), cv(I(0)), OP(GT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* CONTROL: `if x < 0 then 0 - x else x` - branches end at else / LF */
+OK_UNTIL(end_else_branch, V("x", VAL_INT), ELSE_, (N(0), SUB, ID("x")),
+         (I(0), VAR("x", VAL_INT), OP(MINUS, VAL_INT)), VAL_INT)
+/* CONTROL: for ranges `from to|until to [by step] do` */
+OK_UNTIL(end_range_from, NOSYMS, TO_, (N(1)), (I(1)), VAL_INT)
+OK_UNTIL(end_range_until, V("n", VAL_INT), UNTIL_, (ID("n"), SUB, N(1)),
+         (VAR("n", VAL_INT), I(1), OP(MINUS, VAL_INT)), VAL_INT)
+OK_UNTIL(end_range_to_by, V("limit", VAL_INT), BY_, (ID("limit")),
+         (VAR("limit", VAL_INT)), VAL_INT)
+OK_UNTIL(end_range_step, NOSYMS, DO_, (NEG, N(2)),
+         (I(2), UMINUS_(VAL_INT)), VAL_INT)
+/* the caller reports error 6 for a Double bound; the expression just
+ * reports its type */
+OK_UNTIL(end_range_double_bound, NOSYMS, TO_, (D(1.5)), (DB(1.5)),
+         VAL_DOUBLE)
+/* guards `if i != 3` (each on its own line) */
+OK(end_guard, V("i", VAL_INT), (ID("i"), NE, N(3)),
+   (VAR("i", VAL_INT), I(3), OP(NEQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* to / until / by are not looked up: no symbol named "to" exists */
+START_TEST(end_range_word_not_looked_up) {
+  mock_sym_var("x", VAL_INT);
+  PUSH(ID("x"), TO_, SENTINEL);
+  parse_ok_until(TO_);
+  ck_assert_msg(!mock_sym_was_looked_up("to"),
+                "\"to\" was looked up in the symtable");
+  check_type(VAL_INT);
+}
+END_TEST
 
 /* ================================================================== */
 /* errors: 3 undefined                                                 */
@@ -705,9 +758,25 @@ OK(member_precedence, V("s", VAL_STRING),
 
 ERR(undef_var, NOSYMS, (ID("x")))
 ERR(undef_var_in_expr, V("y", VAL_INT), (ID("y"), ADD, ID("x")))
+ERR(undef_var_in_parens, NOSYMS, (LP, N(1), ADD, ID("x"), RP))
 ERR(undef_func, NOSYMS, (ID("foo"), LP, RP))
 ERR(undef_func_in_arg, F("f", VAL_INT, 1, VAL_INT),
     (ID("f"), LP, ID("nope"), RP))
+/* ASSUMED: calling a variable */
+ERR(undef_call_of_var, V("x", VAL_INT), (ID("x"), LP, N(1), RP))
+/* FUNEXP */
+ERR(undef_func_in_expr, NOSYMS, (N(1), ADD, ID("foo"), LP, RP))
+/* VALMEM (ASSUMED): neither a built-in member nor an extension method */
+ERR(undef_member, V("s", VAL_STRING), (ID("s"), DOT, ID("size")))
+/* EXTKW */
+ERR(undef_ext_method, EXT_INT, (ID("x"), DOT, ID("nope")))
+ERR(undef_ext_with_args, EXT_INT, (ID("x"), DOT, ID("nope"), LP, N(1), RP))
+/* the method exists only for String, not for Int */
+ERR(undef_ext_wrong_receiver,
+    (X0(VAL_STRING, "shout", VAL_STRING), V("x", VAL_INT)),
+    (ID("x"), DOT, ID("shout")))
+/* extension methods are called only with the member syntax */
+ERR(undef_ext_called_as_function, EXT_INT, (ID("twice"), LP, ID("x"), RP))
 
 /* ================================================================== */
 /* errors: 5 arguments                                                 */
@@ -722,10 +791,70 @@ ERR(args_double_for_int, F("f", VAL_INT, 1, VAL_INT),
     (ID("f"), LP, D(2.5), RP))
 ERR(args_var_wrong_type, (F("f", VAL_INT, 1, VAL_STRING), V("x", VAL_INT)),
     (ID("f"), LP, ID("x"), RP))
-ERR(args_builtin_wrong_type, F("strLength", VAL_INT, 1, VAL_STRING),
-    (ID("strLength"), LP, N(1), RP))
 ERR(args_second_wrong, F("f", VAL_INT, 2, VAL_INT, VAL_STRING),
     (ID("f"), LP, N(1), COMMA, N(2), RP))
+ERR(args_unit_for_int, F("f", VAL_INT, 1, VAL_INT),
+    (ID("f"), LP, LP, RP, RP))
+ERR(args_int_for_unit, F("g", VAL_UNIT, 1, VAL_UNIT), (ID("g"), LP, N(1), RP))
+/* built-ins */
+ERR(args_builtin_wrong_type, BUILTINS, (ID("strLength"), LP, N(1), RP))
+ERR(args_builtin_toint_string, BUILTINS, (ID("toInt"), LP, S("1"), RP))
+ERR(args_builtin_chr_double, BUILTINS, (ID("chr"), LP, D(65.0), RP))
+ERR(args_builtin_substr_too_few, BUILTINS,
+    (ID("subStr"), LP, S("abc"), COMMA, N(1), RP))
+ERR(args_builtin_readint_with_arg, BUILTINS, (ID("readInt"), LP, N(1), RP))
+ERR(args_builtin_print_none, BUILTINS, (ID("print"), LP, RP))
+ERR(args_builtin_print_two, BUILTINS,
+    (ID("print"), LP, N(1), COMMA, N(2), RP))
+ERR(args_builtin_tostr_two, BUILTINS,
+    (ID("toStr"), LP, N(1), COMMA, N(2), RP))
+/* ASSUMED: a function used without its parameter list */
+ERR(args_missing_list, BUILTINS, (ID("readInt")))
+/* FUNEXP: the type of an argument expression */
+ERR(args_expr_wrong_type, F("f", VAL_STRING, 1, VAL_STRING),
+    (ID("f"), LP, N(1), ADD, N(2), RP))
+ERR(args_double_expr_for_int, F("f", VAL_INT, 1, VAL_INT),
+    (ID("f"), LP, N(1), ADD, D(2.5), RP))
+ERR(args_double_call_for_int, (BUILTINS, F("f", VAL_INT, 1, VAL_INT)),
+    (ID("f"), LP, ID("readDouble"), LP, RP, RP))
+ERR(args_nested_count, (F("f", VAL_INT, 1, VAL_INT), F("g", VAL_INT, 1, VAL_INT)),
+    (ID("f"), LP, ID("g"), LP, N(1), COMMA, N(2), RP, RP))
+/* BOOLTHEN */
+ERR(args_bool_for_int, F("f", VAL_INT, 1, VAL_INT), (ID("f"), LP, TRUE_, RP))
+ERR(args_int_for_bool, F("f", VAL_INT, 1, VAL_BOOLEAN),
+    (ID("f"), LP, N(1), RP))
+/* EXTKW */
+ERR(args_ext_too_few, EXT_INT, (ID("x"), DOT, ID("plus"), LP, RP))
+ERR(args_ext_too_many, EXT_INT,
+    (ID("x"), DOT, ID("plus"), LP, N(1), COMMA, N(2), RP))
+ERR(args_ext_wrong_type, EXT_INT,
+    (ID("x"), DOT, ID("plus"), LP, S("a"), RP))
+ERR(args_ext_double_for_int, EXT_INT,
+    (ID("x"), DOT, ID("plus"), LP, D(2.5), RP))
+/* "nelze x.foo ani x.twice()" (spec): ASSUMED error 5 */
+ERR(args_ext_parameterless_with_parens, EXT_INT,
+    (ID("x"), DOT, ID("twice"), LP, RP))
+ERR(args_ext_empty_list_without_parens, EXT_INT,
+    (ID("x"), DOT, ID("foo")))
+/* PARAMLISTS: wrong number of lists, wrong arguments in any list */
+ERR(args_pl_parameterless_with_parens, PL_SYMS, (ID("answer"), LP, RP))
+ERR(args_pl_missing_last_list, PL_SYMS,
+    (ID("add"), LP, N(1), RP, LP, N(2), RP))
+ERR(args_pl_extra_list, PL_SYMS,
+    (ID("add"), LP, N(1), RP, LP, N(2), RP, LP, N(3), RP, LP, N(4), RP))
+ERR(args_pl_wrong_count_in_list, PL_SYMS,
+    (ID("add"), LP, N(1), COMMA, N(2), RP, LP, N(3), RP, LP, N(4), RP))
+ERR(args_pl_wrong_type_second_list, PL_SYMS,
+    (ID("add"), LP, N(1), RP, LP, S("a"), RP, LP, N(3), RP))
+ERR(args_pl_empty_list_skipped, PL_SYMS, (ID("offset"), LP, N(1), RP))
+ERR(args_pl_empty_list_filled, PL_SYMS,
+    (ID("offset"), LP, N(1), RP, LP, N(2), RP))
+ERR(args_pl_ordinary_two_lists, F("f", VAL_INT, 1, VAL_INT),
+    (ID("f"), LP, N(1), RP, LP, N(2), RP))
+ERR(args_pl_ext_missing_list,
+    (XL(VAL_INT, "between", VAL_BOOLEAN, 2, 1, 1, VAL_INT, VAL_INT),
+     V("x", VAL_INT)),
+    (ID("x"), DOT, ID("between"), LP, N(1), RP))
 
 /* ================================================================== */
 /* errors: 6 type mismatch                                             */
@@ -738,36 +867,65 @@ ERR(type_string_minus, NOSYMS, (S("a"), SUB, S("b")))
 ERR(type_string_mul, NOSYMS, (S("a"), MUL, N(2)))
 ERR(type_string_div, NOSYMS, (S("a"), DIV, S("b")))
 ERR(type_uminus_string, NOSYMS, (NEG, S("a")))
+ERR(type_uminus_unit, NOSYMS, (NEG, LP, RP))
 ERR(type_lt_int_string, NOSYMS, (N(1), LT, S("a")))
 ERR(type_eq_int_string, NOSYMS, (N(1), EQ, S("a")))
+ERR(type_eq_unit_int, NOSYMS, (LP, RP, EQ, N(1)))
+ERR(type_lt_units, NOSYMS, (LP, RP, LT, LP, RP))
 ERR(type_unit_plus, NOSYMS, (LP, RP, ADD, N(1)))
+ERR(type_units_plus, NOSYMS, (LP, RP, ADD, LP, RP))
 /* type comes from the symtable, not from the token */
 ERR(type_var_string_plus_int, V("s", VAL_STRING), (ID("s"), ADD, N(1)))
 ERR(type_var_unit_lt, V("u", VAL_UNIT), (ID("u"), LT, N(1)))
 /* deep inside: (1 + 2) * ("a" + "b") */
 ERR(type_nested, NOSYMS,
     (LP, N(1), ADD, N(2), RP, MUL, LP, S("a"), ADD, S("b"), RP))
+/* the right operand is a subexpression: "a" + (1 + 2) */
+ERR(type_string_plus_subexpression, NOSYMS,
+    (S("a"), ADD, LP, N(1), ADD, N(2), RP))
+/* found only when the right operand is complete: "a" + 1 * 2 */
+ERR(type_string_plus_product, NOSYMS, (S("a"), ADD, N(1), MUL, N(2)))
 /* FUNEXP */
 ERR(type_unit_call_plus, F("g", VAL_UNIT, 0), (ID("g"), LP, RP, ADD, N(1)))
 ERR(type_string_call_minus, F("f", VAL_STRING, 0),
     (ID("f"), LP, RP, SUB, N(1)))
+ERR(type_print_result_plus, BUILTINS,
+    (ID("print"), LP, N(1), RP, ADD, N(1)))
 /* BOOLTHEN */
 ERR(type_not_int, NOSYMS, (NOT, N(1)))
+ERR(type_not_string, NOSYMS, (NOT, S("a")))
 ERR(type_and_int, NOSYMS, (TRUE_, AND, N(1)))
 ERR(type_or_string, NOSYMS, (S("a"), OR, FALSE_))
+ERR(type_and_compare_and_int, NOSYMS, (N(1), LT, N(2), AND, N(3)))
 ERR(type_bool_plus, NOSYMS, (TRUE_, ADD, N(1)))
 ERR(type_bool_lt, NOSYMS, (TRUE_, LT, FALSE_))
 ERR(type_uminus_bool, NOSYMS, (NEG, TRUE_))
 ERR(type_eq_bool_int, NOSYMS, (TRUE_, EQ, N(1)))
+ERR(type_eq_bool_unit, NOSYMS, (TRUE_, EQ, LP, RP))
+/* ! binds tighter than <: !b < 1 is (!b) < 1 */
+ERR(type_not_precedence, V("b", VAL_BOOLEAN), (NOT, ID("b"), LT, N(1)))
 /* VALMEM (ASSUMED code 6): member on a wrong receiver type */
 ERR(type_member_length_int, V("x", VAL_INT), (ID("x"), DOT, ID("length")))
 ERR(type_member_toint_string, NOSYMS, (S("a"), DOT, ID("toInt")))
-ERR(type_member_floor_int, NOSYMS, (N(1), DOT, ID("floor")))
+ERR(type_member_floor_int, V("x", VAL_INT), (ID("x"), DOT, ID("floor")))
+ERR(type_member_floor_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("floor")))
+ERR(type_member_length_unit, NOSYMS, (LP, RP, DOT, ID("length")))
+/* d.toInt.floor: Int has no floor */
+ERR(type_member_chain_wrong, V("d", VAL_DOUBLE),
+    (ID("d"), DOT, ID("toInt"), DOT, ID("floor")))
+/* the member result has the wrong type for the operator */
+ERR(type_member_result, V("s", VAL_STRING),
+    (ID("s"), DOT, ID("toString"), SUB, N(1)))
+/* EXTKW: the result of a method has the wrong type for the operator */
+ERR(type_ext_result, EXT_INT, (ID("x"), DOT, ID("foo"), LP, RP, ADD, N(1)))
+/* PARAMLISTS */
+ERR(type_pl_result, (F0("name", VAL_STRING)), (ID("name"), MUL, N(2)))
 
 /* ================================================================== */
-/* entry with a lookahead token (caller already read `x` and `+`)      */
+/* calling conventions of parse_expression                             */
 /* ================================================================== */
 
+/* entry with a lookahead token (caller already read `x` and `+`) */
 START_TEST(lookahead_entry) {
   mock_sym_var("x", VAL_INT);
   token_t second = ADD;
@@ -777,7 +935,38 @@ START_TEST(lookahead_entry) {
   ck_assert_int_eq(rc, EXIT_SUCCESS);
   ck_assert_int_eq(cur.type, TYPE_LF);
   exp_item_t exp[] = {VAR("x", VAL_INT), I(1), OP(PLUS, VAL_INT)};
-  check_output(exp, 3, VAL_INT);
+  check_items(exp, 3, true);
+  check_type(VAL_INT);
+}
+END_TEST
+
+/* lookahead `(`: the identifier is a function (caller read `f` and `(`) */
+START_TEST(lookahead_call) {
+  mock_sym_func("f", VAL_DOUBLE, 1, VAL_DOUBLE);
+  token_t second = LP;
+  cur = ID("f");
+  PUSH(N(1), RP, LF, SENTINEL);
+  int rc = call_parse(&cur, &second, &out);
+  ck_assert_int_eq(rc, EXIT_SUCCESS);
+  ck_assert_int_eq(cur.type, TYPE_LF);
+  exp_item_t exp[] = {cv(I(1)), CALL("f", VAL_DOUBLE)};
+  check_items(exp, 2, true);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* lookahead `.`: a member of the identifier (VALMEM) */
+START_TEST(lookahead_member) {
+  mock_sym_var("s", VAL_STRING);
+  token_t second = DOT;
+  cur = ID("s");
+  PUSH(ID("length"), LF, SENTINEL);
+  int rc = call_parse(&cur, &second, &out);
+  ck_assert_int_eq(rc, EXIT_SUCCESS);
+  ck_assert_int_eq(cur.type, TYPE_LF);
+  exp_item_t exp[] = {VAR("s", VAL_STRING), MEMBER("length", VAL_INT)};
+  check_items(exp, 2, true);
+  check_type(VAL_INT);
 }
 END_TEST
 
@@ -785,16 +974,16 @@ END_TEST
 START_TEST(lookup_happens) {
   mock_sym_var("x", VAL_DOUBLE);
   PUSH(ID("x"), LF, SENTINEL);
-  parse_ok();
+  parse_ok_until(LF);
   ck_assert_msg(mock_sym_lookups() >= 1, "symtable was never searched");
-  ck_assert_int_eq(out.expr_type, VAL_DOUBLE);
+  check_type(VAL_DOUBLE);
 }
 END_TEST
 
 /* literals do not need the symtable */
 START_TEST(literals_need_no_lookup) {
-  PUSH(N(1), ADD, D(2.5), LF, SENTINEL);
-  parse_ok();
+  PUSH(N(1), ADD, D(2.5), MUL, LP, N(2), SUB, N(3), RP, LF, SENTINEL);
+  parse_ok_until(LF);
   ck_assert_msg(mock_sym_lookups() == 0,
                 "symtable searched %zu times for an expression without "
                 "identifiers",
@@ -815,27 +1004,34 @@ START_TEST(output_not_shared) {
   ck_assert_int_eq(call_parse(&cur, NULL, &second), EXIT_SUCCESS);
   ck_assert_int_eq(second.token_cnt, 1);
   ck_assert_int_eq(second.tokens[0].token.att.integer, 3);
+  ck_assert_int_eq(second.expr_type, VAL_INT);
   /* the first output is untouched */
   ck_assert_int_eq(out.token_cnt, 3);
   ck_assert_int_eq(out.tokens[2].token.type, TYPE_PLUS);
 }
 END_TEST
 
+/* a long expression does not overflow the output (growth of tokens[]):
+ * 1 + 1 + ... + 1 with 300 operands -> 599 items */
+START_TEST(output_grows) {
+  enum { OPERANDS = 300 };
+  mock_push(N(1));
+  for (int i = 1; i < OPERANDS; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * OPERANDS - 1);
+  ck_assert_int_eq(out.tokens[out.token_cnt - 1].token.type, TYPE_PLUS);
+  check_type(VAL_INT);
+}
+END_TEST
+
 /* ================================================================== */
 /* suite                                                               */
 /* ================================================================== */
-
-static TCase *new_tcase(Suite *s, const char *name, const char *tags) {
-  TCase *tc = tcase_create(name);
-  tcase_set_tags(tc, tags);
-  tcase_add_checked_fixture(tc, setup, NULL);
-  tcase_set_timeout(tc, 2);
-  suite_add_tcase(s, tc);
-  return tc;
-}
-
-#define T(t) tcase_add_test(tc, t)
-#define T_EXIT(t, code) tcase_add_exit_test(tc, t, code)
 
 static Suite *semantic_suite(void) {
   Suite *s = suite_create("expression semantics");
@@ -856,12 +1052,15 @@ static Suite *semantic_suite(void) {
 
   tc = new_tcase(s, "arith", "base");
   T(arith_int_add);
+  T(arith_int_sub);
   T(arith_double_mul);
   T(arith_int_div);
+  T(arith_int_div_zero);
   T(arith_double_div);
   T(arith_concat);
   T(arith_concat_vars);
   T(arith_int_vars);
+  T(arith_inner_types);
 
   tc = new_tcase(s, "conversion", "base");
   T(conv_left_literal);
@@ -870,15 +1069,21 @@ static Suite *semantic_suite(void) {
   T(conv_mul);
   T(conv_div);
   T(conv_vars);
+  T(conv_parenthesized_literal);
   T(conv_subexpression);
+  T(conv_right_subexpression);
+  T(conv_left_term_right_subexpression);
+  T(conv_both_subexpressions);
   T(conv_after_int_sum);
   T(conv_chain);
   T(conv_int_div_then_double_div);
   T(conv_double_div_chain);
   T(conv_precedence);
+  T(conv_two_products);
   T(conv_uminus_operand);
   T(conv_lt);
   T(conv_ge);
+  T(conv_lt_of_sum);
   T(conv_eq);
   T(conv_ne);
   T(conv_none_int_eq);
@@ -886,24 +1091,45 @@ static Suite *semantic_suite(void) {
   tc = new_tcase(s, "unary_minus", "base");
   T(uminus_int);
   T(uminus_double);
+  T(uminus_twice);
   T(uminus_after_binary);
   T(uminus_of_subexpression);
+  T(uminus_converted_right);
 
   tc = new_tcase(s, "relational", "base");
   T(rel_int_lt);
   T(rel_le);
   T(rel_gt_doubles);
   T(rel_strings_lt);
+  T(rel_strings_ge);
   T(rel_strings_eq);
+  T(rel_unit_eq);
+  T(rel_unit_ne);
   T(rel_of_arith);
+  T(rel_concat_eq);
 
   tc = new_tcase(s, "call", "base");
   T(call_no_args);
+  T(call_read_line);
+  T(call_read_double);
   T(call_term_args);
   T(call_builtin_substr);
+  T(call_builtin_ord);
+  T(call_builtin_chr);
+  T(call_builtin_strlength_var);
+  T(call_builtin_toint);
   T(call_returns_unit);
+  T(call_unit_param);
   T(call_arg_int_to_double);
+  T(call_arg_var_int_to_double);
+  T(call_second_arg_converted);
+  T(call_builtin_toint_of_int);
+  T(call_print_string);
+  T(call_print_unit);
+  T(call_tostr_int);
+  T(call_tostr_double_var);
   T(call_in_parens);
+  T(call_arg_from_outer_scope);
 
   tc = new_tcase(s, "funexp", "FUNEXP");
   T(funexp_call_operand);
@@ -911,31 +1137,128 @@ static Suite *semantic_suite(void) {
   T(funexp_nested);
   T(funexp_builtin_plus);
   T(funexp_call_converted);
+  T(funexp_two_calls_converted);
   T(funexp_toint_div);
   T(funexp_arg_expr_converted);
+  T(funexp_arg_double_expr);
+  T(funexp_call_arg_converted);
   T(funexp_var_and_call);
+  T(funexp_neg_call);
+  T(funexp_call_compare);
+  T(funexp_unit_call_eq);
+  T(funexp_tostr_expr);
+  T(funexp_spec_example);
 
   tc = new_tcase(s, "boolthen", "BOOLTHEN");
   T(bool_true);
+  T(bool_false);
   T(bool_not);
   T(bool_var);
   T(bool_and_of_compare);
-  T(bool_eq);
+  T(bool_ne);
+  T(bool_eq_of_compares);
   T(bool_not_compare_conv);
+  T(bool_mixed);
+  T(bool_tostr);
+
+  tc = new_tcase(s, "boolthen_funexp", "BOOLTHEN FUNEXP");
+  T(bool_read_boolean);
+  T(bool_call_arg);
 
   tc = new_tcase(s, "valmem", "VALMEM");
   T(member_length);
   T(member_tostring_int);
+  T(member_tostring_double);
+  T(member_tostring_unit);
+  T(member_toint);
+  T(member_floor);
   T(member_chain);
+  T(member_chain_tostring);
   T(member_of_parens);
   T(member_converted);
+  T(member_double_times_int);
+  T(member_toint_div);
   T(member_precedence);
+  T(member_neg);
+
+  tc = new_tcase(s, "valmem_funexp", "VALMEM FUNEXP");
+  T(member_of_call);
+  T(member_as_arg);
+
+  tc = new_tcase(s, "valmem_boolthen", "VALMEM BOOLTHEN");
+  T(member_tostring_bool);
+
+  tc = new_tcase(s, "extkw", "EXTKW");
+  T(ext_parameterless);
+  T(ext_empty_list);
+  T(ext_with_arg);
+  T(ext_arg_converted);
+  T(ext_result_converted);
+  T(ext_on_parens);
+  T(ext_chain);
+  T(ext_as_arg);
+  T(ext_overload_int);
+  T(ext_overload_double);
+  T(ext_on_string);
+  T(ext_named_like_member);
+
+  tc = new_tcase(s, "extkw_funexp", "EXTKW FUNEXP");
+  T(ext_expr_arg);
+  T(ext_on_call);
+
+  tc = new_tcase(s, "extkw_valmem", "EXTKW VALMEM");
+  T(ext_on_member);
+  T(member_on_ext);
+
+  tc = new_tcase(s, "paramlists", "PARAMLISTS");
+  T(pl_parameterless);
+  T(pl_parameterless_converted);
+  T(pl_three_lists);
+  T(pl_empty_first_list);
+  T(pl_two_empty_lists);
+  T(pl_conversion_per_list);
+  T(pl_two_args_then_one);
+  T(pl_parameterless_as_arg);
+
+  tc = new_tcase(s, "paramlists_funexp", "PARAMLISTS FUNEXP");
+  T(pl_in_arith);
+
+  tc = new_tcase(s, "paramlists_extkw", "PARAMLISTS EXTKW");
+  T(pl_ext_lists);
+
+  tc = new_tcase(s, "end", "base");
+  T(end_then_boolean);
+  T(end_do_boolean);
+
+  tc = new_tcase(s, "end_control", "CONTROL");
+  T(end_else_branch);
+  T(end_range_from);
+  T(end_range_until);
+  T(end_range_to_by);
+  T(end_range_step);
+  T(end_range_double_bound);
+  T(end_guard);
+  T(end_range_word_not_looked_up);
 
   tc = new_tcase(s, "err_undefined", "base");
   T_EXIT(undef_var, SEM_ERR_UNDEF);
   T_EXIT(undef_var_in_expr, SEM_ERR_UNDEF);
+  T_EXIT(undef_var_in_parens, SEM_ERR_UNDEF);
   T_EXIT(undef_func, SEM_ERR_UNDEF);
   T_EXIT(undef_func_in_arg, SEM_ERR_UNDEF);
+  T_EXIT(undef_call_of_var, SEM_ERR_UNDEF);
+
+  tc = new_tcase(s, "err_undefined_funexp", "FUNEXP");
+  T_EXIT(undef_func_in_expr, SEM_ERR_UNDEF);
+
+  tc = new_tcase(s, "err_undefined_valmem", "VALMEM");
+  T_EXIT(undef_member, SEM_ERR_UNDEF);
+
+  tc = new_tcase(s, "err_undefined_extkw", "EXTKW");
+  T_EXIT(undef_ext_method, SEM_ERR_UNDEF);
+  T_EXIT(undef_ext_with_args, SEM_ERR_UNDEF);
+  T_EXIT(undef_ext_wrong_receiver, SEM_ERR_UNDEF);
+  T_EXIT(undef_ext_called_as_function, SEM_ERR_UNDEF);
 
   tc = new_tcase(s, "err_args", "base");
   T_EXIT(args_too_few, SEM_ERR_ARGS);
@@ -943,8 +1266,49 @@ static Suite *semantic_suite(void) {
   T_EXIT(args_wrong_type, SEM_ERR_ARGS);
   T_EXIT(args_double_for_int, SEM_ERR_ARGS);
   T_EXIT(args_var_wrong_type, SEM_ERR_ARGS);
-  T_EXIT(args_builtin_wrong_type, SEM_ERR_ARGS);
   T_EXIT(args_second_wrong, SEM_ERR_ARGS);
+  T_EXIT(args_unit_for_int, SEM_ERR_ARGS);
+  T_EXIT(args_int_for_unit, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_wrong_type, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_toint_string, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_chr_double, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_substr_too_few, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_readint_with_arg, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_print_none, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_print_two, SEM_ERR_ARGS);
+  T_EXIT(args_builtin_tostr_two, SEM_ERR_ARGS);
+  T_EXIT(args_missing_list, SEM_ERR_ARGS);
+
+  tc = new_tcase(s, "err_args_funexp", "FUNEXP");
+  T_EXIT(args_expr_wrong_type, SEM_ERR_ARGS);
+  T_EXIT(args_double_expr_for_int, SEM_ERR_ARGS);
+  T_EXIT(args_double_call_for_int, SEM_ERR_ARGS);
+  T_EXIT(args_nested_count, SEM_ERR_ARGS);
+
+  tc = new_tcase(s, "err_args_boolthen", "BOOLTHEN");
+  T_EXIT(args_bool_for_int, SEM_ERR_ARGS);
+  T_EXIT(args_int_for_bool, SEM_ERR_ARGS);
+
+  tc = new_tcase(s, "err_args_extkw", "EXTKW");
+  T_EXIT(args_ext_too_few, SEM_ERR_ARGS);
+  T_EXIT(args_ext_too_many, SEM_ERR_ARGS);
+  T_EXIT(args_ext_wrong_type, SEM_ERR_ARGS);
+  T_EXIT(args_ext_double_for_int, SEM_ERR_ARGS);
+  T_EXIT(args_ext_parameterless_with_parens, SEM_ERR_ARGS);
+  T_EXIT(args_ext_empty_list_without_parens, SEM_ERR_ARGS);
+
+  tc = new_tcase(s, "err_args_paramlists", "PARAMLISTS");
+  T_EXIT(args_pl_parameterless_with_parens, SEM_ERR_ARGS);
+  T_EXIT(args_pl_missing_last_list, SEM_ERR_ARGS);
+  T_EXIT(args_pl_extra_list, SEM_ERR_ARGS);
+  T_EXIT(args_pl_wrong_count_in_list, SEM_ERR_ARGS);
+  T_EXIT(args_pl_wrong_type_second_list, SEM_ERR_ARGS);
+  T_EXIT(args_pl_empty_list_skipped, SEM_ERR_ARGS);
+  T_EXIT(args_pl_empty_list_filled, SEM_ERR_ARGS);
+  T_EXIT(args_pl_ordinary_two_lists, SEM_ERR_ARGS);
+
+  tc = new_tcase(s, "err_args_paramlists_extkw", "PARAMLISTS EXTKW");
+  T_EXIT(args_pl_ext_missing_list, SEM_ERR_ARGS);
 
   tc = new_tcase(s, "err_type", "base");
   T_EXIT(type_int_plus_string, SEM_ERR_COMP);
@@ -954,46 +1318,66 @@ static Suite *semantic_suite(void) {
   T_EXIT(type_string_mul, SEM_ERR_COMP);
   T_EXIT(type_string_div, SEM_ERR_COMP);
   T_EXIT(type_uminus_string, SEM_ERR_COMP);
+  T_EXIT(type_uminus_unit, SEM_ERR_COMP);
   T_EXIT(type_lt_int_string, SEM_ERR_COMP);
   T_EXIT(type_eq_int_string, SEM_ERR_COMP);
+  T_EXIT(type_eq_unit_int, SEM_ERR_COMP);
+  T_EXIT(type_lt_units, SEM_ERR_COMP);
   T_EXIT(type_unit_plus, SEM_ERR_COMP);
+  T_EXIT(type_units_plus, SEM_ERR_COMP);
   T_EXIT(type_var_string_plus_int, SEM_ERR_COMP);
   T_EXIT(type_var_unit_lt, SEM_ERR_COMP);
   T_EXIT(type_nested, SEM_ERR_COMP);
+  T_EXIT(type_string_plus_subexpression, SEM_ERR_COMP);
+  T_EXIT(type_string_plus_product, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_funexp", "FUNEXP");
   T_EXIT(type_unit_call_plus, SEM_ERR_COMP);
   T_EXIT(type_string_call_minus, SEM_ERR_COMP);
+  T_EXIT(type_print_result_plus, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_boolthen", "BOOLTHEN");
   T_EXIT(type_not_int, SEM_ERR_COMP);
+  T_EXIT(type_not_string, SEM_ERR_COMP);
   T_EXIT(type_and_int, SEM_ERR_COMP);
   T_EXIT(type_or_string, SEM_ERR_COMP);
+  T_EXIT(type_and_compare_and_int, SEM_ERR_COMP);
   T_EXIT(type_bool_plus, SEM_ERR_COMP);
   T_EXIT(type_bool_lt, SEM_ERR_COMP);
   T_EXIT(type_uminus_bool, SEM_ERR_COMP);
   T_EXIT(type_eq_bool_int, SEM_ERR_COMP);
+  T_EXIT(type_eq_bool_unit, SEM_ERR_COMP);
+  T_EXIT(type_not_precedence, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_valmem", "VALMEM");
   T_EXIT(type_member_length_int, SEM_ERR_COMP);
   T_EXIT(type_member_toint_string, SEM_ERR_COMP);
   T_EXIT(type_member_floor_int, SEM_ERR_COMP);
+  T_EXIT(type_member_length_unit, SEM_ERR_COMP);
+  T_EXIT(type_member_chain_wrong, SEM_ERR_COMP);
+  T_EXIT(type_member_result, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "err_type_valmem_boolthen", "VALMEM BOOLTHEN");
+  T_EXIT(type_member_floor_bool, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "err_type_extkw", "EXTKW");
+  T_EXIT(type_ext_result, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "err_type_paramlists", "PARAMLISTS");
+  T_EXIT(type_pl_result, SEM_ERR_COMP);
 
   tc = new_tcase(s, "contract", "base");
   T(lookahead_entry);
+  T(lookahead_call);
   T(lookup_happens);
   T(literals_need_no_lookup);
   T(output_not_shared);
+  T(output_grows);
+
+  tc = new_tcase(s, "contract_valmem", "VALMEM");
+  T(lookahead_member);
 
   return s;
 }
 
-int main(void) {
-  SRunner *sr = srunner_create(semantic_suite());
-  /* error tests rely on exit(), which only works in fork mode */
-  srunner_set_fork_status(sr, CK_FORK);
-  srunner_run_all(sr, CK_ENV);
-  int failed = srunner_ntests_failed(sr);
-  srunner_free(sr);
-  return failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
-}
+int main(void) { return run_suite(semantic_suite()); }

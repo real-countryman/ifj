@@ -8,6 +8,7 @@
 #define _SYMTABLE_H_
 
 #include <stdbool.h>
+#include <stdio.h>
 #include "../hashtable/include/htab_p.h"
 #include "../stack/include/stack_p.h"
 #include "../scanner.h"
@@ -16,7 +17,8 @@
 typedef enum
 {
     SYM_VAR,
-    SYM_FUNC
+    SYM_FUNC,
+    SYM_EXT_METHOD  // EXTKW: extension method, stored under ext_method_key()
 } sym_kind_t;
 
 typedef enum
@@ -27,6 +29,7 @@ typedef enum
     VAL_BOOLEAN,
     VAL_UNIT,
     UNKNOWN,
+    VAL_ANY         // parameter type of the built-ins print and toStr only
 } val_type_t;
 
 typedef struct
@@ -35,12 +38,35 @@ typedef struct
     bool is_modifiable;
 } var_info_t;
 
+/*
+ * Function or extension method.
+ *
+ * param_types holds all parameters of all parameter lists, left to right
+ * (param_count of them).
+ *
+ * PARAMLISTS:
+ *   parameterless     declared without any parameter list (`def answer: Int`),
+ *                     called by its name only; param_count is 0
+ *   param_list_count  number of parameter lists; 0 means one list with all
+ *                     param_count parameters (an ordinary function), so code
+ *                     that does not set these fields keeps working
+ *   param_list_sizes  number of parameters in each list (param_list_count
+ *                     items), e.g. {1, 1, 1} for `def add(a: Int)(b: Int)(c: Int)`
+ *
+ * EXTKW (kind == SYM_EXT_METHOD):
+ *   receiver_type     type of the receiver parameter `extension (value: T)`;
+ *                     the receiver is NOT part of param_types / param_count
+ */
 typedef struct
 {
     val_type_t ret_type;
     int param_count;
     val_type_t* param_types;
     bool is_main;
+    bool parameterless;
+    int param_list_count;
+    int* param_list_sizes;
+    val_type_t receiver_type;
 } func_info_t;
 
 typedef union
@@ -143,4 +169,40 @@ void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier);
 val_type_t keyword_to_type(token_t* token);
 
 void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type);
+
+/**
+ * @brief Name of a type as written in IFJ26 ("Int", "Double", ...)
+ */
+static inline const char* val_type_name(val_type_t type)
+{
+    switch (type)
+    {
+    case VAL_INT: return "Int";
+    case VAL_DOUBLE: return "Double";
+    case VAL_STRING: return "String";
+    case VAL_BOOLEAN: return "Boolean";
+    case VAL_UNIT: return "Unit";
+    case VAL_ANY: return "Any";
+    default: return "?";
+    }
+}
+
+/**
+ * @brief Builds the symtable key of an extension method (EXTKW)
+ *
+ * Extension methods are stored in the global scope under "<Type>.<name>",
+ * e.g. "Int.twice". The same method name may exist for different receiver
+ * types, and the '.' keeps the key apart from ordinary functions.
+ *
+ * @param buf Output buffer
+ * @param size Size of buf
+ * @param receiver Type of the receiver
+ * @param name Method name
+ * @return char* buf
+ */
+static inline char* ext_method_key(char* buf, size_t size, val_type_t receiver, const char* name)
+{
+    snprintf(buf, size, "%s.%s", val_type_name(receiver), name);
+    return buf;
+}
 #endif
