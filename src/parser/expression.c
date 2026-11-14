@@ -54,30 +54,6 @@ static void check_implicit_conversion(postfix_t *output) {
   }
 }
 
-// TODO: WRONG!!
-static void check_operator_expr_type(postfix_t *output) {
-  // E E op
-  symtable_token_t *first_term = &output->tokens[output->token_cnt - 3];
-  symtable_token_t *second_term = &output->tokens[output->token_cnt - 2];
-  symtable_token_t *postfix_op = &output->tokens[output->token_cnt - 1];
-
-  // INT | DOUBLE, INT | DOUBLE, op
-  if ((first_term->type == VAL_INT || first_term->type == VAL_DOUBLE) &&
-    (second_term->type == VAL_INT || second_term->type == VAL_DOUBLE)
-  ) {
-    // both same
-    if (first_term->type == second_term->type) {
-      output->expr_type = first_term->type;
-      postfix_op->type = first_term->type;
-    } else { // one different
-      output->expr_type = VAL_DOUBLE;
-    }
-  } else if (first_term->type != second_term->type) {
-    fprintf(stderr, "Semantic error");
-    exit(SEM_ERR_COMP);
-  }
-}
-
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -163,30 +139,32 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
       break;
     }
     break;
-  case TYPE_PLUS:
-  case TYPE_MUL:
-  case TYPE_DIV:
-    output->tokens[output->token_cnt].identifier_type = LITERAL;
-    output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
-
-    output->token_cnt++;
-
-    check_implicit_conversion(output);
-    check_operator_expr_type(output);
-    break;
-  case TYPE_MINUS:
-    if (gs->grammar_symbol.token_kw == TYPE_MINUS) {
-      output->tokens[output->token_cnt].identifier_type = LITERAL;
-      output->tokens[output->token_cnt].type = get_type_from_previous_term(output);
-
-      check_implicit_conversion(output);
-      check_operator_expr_type(output);
-    }
-
-    output->token_cnt++;
   default:
     break;
   }
+}
+
+static bool int_or_double(val_type_t type) {
+  return (type == VAL_INT || type == VAL_DOUBLE);
+}
+
+static bool types_neq(val_type_t type_1, val_type_t type_2) {
+  return !(type_1 == type_2);
+}
+
+static void binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  // add op if both sides compatible
+  if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
+    output->tokens[output->token_cnt].token = op->token;
+    output->tokens[output->token_cnt].impl_int_conversion = types_neq(left_e->subexpr_type, right_e->subexpr_type);
+  } else if (left_e->subexpr_type == right_e->subexpr_type) {
+    output->tokens[output->token_cnt].token = op->token;
+    output->tokens[output->token_cnt].impl_int_conversion = false;
+  } else { // not compatible -> error
+    fprintf(stderr, "Not compatible types at reduction");
+    exit(SEM_ERR_COMP);
+  }
+  output->token_cnt++;
 }
 
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
@@ -1180,7 +1158,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
     if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
       syntax_error("Expression wrong format");
     } else {                      // E on the top
-      tmp = stack_get_top(stack); // get op: E 'op' E
+      tmp = stack_pop(stack); // get op: E 'op' E
 
       if (!tmp->terminal) {
         syntax_error("Expression wrong format");
@@ -1218,33 +1196,24 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         break;
 
       // ARITHMETIC
-      case TYPE_MUL: // E * E
-        tmp = stack_get_top(stack);
-
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-
-        add_token_to_output(output, tmp);
-        break;
-      case TYPE_DIV: // E / E
-        tmp = stack_get_top(stack);
-
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-
-        add_token_to_output(output, tmp);
-        break;
-      case TYPE_PLUS: // E + E
-        tmp = stack_get_top(stack);
-
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-
-        add_token_to_output(output, tmp);
-        break;
+      case TYPE_MUL:
+      case TYPE_DIV:
+      case TYPE_PLUS:
       case TYPE_MINUS: // E - E
-        tmp = stack_get_top(stack);
+        grammar_symbol_t *left_e = stack_pop(stack);
+        grammar_symbol_t *op = tmp;
+        grammar_symbol_t *right_e = symbol;
 
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
+        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+          syntax_error("Expression wrong format");
+        }
 
-        add_token_to_output(output, tmp);
+        binary_reduction_to_output(output, left_e, op, right_e);
+
+        if (!(!(tmp = stack_pop(stack))->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+          syntax_error("Expression wrong format");
+        }
+        push_e(stack, subexpr_type, left_e->subexpr_size + right_e->subexpr_size + 1);
         break;
       case EXTRA_UMINUS:        // UMINUS E
         tmp = stack_pop(stack); // pop UMINUS

@@ -65,7 +65,6 @@ static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output);
 // ---- types / semantic checks ----
 static val_type_t get_type_from_previous_term(postfix_t *output);
 static void check_implicit_conversion(postfix_t *output);
-static void check_operator_expr_type(postfix_t *output);
 static bool arg_type_ok(val_type_t param, val_type_t arg);
 static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list);
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
