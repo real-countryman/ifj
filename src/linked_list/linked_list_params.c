@@ -76,6 +76,19 @@ val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx, 
   return param_cur->param_type;
 }
 
+int get_all_params_count(parameters_head_t *param_list) {
+  if (param_list == NULL) {
+    return 0;
+  }
+
+  int count = 0;
+  for (param_brace_t *brace_cur = param_list->first; brace_cur != NULL; brace_cur = brace_cur->next) {
+    count += (int)brace_cur->param_cnt;
+  }
+
+  return count;
+}
+
 void free_all(parameters_head_t *param_list) {
   if (param_list == NULL) {
     return;

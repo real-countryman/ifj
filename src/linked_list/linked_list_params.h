@@ -40,6 +40,10 @@ void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptyp
 // false and UNKNOWN returned when out of bounds
 val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx, size_t pidx, bool *exists);
 
+// number of parameters in all braces together, e.g. 3 for 'f(a, b)()(c)';
+// 0 for NULL
+int get_all_params_count(parameters_head_t *param_list);
+
 // frees all braces, parameters and the head itself
 void free_all(parameters_head_t *param_list);
 
