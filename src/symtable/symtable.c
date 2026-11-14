@@ -6,31 +6,6 @@
 
 #include "symtable.h"
 
-symtable_t* symtable_init(void)
-{
-    
-    symtable_t* ret_ptr = (symtable_t*)malloc(sizeof(symtable_t));
-    if(ret_ptr == NULL)
-    {
-        return NULL;
-    }
-
-    ret_ptr->stack_ptr = stack_init(INITIALCAPACITY);
-
-    if(ret_ptr->stack_ptr == NULL)
-    {
-        free(ret_ptr);
-        return NULL;
-    }
-    if(enter_scope(ret_ptr) == NULL)
-    {
-        stack_destroy(ret_ptr->stack_ptr);
-        free(ret_ptr);
-        return NULL;
-    }
-    ret_ptr->global_scope = stack_get_top(ret_ptr->stack_ptr);
-    return ret_ptr;
-}
 
 symtable_t* enter_scope(symtable_t* symtab_ptr)
 {
@@ -164,6 +139,26 @@ sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key)
     return NULL;
 }
 
+void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier)
+{
+    if(buff == NULL || identifier == NULL)
+    {
+        return;
+    }
+
+    if(buff->identifier != NULL)
+    {
+        free(buff->identifier);
+    }
+
+    buff->identifier = strdup(identifier);
+
+    if(buff->identifier == NULL)
+    {
+        exit(INTERN_ERR);
+    }
+}
+
 val_type_t keyword_to_type(token_t* token)
 {
     switch(token->type)
@@ -190,7 +185,7 @@ val_type_t keyword_to_type(token_t* token)
 
 void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type)
 {
-    sym_data_t inserted_symbol = {.kind = SYM_VAR, .details.var.is_modifiable = varval_buffer->is_modifiable};
+    sym_data_t inserted_symbol = {.kind = SYM_VAR, .details.var.is_modifiable = varval_buffer->is_modifiable, .details.var.is_param = false, .details.var.unique_id = get_unique_id()};
 
     if(varval_buffer->has_type == false)
     {
@@ -209,6 +204,7 @@ void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buff
         exit(INTERN_ERR);
     }
     varval_buffer->has_type = false;
+    varval_buffer->identifier = NULL;
 
 }
 
@@ -237,4 +233,118 @@ sym_data_t* find_function(symtable_t* symtab, char* function_name)
     }
 
     return found_pair->value;
+}
+
+static void insert_builtin_function(symtable_t* symtable, char* function_name ,int param_count, char** param_names, val_type_t* param_types, val_type_t ret_type)
+{
+
+    sym_data_t symbol_data_buffer = {.kind = SYM_FUNC, .details.func.explicit_ret = true, .details.func.is_builtin = true, .details.func.is_defined = true, .details.func.is_main = false, .details.func.ret_valid = true};
+
+    symbol_data_buffer.details.func.param_count = param_count;
+
+    if(param_count != 0){
+    symbol_data_buffer.details.func.param_names = malloc(sizeof(char*) * param_count);
+    if(symbol_data_buffer.details.func.param_names == NULL)
+    {
+        exit(INTERN_ERR);
+    }
+    
+    for(int i = 0; i < param_count; i++)
+    {
+        symbol_data_buffer.details.func.param_names[i] = strdup(param_names[i]);
+        if(symbol_data_buffer.details.func.param_names[i] == NULL)
+        {
+            exit(INTERN_ERR);
+        }
+    }
+
+    symbol_data_buffer.details.func.param_types = malloc(sizeof(val_type_t) * param_count);
+    if(symbol_data_buffer.details.func.param_types == NULL)
+    {
+        exit(INTERN_ERR);
+    }
+
+    for(int i = 0; i < param_count; i++)
+    {
+        symbol_data_buffer.details.func.param_types[i] = param_types[i];
+    }
+    }
+    symbol_data_buffer.details.func.ret_type = ret_type;
+
+    insert_symbol(symtable, function_name, &symbol_data_buffer);
+
+}
+
+void insert_builtin_functions(symtable_t* symtable)
+{
+
+    insert_builtin_function(symtable, "readLine", 0, NULL, NULL, VAL_STRING);
+    
+    insert_builtin_function(symtable, "readInt", 0, NULL, NULL, VAL_INT);
+
+    insert_builtin_function(symtable, "readDouble", 0, NULL, NULL, VAL_DOUBLE);
+
+    char* print_names[] = {"value"};
+    val_type_t print_types[] = {VAL_ANY};
+    insert_builtin_function(symtable, "print", 1, print_names, print_types, VAL_UNIT);
+
+    char* tostr_names[] = {"value"};
+    val_type_t tostr_types[] = {VAL_ANY};
+    insert_builtin_function(symtable, "toStr", 1, tostr_names, tostr_types, VAL_STRING);
+
+    char* toint_names[] = {"value"};
+    val_type_t toint_types[] = {VAL_DOUBLE};
+    insert_builtin_function(symtable, "toInt", 1, toint_names, toint_types, VAL_INT);
+
+    char* strlen_names[] = {"value"};
+    val_type_t strlen_types[] = {VAL_STRING};
+    insert_builtin_function(symtable, "strLength", 1, strlen_names, strlen_types, VAL_INT);
+
+    char* substr_names[] = {"value", "start", "end"};
+    val_type_t substr_types[] = {VAL_STRING, VAL_INT, VAL_INT};
+    insert_builtin_function(symtable, "subStr", 3, substr_names, substr_types, VAL_STRING);
+
+    char* ord_names[] = {"value", "index"};
+    val_type_t ord_types[] = {VAL_STRING, VAL_INT};
+    insert_builtin_function(symtable, "ord", 2, ord_names, ord_types, VAL_INT);
+
+    char* chr_names[] = {"code"};
+    val_type_t chr_types[] = {VAL_INT};
+    insert_builtin_function(symtable, "chr", 1, chr_names, chr_types, VAL_STRING);
+}
+
+symtable_t* symtable_init(void)
+{
+    
+    symtable_t* ret_ptr = (symtable_t*)malloc(sizeof(symtable_t));
+    if(ret_ptr == NULL)
+    {
+        return NULL;
+    }
+
+    ret_ptr->stack_ptr = stack_init(INITIALCAPACITY);
+
+    if(ret_ptr->stack_ptr == NULL)
+    {
+        free(ret_ptr);
+        return NULL;
+    }
+    
+    if(enter_scope(ret_ptr) == NULL)
+    {
+        stack_destroy(ret_ptr->stack_ptr);
+        free(ret_ptr);
+        return NULL;
+    }
+    ret_ptr->global_scope = stack_get_top(ret_ptr->stack_ptr);
+
+    insert_builtin_functions(ret_ptr);
+    return ret_ptr;
+}
+
+int get_unique_id()
+{
+    static int unique_id = 0;
+
+    return unique_id++;
 }

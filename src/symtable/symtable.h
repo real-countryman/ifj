@@ -11,7 +11,29 @@
 #include "../hashtable/include/htab_p.h"
 #include "../stack/include/stack_p.h"
 #include "../scanner.h"
+#include "../error.h"
 #define INITIALCAPACITY 512
+
+#define ENTERSCOPE() \
+    do { \
+        if (enter_scope(symtable) == NULL) { \
+            exit(INTERN_ERR); \
+        } \
+    } while (0)
+
+#define LEAVESCOPE() \
+    do { \
+        if (leave_scope(symtable) == NULL) { \
+            exit(INTERN_ERR); \
+        } \
+    } while (0)
+
+#define MAINCNTAFTERPARSE() \
+    do { \
+        if(main_count == 0) {\
+            exit(SEM_ERR_UNDEF); \
+        } \
+    } while (0)
 
 typedef enum
 {
@@ -27,7 +49,7 @@ typedef enum
     VAL_STRING,
     VAL_BOOLEAN,
     VAL_UNIT,
-    VAL_UKNOWN,
+    VAL_UNKNOWN,
     VAL_ANY
 } val_type_t;
 
@@ -35,15 +57,24 @@ typedef struct
 {
     val_type_t type;
     bool is_modifiable;
+    bool is_param;
+    int unique_id;
 } var_info_t;
 
 typedef struct
 {
     val_type_t ret_type;
+    bool ret_valid;
+    bool explicit_ret;
+    
     int param_count;
     val_type_t* param_types;
+    char** param_names;
+
     bool is_main;
-    bool return_value_provided;
+    bool is_builtin;
+    bool is_defined;
+
 } func_info_t;
 
 typedef union
@@ -142,7 +173,7 @@ sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key);
  */
 sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key);
 
-void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier);
+void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier);
 
 val_type_t keyword_to_type(token_t* token);
 
@@ -151,4 +182,8 @@ void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buff
 htab_t* get_global_scope(symtable_t* symtab);
 
 sym_data_t* find_function(symtable_t* symtab, char* function_name);
+
+void insert_builtin_functions(symtable_t* symtable);
+
+int get_unique_id();
 #endif
