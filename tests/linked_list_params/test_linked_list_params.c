@@ -300,6 +300,70 @@ START_TEST(get_many) {
 }
 END_TEST
 
+/* ---------- get_all_params_count ---------- */
+
+START_TEST(count_null) { ck_assert_int_eq(get_all_params_count(NULL), 0); }
+END_TEST
+
+START_TEST(count_empty_list) {
+  parameters_head_t *l = init_parameters_list();
+  ck_assert_int_eq(get_all_params_count(l), 0);
+  free_all(l);
+}
+END_TEST
+
+START_TEST(count_empty_braces) {
+  /* f()() */
+  parameters_head_t *l = init_parameters_list();
+  insert_braces_last(l);
+  insert_braces_last(l);
+  ck_assert_int_eq(get_all_params_count(l), 0);
+  free_all(l);
+}
+END_TEST
+
+START_TEST(count_one_braces) {
+  parameters_head_t *l = init_parameters_list();
+  val_type_t t[] = {VAL_INT, VAL_DOUBLE, VAL_STRING};
+  add_braces(l, 3, t);
+  ck_assert_int_eq(get_all_params_count(l), 3);
+  free_all(l);
+}
+END_TEST
+
+START_TEST(count_multiple_braces) {
+  /* f(Int, Double)()(String) */
+  parameters_head_t *l = init_parameters_list();
+  val_type_t t[] = {VAL_INT, VAL_DOUBLE};
+  add_braces(l, 2, t);
+  add_braces(l, 0, NULL);
+  add_braces(l, 1, t);
+  ck_assert_int_eq(get_all_params_count(l), 3);
+  free_all(l);
+}
+END_TEST
+
+START_TEST(count_ignored_param_not_counted) {
+  parameters_head_t *l = init_parameters_list();
+  insert_parameter_last_braces(l, VAL_INT); /* no braces yet -> ignored */
+  ck_assert_int_eq(get_all_params_count(l), 0);
+  free_all(l);
+}
+END_TEST
+
+START_TEST(count_many) {
+  parameters_head_t *l = init_parameters_list();
+  for (int b = 0; b < 20; b++) {
+    insert_braces_last(l);
+    for (int p = 0; p < b; p++) {
+      insert_parameter_last_braces(l, VAL_INT);
+    }
+  }
+  ck_assert_int_eq(get_all_params_count(l), 190); /* 0 + 1 + ... + 19 */
+  free_all(l);
+}
+END_TEST
+
 /* ---------- free_all (leaks are checked by make memcheck / SAN=1) ---------- */
 
 START_TEST(free_null) { free_all(NULL); }
@@ -363,6 +427,16 @@ static Suite *list_suite(void) {
   tcase_add_test(tc, get_multiple_braces);
   tcase_add_test(tc, get_does_not_change_list);
   tcase_add_test(tc, get_many);
+  suite_add_tcase(s, tc);
+
+  tc = tcase_create("count");
+  tcase_add_test(tc, count_null);
+  tcase_add_test(tc, count_empty_list);
+  tcase_add_test(tc, count_empty_braces);
+  tcase_add_test(tc, count_one_braces);
+  tcase_add_test(tc, count_multiple_braces);
+  tcase_add_test(tc, count_ignored_param_not_counted);
+  tcase_add_test(tc, count_many);
   suite_add_tcase(s, tc);
 
   tc = tcase_create("free");

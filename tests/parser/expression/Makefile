@@ -38,7 +38,8 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # unit under test + the project code it needs
-UUT_SRCS := $(SRC_DIR)/parser/expression.c $(SRC_DIR)/stack/src/stack.c
+UUT_SRCS := $(SRC_DIR)/parser/expression.c $(SRC_DIR)/stack/src/stack.c \
+            $(SRC_DIR)/linked_list/linked_list_params.c
 vpath %.c $(sort $(dir $(UUT_SRCS)))
 
 PF_BIN  := $(BUILD)/test_postfix
