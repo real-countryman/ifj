@@ -199,7 +199,7 @@ void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buff
         }
         inserted_symbol.details.var.type = varval_buffer->type;
     }
-    if (varval_buffer->identifier!=NULL&&find_local(symtable, varval_buffer->identifier)!=NULL)
+    if (varval_buffer->identifier != NULL && find_local(symtable, varval_buffer->identifier) != NULL)
         exit(SEM_ERR_REDEF);
     if(insert_symbol(symtable, varval_buffer->identifier, &inserted_symbol) == NULL)
     {
