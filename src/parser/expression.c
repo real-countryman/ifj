@@ -840,7 +840,27 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
       return valmem_type;
     }
   }
-  return UNKNOWN;
+
+  // build exktw key - possible clash with functions
+  char key[128];
+  ext_method_key(key, sizeof key, left_e->subexpr_type, identifier);
+  sym_data_t *sd = find_global(symtable, key);
+  if (sd == NULL || sd->kind != SYM_EXT_METHOD) {
+    fprintf(stderr, "No symbol in symtable\n", identifier);
+    exit(SEM_ERR_UNDEF);
+  }
+
+  output_token->identifier_type = EXTKW;
+  output_token->type = sd->details.func.ret_type;
+  output_token->token = dot_id->token;
+
+  if (sd->details.func.parameterless | sd->details.func.param_count == 0) {
+    output->expr_type = sd->details.func.ret_type;
+    output->token_cnt++;
+
+    return output->expr_type;
+  }
+  return output->expr_type;
 }
 
 
