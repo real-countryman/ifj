@@ -22,7 +22,7 @@ static postfix_t *init_postfix_tokens(int init_token_cnt) {
   return postfix_tokens;
 }
 
-static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
+static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
     SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
@@ -100,6 +100,30 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs) {
       output->expr_type = func_ret_type;
       output->tokens[output->token_cnt].identifier_type = FUNC;
       output->tokens[output->token_cnt].type = func_ret_type;
+
+      // implicit conversion of parameter check
+      size_t param_idx = 0;
+      param_brace_t *cur_brace = param_list->first;
+      for (size_t i = 0; i < param_list->braces_cnt; i++) {
+        param_node_t *cur_param = cur_brace->parameters;
+        for (size_t j = 0; j < cur_brace->param_cnt; j++) {
+          if (!cur_param->param_type == VAL_INT) {
+            continue;
+          } // we have VAL_INT - Possible impl. conversion
+
+          // arg expected DOUBLE -> INT impl. conversion
+          if (sd->details.func.param_types[param_idx] == VAL_DOUBLE) {
+            symtable_token_t *first_param_token = &output->tokens[output->token_cnt - sd->details.func.param_count];
+            symtable_token_t *token_to_change = &first_param_token[param_idx];
+            
+            token_to_change->impl_int_conversion = true;
+          }
+
+          param_idx++;
+          cur_param = cur_param->next;
+        }
+        cur_brace = cur_brace->next;
+      }
 
       output->token_cnt++;
       break;
@@ -213,8 +237,8 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   if (e1_type == e2_type) {
     return true;
   } else if ( // int double mix
-    e1_type == VAL_INT && e2_type == VAL_DOUBLE ||
-    e1_type == VAL_DOUBLE && e2_type == VAL_INT
+    (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
   ) {
     return true;
   }
@@ -229,8 +253,8 @@ static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *su
   if (e1_type == e2_type) {
     return true;
   } else if (
-    e1_type == VAL_INT && e2_type == VAL_DOUBLE ||
-    e1_type == VAL_DOUBLE && e2_type == VAL_INT
+    (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
   ) {
     return true;
   }
@@ -701,7 +725,7 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     output->tokens[output->token_cnt].impl_int_conversion = false;
     output->tokens[output->token_cnt].type = left_e->subexpr_type;
     } else {
-    fprintf(stderr, "Not compatible types at reduction");
+    fprintf(stderr, "Not compatible types at reduction\n");
     exit(SEM_ERR_COMP);
   }
 
@@ -1313,14 +1337,14 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       }
       push_e(stack, subexpr_type, subexpr_size_add);
 
-      add_token_to_output(output, symbol);
+      add_token_to_output(output, symbol, param_list);
       break;
     case TYPE_RPAREN: // ( E ) | ()
       tmp = stack_get_top(stack);
       parens_pop_and_push_helper(stack);
 
       if (tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
-        add_token_to_output(output, symbol);
+        add_token_to_output(output, symbol, param_list);
       }
       break;
     case EXTRA_DOT_ID: // E -> E .id
@@ -1556,6 +1580,8 @@ int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *o
   int rc = run_precedence_parser(stack, next_token, &lookahead_token, tokens_postfix);
 
   add_tokens_to_output(tokens_postfix, output);
+
+  free(tokens_postfix);
 
   return rc;
 }
