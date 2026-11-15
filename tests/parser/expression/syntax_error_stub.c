@@ -9,6 +9,7 @@
  * in, that one is used instead.
  */
 #include "error.h"
+#include "symtable/symtable.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -16,3 +17,6 @@ __attribute__((weak)) void syntax_error(const char *msg) {
   fprintf(stderr, "Syntax error: %s\n", msg);
   exit(SYNTAX_ERR);
 }
+
+/* the global symtable is defined in parser.c; expression binary has no parser.c */
+__attribute__((weak)) symtable_t *symtable;

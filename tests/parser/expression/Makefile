@@ -1,24 +1,25 @@
-# Expression parser tests (Check framework, gcc, C11)
+# Expression parser TDD tests (Check framework, gcc, C11)
 #
-#   make              build the test binary
-#   make test         build and run all tests
-#   make test-base    run only base-language tests (no extensions)
-#   make asan         rebuild with AddressSanitizer/UBSan and run
-#   make test-postfix run the postfix output tests (test_postfix.c)
-#   make test-semantic run the semantic/postfix TDD tests (test_semantic.c,
-#                     scanner and symtable mocked)
+#   make                build both test binaries
+#   make test           run both suites
+#   make test-postfix   postfix order (test_postfix.c)
+#   make test-semantic  types, conversions, semantic errors (test_semantic.c)
+#   make asan           rebuild with AddressSanitizer/UBSan and run
 #   make clean
 #
-# Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS
+# The syntax-only expression tests live in tests/parser (make test-expression).
+#
+# Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS
 # Skip extensions that are not implemented yet:
 #   make test EXCLUDE="EXTKW PARAMLISTS"
 # Run only some extensions:
 #   make test INCLUDE="base FUNEXP"
-# Run one test case group:   make test CASE=base_arith
+# Run one test case group:   make test-semantic CASE=conversion
 # Verbose output:            make test VERBOSE=1
 #
-# The real scanner is not linked; mock_scanner.c replaces it.
-# Tests need Check's fork mode (the parser reports errors with exit()).
+# The real scanner and symtable are not linked; mock_scanner.c and
+# mock_symtable.c replace them. Tests need Check's fork mode (the parser
+# reports errors with exit()); CK_FORK=no only for debugging single tests.
 
 .RECIPEPREFIX := >
 
@@ -37,13 +38,9 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # unit under test + the project code it needs
-UUT_SRCS := $(SRC_DIR)/parser/expression.c $(SRC_DIR)/stack/src/stack.c
+UUT_SRCS := $(SRC_DIR)/parser/expression.c $(SRC_DIR)/stack/src/stack.c \
+            $(SRC_DIR)/linked_list/linked_list_params.c
 vpath %.c $(sort $(dir $(UUT_SRCS)))
-
-BIN  := $(BUILD)/test_expression
-OBJS := $(BUILD)/test_expression.o $(BUILD)/mock_scanner.o \
-        $(BUILD)/mock_symtable.o $(BUILD)/syntax_error_stub.o \
-        $(addprefix $(BUILD)/,$(notdir $(UUT_SRCS:.c=.o)))
 
 PF_BIN  := $(BUILD)/test_postfix
 PF_OBJS := $(BUILD)/test_postfix.o $(BUILD)/mock_scanner.o \
@@ -69,15 +66,9 @@ ifneq ($(strip $(VERBOSE)),)
 RUN_ENV += CK_VERBOSITY=verbose
 endif
 
-.PHONY: all test test-base test-postfix test-semantic asan clean
+.PHONY: all test test-postfix test-semantic asan clean
 
-all: $(BIN)
-
-$(BIN): $(OBJS)
-> $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
-
-$(BUILD)/test_expression.o: test_expression.c | $(BUILD)
-> $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
+all: $(PF_BIN) $(SEM_BIN)
 
 $(PF_BIN): $(PF_OBJS)
 > $(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(CHECK_LIBS)
@@ -108,19 +99,15 @@ $(BUILD)/%.o: %.c | $(BUILD)
 $(BUILD):
 > mkdir -p $(BUILD)
 
-test: $(BIN)
-> $(RUN_ENV) ./$(BIN)
+# runs both suites even if the first one fails, fails if either failed
+test: $(PF_BIN) $(SEM_BIN)
+> @rc=0; $(RUN_ENV) ./$(PF_BIN) || rc=1; $(RUN_ENV) ./$(SEM_BIN) || rc=1; exit $$rc
 
-# postfix / semantic output of parse_expression (test_postfix.c)
 test-postfix: $(PF_BIN)
-> CK_FORK=yes $(if $(CASE),CK_RUN_CASE="$(CASE)") ./$(PF_BIN)
+> $(RUN_ENV) ./$(PF_BIN)
 
-# semantic analysis + postfix with mocked scanner and symtable
 test-semantic: $(SEM_BIN)
 > $(RUN_ENV) ./$(SEM_BIN)
-
-test-base: $(BIN)
-> CK_FORK=yes CK_INCLUDE_TAGS=base ./$(BIN)
 
 # leak detection is off: the parser exit()s on errors without freeing memory,
 # which would change the exit codes the error tests check

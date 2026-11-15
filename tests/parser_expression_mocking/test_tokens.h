@@ -43,6 +43,13 @@ static inline token_t mk_dbl(double v) {
   return x;
 }
 
+/* ')' that came after a line break inside the parentheses (spec 1.2) */
+static inline token_t mk_rp_nl(void) {
+  token_t x = mk(TYPE_RPAREN);
+  x.nl_before = true;
+  return x;
+}
+
 #define TY(x) mk(TYPE_##x)
 #define KW(x) mk(KEYWORD_##x)
 #define ID(s) mk_str(TYPE_IDENTIFIER, (s))
@@ -54,6 +61,7 @@ static inline token_t mk_dbl(double v) {
 #define LF TY(LF)
 #define LP TY(LPAREN)
 #define RP TY(RPAREN)
+#define RP_NL mk_rp_nl()
 #define COMMA TY(SEPERATOR)
 #define SEMI TY(SEMICOLON)
 #define INDENT TY(INDENT)

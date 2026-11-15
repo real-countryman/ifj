@@ -36,6 +36,7 @@ typedef struct symtable_token {
 typedef struct postfix {
   val_type_t expr_type;
   size_t token_cnt;
+  size_t token_cap;
   symtable_token_t *tokens;
 } postfix_t;
 

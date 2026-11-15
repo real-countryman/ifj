@@ -183,9 +183,12 @@ OK_TEST(fn_params_of_all_types, PROLOG,
               PARAM("c", STRING), COMMA, PARAM("d", UNIT)),
         ID("a"), LF)
 /* spec 1.2: trailing comma before ')' (the newline is inside parentheses) */
-OK_TEST(fn_params_trailing_comma, PROLOG,
-        HDR_P("f", INT, PARAM("a", INT), COMMA, PARAM("b", INT), COMMA),
-        ID("a"), LF)
+OK_TEST(fn_params_trailing_comma, PROLOG, KW(DEF), ID("f"), LP,
+        PARAM("a", INT), COMMA, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
+        KW(INT), TY(ASSIGN), ID("a"), LF)
+/* ... but only with a line break before ')' */
+BAD_TEST(fn_params_trailing_comma_one_line, PROLOG,
+         HDR_P("f", INT, PARAM("a", INT), COMMA), ID("a"), LF)
 OK_TEST(fn_underscore_and_digit_names, PROLOG,
         HDR_P("_f1", INT, PARAM("_a", INT), COMMA, PARAM("b2_", INT)),
         ID("_a"), LF)
@@ -961,7 +964,7 @@ OK_TEST(paramlists_several_params_per_list, PROLOG, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, PARAM("c", STRING),
         RP, TY(ASSIGN), ID("a"), LF)
 OK_TEST(paramlists_trailing_comma_in_second_list, PROLOG, KW(DEF), ID("f"), LP,
-        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP, TY(COLON),
+        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
         KW(INT), TY(ASSIGN), ID("b"), LF)
 MAIN_OK(paramlists_call_as_statement, ID("add"), LP, LIT_INT(1), RP, LP,
         LIT_INT(2), RP, LP, LIT_INT(3), RP, LF)
@@ -1475,7 +1478,7 @@ static Suite *parser_suite(void) {
           def_missing_assign, def_eq_instead_of_assign, def_missing_body,
           def_missing_body_at_eof, def_empty_block, def_block_not_indented,
           def_body_then_garbage_same_line, def_one_line_body_then_indent, def_body_keyword);
-  ADD_BAD(tc, param_without_type, param_colon_without_type,
+  ADD_BAD(tc, fn_params_trailing_comma_one_line, param_without_type, param_colon_without_type,
           param_without_colon, param_without_name, param_name_is_keyword,
           param_type_not_a_type, param_type_literal, param_with_default_value,
           params_double_comma, params_leading_comma, params_missing_comma,

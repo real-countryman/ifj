@@ -39,7 +39,7 @@ typedef enum
 {
     SYM_VAR,
     SYM_FUNC,
-    SYM_EXTW
+    SYM_EXT_METHOD  // EXTKW: extension method, stored under ext_method_key()
 } sym_kind_t;
 
 typedef enum
@@ -91,8 +91,7 @@ typedef struct
 
 typedef struct
 {
-    stack_t *stack_ptr;
-    htab_t *global_scope;
+    stack_t* stack_ptr;
 }symtable_t;
 
 typedef struct

@@ -155,7 +155,9 @@ static void expr(void) {
   }
 }
 
-int parse_expression(token_t *next_token, token_t *lookahead_token) {
+int parse_expression(token_t *next_token, token_t *lookahead_token,
+                     postfix_t *output) {
+  (void)output; /* the fake does not build a postfix */
   tok = next_token;
   pending = lookahead_token;
 

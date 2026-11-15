@@ -90,8 +90,7 @@
  * // decided by the 2nd token
  * identifier_statement -> TYPE_IDENTIFIER TYPE_ASSIGN ternary_or_expression
  *                       | expression // can also start with ID, that's why
- *                                    // we call parse_expression(next,
- * lookahead)
+ *                                    // we call parse_expression(next, lookahead)
  *
  * ---------------------------------------------------------------------
  *
@@ -146,6 +145,7 @@
 
 #include "../error.h"
 #include "../scanner.h"
+#include "symtable/symtable.h"
 #include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
@@ -420,21 +420,11 @@ static void parse_block_or_oneline(token_t *next_token) {
 
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
-  case TYPE_IDENTIFIER: {
-    
-    char *name = strdup(next_token->att.string);
-    if (name == NULL) {
-      exit(INTERN_ERR);
-    }
-
-    if (find_local(symtable, name) != NULL) {
-      exit(SEM_ERR_REDEF);
-    }
-
+  case TYPE_IDENTIFIER:
+  //identifikator 
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
-
-    val_type_t param_type = keyword_to_type(next_token);
+    //typ
     NON_TERMINAL(type);
 
     sym_data_t data = {.kind = SYM_VAR};
@@ -713,10 +703,12 @@ static void parse_var_definition(token_t *next_token) {
   case KEYWORD_VAR:
     TERMINAL(KEYWORD_VAR);
 
-    // Add identifier information to buffer
-    add_identifier_buffer(&varval_buffer, next_token->att.string);
-    if (find_local(symtable, varval_buffer.identifier) != NULL) {
-      exit(SEM_ERR_REDEF);
+    if (next_token->type == TYPE_IDENTIFIER) {
+        add_identifier_buffer(&varval_buffer, next_token->att.string);
+        if (find_local(symtable, varval_buffer.identifier) != NULL) {
+            exit(SEM_ERR_REDEF); 
+        }
+        varval_buffer.is_modifiable = true;
     }
     varval_buffer.is_modifiable = true;
 
@@ -738,7 +730,7 @@ static void parse_val_definition(token_t *next_token) {
 
     add_identifier_buffer(&varval_buffer, next_token->att.string);
     if (find_local(symtable, varval_buffer.identifier) != NULL) {
-      exit(SEM_ERR_REDEF);
+        exit(SEM_ERR_REDEF); 
     }
     varval_buffer.is_modifiable = false;
 
@@ -748,6 +740,7 @@ static void parse_val_definition(token_t *next_token) {
     NON_TERMINAL(ternary_or_expression);
     store_varval_buffer(symtable, &varval_buffer, VAL_INT);
     break;
+    store_varval_buffer(symtable, &varval_buffer, VAL_INT);
   default:
     syntax_error("val_definition");
   }
@@ -756,7 +749,7 @@ static void parse_val_definition(token_t *next_token) {
 static void parse_var_val_ids(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
-
+    
     TERMINAL(TYPE_COLON);
 
     varval_buffer.has_type = true;
@@ -764,7 +757,8 @@ static void parse_var_val_ids(token_t *next_token) {
 
     NON_TERMINAL(type);
     break;
-  case TYPE_ASSIGN:
+  
+    case TYPE_ASSIGN:
     varval_buffer.has_type = false;
     break;
   default:
