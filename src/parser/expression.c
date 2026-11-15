@@ -785,6 +785,23 @@ static void logical_not_reduction_to_output(postfix_t *output, stack_t *stack, g
   output->token_cnt++;
 }
 
+static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
+
+  if (!(left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == VAL_BOOLEAN)) {
+    fprintf(stderr, "Subexpression not boolean with use of logical AND/OR\n");
+    exit(SEM_ERR_COMP);
+  }
+
+  // set output token
+  output_token->identifier_type = LITERAL;
+  output_token->token = op->token;
+  output_token->type = VAL_BOOLEAN;
+
+  output->token_cnt++;
+}
+
+
 // todo: refactor, don't pop in advance, cleaner
 static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right) {
   grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
@@ -1396,10 +1413,23 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         break;
       // LOGICAL BINARY
       case TYPE_AND: // E && E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_OR: // E || E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
+        grammar_symbol_t *left_e = stack_pop(stack);
+        grammar_symbol_t *op = tmp;
+        right_e = symbol;  
+
+        logical_binary_reduction_to_output(output, left_e, op, right_e);
+
+        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+          syntax_error("Expression wrong format");
+        }
+
+        tmp = stack_pop(stack);
+        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+          syntax_error("Expression wrong format");
+        }
+
+        push_e(stack, VAL_BOOLEAN, left_e->subexpr_size + right_e->subexpr_size + 1);
         break;
 
       // ARITHMETIC LOGICAL
@@ -1409,8 +1439,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_GEQ: // E >= E
       case TYPE_EQ: // E == E
       case TYPE_NEQ: // E != E
-        grammar_symbol_t *left_e = stack_pop(stack);
-        grammar_symbol_t *op = tmp;
+        left_e = stack_pop(stack);
+        op = tmp;
         right_e = symbol;
 
         if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
