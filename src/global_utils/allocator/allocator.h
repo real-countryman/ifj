@@ -29,10 +29,10 @@ alloc_list_t *allocator_init();
 
 /**
  * @brief Get the alloc list object
- * 
+ *
  * @return alloc_list_t* static alloc_list_t pointer
  */
-alloc_list_t* get_alloc_list();
+alloc_list_t *get_alloc_list();
 
 /**
  * @brief Inserts a new node containing data into list
@@ -72,12 +72,13 @@ int allocator_remove_ptr(alloc_list_t *list_ptr, void *ptr_to_remove);
 
 /**
  * @brief Equivalent to strdup from C23 (duplicates a string onto heap)
- * 
+ *
  * @param str_ptr Pointer to string to be duplicated
  * @param alloc_list_ptr Pointer to alloc_list_t structure
- * @return char* Returns a pointer to the newly duplicated string, NULL if passing a NULL or failed insertion, exit on failed allocation
+ * @return char* Returns a pointer to the newly duplicated string, NULL if
+ * passing a NULL or failed insertion, exit on failed allocation
  */
-char* strdup_safe(char* str_ptr, alloc_list_t* alloc_list_ptr);
+char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr);
 #endif
 
 // End allocator.h

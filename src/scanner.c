@@ -7,7 +7,7 @@
 
 #include "scanner.h"
 #include "error.h"
-#include "allocator/allocator.h"
+#include "global_utils/allocator/allocator.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdbool.h>

@@ -1,7 +1,7 @@
 /**
  * @file allocator.c
  * @brief Implementation for memory management
- * @author Ha Pham xphamha00
+ * @authors Ha Pham <xphamha00> & Michal Holeša <xholesm00>
  */
 
 #include "allocator.h"
@@ -14,14 +14,14 @@ alloc_list_t *allocator_init() {
   return ret_ptr;
 }
 
-alloc_list_t* get_alloc_list()
-{
-  static alloc_list_t* alloc_ptr = NULL;
-  if(alloc_ptr == NULL)
-  {
-    alloc_ptr = allocator_init();
+// File-scope so allocator_free_all() can reset it
+static alloc_list_t *global_alloc_list = NULL;
+
+alloc_list_t *get_alloc_list() {
+  if (global_alloc_list == NULL) {
+    global_alloc_list = allocator_init();
   }
-  return alloc_ptr;
+  return global_alloc_list;
 }
 
 node_t *allocator_insert(void *ptr_to_insert, alloc_list_t *list_ptr) {
@@ -52,6 +52,9 @@ int allocator_free_all(alloc_list_t *list_ptr) {
     free(current_node->ptr);
     free(current_node);
     current_node = next_node;
+  }
+  if (list_ptr == global_alloc_list) {
+    global_alloc_list = NULL;
   }
   free(list_ptr);
   return EXIT_SUCCESS;
@@ -103,22 +106,18 @@ int allocator_remove_ptr(alloc_list_t *list_ptr, void *ptr_to_remove) {
   return EXIT_FAILURE;
 }
 
-char* strdup_safe(char* str_ptr, alloc_list_t* alloc_list_ptr)
-{
-  if(str_ptr == NULL || alloc_list_ptr == NULL)
-  {
+char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr) {
+  if (str_ptr == NULL || alloc_list_ptr == NULL) {
     fprintf(stderr, "Passed NULL into strdup_safe()\n");
     return NULL;
   }
 
-  char* malloc_ret_ptr;
+  char *malloc_ret_ptr;
   SAFE_MALLOC(malloc_ret_ptr, strlen(str_ptr) + 1);
 
   strcpy(malloc_ret_ptr, str_ptr);
 
-
-  if(allocator_insert(malloc_ret_ptr, alloc_list_ptr) == NULL)
-  {
+  if (allocator_insert(malloc_ret_ptr, alloc_list_ptr) == NULL) {
     fprintf(stderr, "Failed insert in strdup_safe()\n");
     free(malloc_ret_ptr);
     return NULL;
