@@ -2,7 +2,38 @@
  * @file src/ast/ast.h
  * @brief Header file for AST (base + FUNEXP, BOOLTHEN, CONTROL,VALMEM, EXTKW, PARAMLISTS)
  * @author Michal Holeša <xholesm00>
+ * 
+ * [x] = optional / NULL
+ * x* = zero or more, stored as a linked list
+ *
+ * ast_t -> ast_func*
+ * 
+ * ast_func -> name [receiver: ast_param] [param_lists: ast_paramlist*] ret_type is_main body: ast_block
+ * 
+ * ast_paramlist -> ast_param* // one pair of parentheses
+ *
+ * ast_param -> name type
+ *
+ * ast_block -> ast_stmt*
+ *
+ * ast_stmt -> DECL(name, is_var, [declared], init: expr)
+ *             ASSIGN(name, value: expr)
+ *             WHILE(cond: expr, body: block)
+ *             FOR(var, from: expr, to: expr, inclusive, [step: expr], guards: expr*, body: block)
+ *             RETURN([expr])
+ *             EXPR(expr)
+ *
+ * ast_expr -> INT | DOUBLE | STRING | UNIT | BOOL
+ *             VAR(name)
+ *             UNARY(op, operand: expr)
+ *             BINARY(op, lhs: expr, rhs: expr)
+ *             CALL(name, [arglists: ast_arglist*])
+ *             MEMBER(receiver: expr, name, [arglists: ast_arglist*])
+ *             IF(cond: expr, then: block, [else: block])
+ *
+ * ast_arglist -> expr* // one pair of parentheses
  */
+
 #ifndef _AST_H
 #define _AST_H
 
