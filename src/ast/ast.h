@@ -192,4 +192,57 @@ ast_arglist_t *ast_arglist_new(ast_t *ast);
 // head may point to NULL
 void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list);
 
+// Statements
+typedef enum {
+  AST_STMT_DECL,   // val x = 1, var x: Int
+  AST_STMT_ASSIGN, // x = 1
+  AST_STMT_WHILE,  // while cond do ...
+  AST_STMT_FOR,    // for i <- 1 to 5 ...
+  AST_STMT_RETURN, // return, expr is NULL for bare return
+  AST_STMT_EXPR    // expression
+} ast_stmt_kind_t;
+
+typedef struct ast_stmt {
+  ast_stmt_kind_t kind;
+  struct ast_stmt *next; // Next statement in a block
+  union {
+    // AST_STMT_DECL: val x = 1, var x: Int
+    struct {
+      const char *name;
+      bool is_var;         // var (true) or val (false)
+      ast_type_t declared; // AST_T_UNKNOWN if the type is omitted
+      ast_expr_t *init;
+      void *sym; // Semantic
+    } decl;
+ 
+    // AST_STMT_ASSIGN: x = 1
+    struct {
+      const char *name;
+      ast_expr_t *value;
+      void *sym; // Semantic
+    } assign;
+ 
+    // AST_STMT_WHILE: while cond do ...
+    struct {
+      ast_expr_t *cond;
+      ast_block_t *body;
+    } while_loop;
+ 
+    // AST_STMT_FOR: for i <- 1 to 5 ...
+    struct {
+      const char *var;
+      ast_expr_t *from;
+      ast_expr_t *to;
+      bool inclusive;   // to (true) or until (false)
+      ast_expr_t *step; // NULL = 1
+      ast_expr_list_t guards;
+      ast_block_t *body;
+      void *sym; // Semantic, the loop variable
+    } for_loop;
+ 
+    // AST_STMT_RETURN / EXPR: return x, f(a), if ...
+    ast_expr_t *expr; // NULL for bare return
+  } as;
+} ast_stmt_t;
+
 #endif

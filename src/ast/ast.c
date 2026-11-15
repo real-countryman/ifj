@@ -145,3 +145,16 @@ void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list) {
     head = &(*head)->next;
   *head = list;
 }
+
+// Statements
+// Creates a new base expression, rest is filled in by callers
+static ast_stmt_t *new_stmt(ast_t *ast, ast_stmt_kind_t kind){
+    ast_stmt_t *stmt = ast_alloc(ast, sizeof(*stmt));
+    stmt->kind = kind;
+    return stmt;
+}
+
+// Empty block
+ast_block_t *ast_block_new(ast_t *ast){
+    return ast_alloc(ast, sizeof(ast_block_t));
+}
