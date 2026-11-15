@@ -206,18 +206,46 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
 }
 
-static bool is_ineq_comparable(grammar_symbol_t *subexpr_e) {
-  switch (subexpr_e->subexpr_type)
+static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2) {
+  val_type_t e1_type = subexpr_e_1->subexpr_type;
+  val_type_t e2_type = subexpr_e_2->subexpr_type;
+
+  // check if type is ineq comparable on its own
+  switch (e1_type)
   {
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
-    return true;
+    break;
   
   default:
     return false;
     break;
   }
+
+  switch (e2_type)
+  {
+  case VAL_INT:
+  case VAL_DOUBLE:
+  case VAL_STRING:
+    break;
+  
+  default:
+    return false;
+    break;
+  }
+
+  // same types
+  if (e1_type == e2_type) {
+    return true;
+  } else if ( // int double mix
+    e1_type == VAL_INT && e2_type == VAL_DOUBLE ||
+    e1_type == VAL_DOUBLE && e2_type == VAL_INT
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2) {
@@ -245,16 +273,23 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
       fprintf(stderr, "Expressions not comparable\n");
       exit(SEM_ERR_COMP);
     }
-    output_token->token = op->token;
-    output_token->identifier_type = LITERAL;
-    output_token->type = VAL_BOOLEAN;
-    
-    // implicit INT conversion
-    if (left_e->subexpr_type == VAL_INT) { // INT op DOUBLE
-      output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
-    } else if (left_e->subexpr_type == VAL_DOUBLE) { // DOUBLE op INT
-      output->tokens[output->token_cnt - 1].impl_int_conversion = true;
+  } else { // <, >, <=, >=
+    if (!is_ineq_comparable(left_e, right_e)) {
+      fprintf(stderr, "Expressions not comparable\n");
+      exit(SEM_ERR_COMP);
     }
+  }
+
+  // write token info
+  output_token->token = op->token;
+  output_token->identifier_type = LITERAL;
+  output_token->type = VAL_BOOLEAN;
+
+  // implicit INT conversion
+  if (left_e->subexpr_type == VAL_INT && right_e->subexpr_type == VAL_DOUBLE) {
+    output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
+  } else if (left_e->subexpr_type == VAL_DOUBLE && right_e->subexpr_type == VAL_INT) {
+    output->tokens[output->token_cnt - 1].impl_int_conversion = true;
   }
 
   reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
