@@ -19,7 +19,7 @@ void ast_init(ast_t *ast){
 
 // Frees everything the tree owns
 void ast_destroy(ast_t *ast){
-    if (ast->allocs == NULL)
+    if (ast->allocs != NULL)
         allocator_free_all(ast->allocs);
     ast->allocs = NULL;
     ast->first_func = NULL;
