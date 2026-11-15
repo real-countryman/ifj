@@ -84,8 +84,8 @@ static bool symbol_eq(grammar_symbol_t *symbol, token_t *token);
 static void init_parse_table(void);
 static void apply_production(stack_t *stack, int production, parameters_head_t *param_list);
 static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_token);
-static int run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
-                        val_type_t *subexpr_type, size_t *subexpr_size);
+static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
+                                       val_type_t *subexpr_type, size_t *subexpr_size);
 
 // ---- reductions (semantic checks + postfix output + new E) ----
 static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack,
@@ -104,7 +104,8 @@ static void extra_dot_id_pop_and_push_helper(stack_t *stack, val_type_t subexpr_
 // ---- precedence parser ----
 static void init_precedence_table(void);
 static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
-static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add);
+static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add,
+                               parameters_head_t *param_list);
 static void push_precedence_symbol(stack_t *stack, int prec_symbol);
 static int get_top_terminal_token(stack_t *stack);
 static int parse_check(stack_t *stack);

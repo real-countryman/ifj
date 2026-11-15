@@ -599,8 +599,18 @@ static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_tok
  * arg              -> parse_expression() // recursively
  * literal          -> INT | DOUBLE | STRING | TRUE | FALSE
  */
-static int run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
-                        val_type_t *subexpr_type, size_t *subexpr_size) {
+/**
+ * Only parses one 'i' (literal, variable, call), no semantic checks: those are
+ * done when 'i' is reduced (apply_parsing_rule: E -> i, E -> E .id).
+ *
+ * subexpr_type: type of a literal, UNKNOWN for an identifier (its type is
+ *               known only after function_semantic_check() in the reduction)
+ * subexpr_size: number of output items of this E
+ * returns:      argument lists of the call (no braces for a variable or a
+ *               literal); the caller owns it and frees it with free_all()
+ */
+static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
+                                       val_type_t *subexpr_type, size_t *subexpr_size) {
   size_t start_cnt = output->token_cnt; // output items before this i
   stack_t *stack = stack_init(STACK_INIT_CAPACITY);
   parameters_head_t *param_list = init_parameters_list(); // create list of params in foo(...)...
@@ -608,13 +618,7 @@ static int run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_
   push_symbol(stack, NT_FUNC_CALL_OR_ID, false);
   push_symbol(stack, next_token->type, true); // ID
 
-  const char *identifier = next_token->att.string;
-  bool valid_identifier = false;
-  if (next_token->type == TYPE_IDENTIFIER) {
-    valid_identifier = true;
-  } else {
-    *subexpr_type = token_to_val_type_remap(next_token->type);
-  }
+  *subexpr_type = token_to_val_type_remap(next_token->type); // UNKNOWN for ID
 
   while (stack_stored_cnt(stack) != 0) {
     grammar_symbol_t *symbol = stack_pop(stack);
@@ -654,16 +658,12 @@ static int run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_
     }
   }
 
-  if (valid_identifier) {
-    *subexpr_type = function_semantic_check(identifier, param_list);
-  }
-
   // E size of this i: items added here (arguments, once they are written to
   // output) + 1 for the call / variable / literal item added in E -> i
   *subexpr_size = (output->token_cnt - start_cnt) + 1;
 
   stack_destroy(stack);
-  return EXIT_SUCCESS;
+  return param_list;
 }
 
 // ---- reductions (semantic checks + postfix output + new E) ----
@@ -1291,7 +1291,13 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
   }
 }
 
-static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add) {
+/**
+ * subexpr_type, subexpr_size_add, param_list: what run_i_parser() returned for
+ * the last 'i' / '.id'; used only by E -> i and E -> E .id ('i' and '.id' are
+ * reduced right after they are shifted, so "the last one" is always theirs)
+ */
+static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add,
+                               parameters_head_t *param_list) {
   grammar_symbol_t *symbol = stack_pop(stack);
   grammar_symbol_t *tmp;
 
@@ -1302,6 +1308,9 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       tmp = stack_pop(stack);
       if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
+      }
+      if (symbol->token.type == TYPE_IDENTIFIER) { // variable / call, literal type is already known
+        subexpr_type = function_semantic_check(symbol->token.att.string, param_list);
       }
       push_e(stack, subexpr_type, subexpr_size_add);
 
@@ -1316,6 +1325,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       }
       break;
     case EXTRA_DOT_ID: // E -> E .id
+      // symbol->token is the member identifier (set in run_precedence_parser)
+      subexpr_type = function_semantic_check(symbol->token.att.string, param_list);
       extra_dot_id_pop_and_push_helper(stack, subexpr_type, subexpr_size_add);
       break;
     default:
@@ -1470,8 +1481,9 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
 
   
   // while Parsing Rule exists ('<' || '=' || '>')
-  val_type_t subexpr_type;
-  size_t subexpr_size_add = 0; // E size of the last i (run_i_parser)
+  val_type_t subexpr_type = UNKNOWN;
+  size_t subexpr_size_add = 0;          // E size of the last i (run_i_parser)
+  parameters_head_t *param_list = NULL; // argument lists of the last i (run_i_parser)
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
@@ -1480,7 +1492,8 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
       // next token == foo() || id &&
       // next token != "to" | "until" | "by"
       if (remap_next_token(&prev_symbol, next_token) == EXTRA_I) {
-        run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add); // LL parsing for id
+        free_all(param_list); // previous i is already reduced
+        param_list = run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add); // LL parsing for id
 
         prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
         prev_symbol.grammar_symbol.extra_token = EXTRA_I;
@@ -1492,7 +1505,10 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         if (next_token->type != TYPE_IDENTIFIER) {
           syntax_error("Expression wrong format");
         } // it is ID, we can call i_parser normally
-        run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add);
+        // keep the member name for E -> E .id (the pushed token is the '.')
+        ((grammar_symbol_t *)stack_get_top(stack))->token = *next_token;
+        free_all(param_list); // previous i is already reduced
+        param_list = run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add);
 
         prev_symbol.terminal = true;
         prev_symbol.grammar_symbol.extra_token = EXTRA_DOT_ID;
@@ -1510,7 +1526,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         }
       }
     } else { // '>'
-      apply_parsing_rule(stack, output, subexpr_type, subexpr_size_add);
+      apply_parsing_rule(stack, output, subexpr_type, subexpr_size_add, param_list);
 
       prev_symbol.terminal = false; // prev_symbol must be E - reduction
       prev_symbol.grammar_symbol.extra_token = EXTRA_E;
@@ -1520,6 +1536,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         precedence_table[get_top_terminal_token(stack)]
                         [remap_next_token(&prev_symbol, next_token)];
   }
+  free_all(param_list);
 
   int rc = parse_check(stack);
   if (rc != EXIT_SUCCESS) {
