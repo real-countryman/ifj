@@ -276,4 +276,32 @@ ast_stmt_t *ast_return(ast_t *ast, ast_expr_t *value);
 // Creates a statement from an expression (call, if...)
 ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr);
 
+// Functions
+typedef struct ast_param {
+  const char *name;
+  ast_type_t type;
+  struct ast_param *next;
+} ast_param_t;
+ 
+typedef struct ast_paramlist {
+  ast_param_t *first;
+  ast_param_t *last;
+  size_t cnt;
+  struct ast_paramlist *next; // Next list in def f(a: Int)(b: Int)
+} ast_paramlist_t;
+ 
+typedef struct ast_func {
+  const char *name;
+  ast_param_t *receiver;        // extension (value: Int), otherwise NULL
+  ast_paramlist_t *param_lists; // NULL = no parentheses
+  ast_type_t ret_type;          // Written type or filled in by semantics
+  bool ret_declared;            // Return type is written in source
+  bool is_main;                 // @main
+  ast_block_t *body;
+  struct ast_func *next;
+} ast_func_t;
+ 
+// Creates a parameter
+ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type);
+
 #endif

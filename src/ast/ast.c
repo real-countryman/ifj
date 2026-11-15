@@ -216,3 +216,11 @@ ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr) {
   s->as.expr = expr;
   return s;
 }
+
+// Functions
+ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type){
+    ast_param_t *p = ast_alloc(ast, sizeof(*p));
+    p->name = ast_strdup(ast, name);
+    p->type = type;
+    return p;
+}
