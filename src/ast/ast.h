@@ -304,4 +304,21 @@ typedef struct ast_func {
 // Creates a parameter
 ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type);
 
+// Creates empty parameter list
+// Left empty means ()
+ast_paramlist_t *ast_paramlist_new(ast_t *ast);
+ 
+// Appends a parameter to the end of a list
+void ast_paramlist_append(ast_paramlist_t *list, ast_param_t *param);
+ 
+// Appends parameter list to the end of a chain
+// head may point to NULL
+void ast_paramlists_append(ast_paramlist_t **head, ast_paramlist_t *list);
+ 
+// Creates a function
+// The caller fills in the other fields then registers it with ast_add_func()
+ast_func_t *ast_func_new(ast_t *ast, const char *name);
+ 
+// Adds a function to the end of the tree function list
+void ast_add_func(ast_t *ast, ast_func_t *func);
 #endif

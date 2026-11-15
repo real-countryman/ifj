@@ -147,7 +147,7 @@ void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list) {
 }
 
 // Statements
-// Creates a new base expression, rest is filled in by callers
+// Creates a new base expression, rest is filled by callers
 static ast_stmt_t *new_stmt(ast_t *ast, ast_stmt_kind_t kind){
     ast_stmt_t *stmt = ast_alloc(ast, sizeof(*stmt));
     stmt->kind = kind;
@@ -223,4 +223,42 @@ ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type){
     p->name = ast_strdup(ast, name);
     p->type = type;
     return p;
+}
+
+// Empty list means ()
+ast_paramlist_t *ast_paramlist_new(ast_t *ast) {
+  return ast_alloc(ast, sizeof(ast_paramlist_t));
+}
+ 
+void ast_paramlist_append(ast_paramlist_t *list, ast_param_t *param) {
+  param->next = NULL;
+  if (list->last != NULL)
+    list->last->next = param;
+  else
+    list->first = param;
+  list->last = param;
+  list->cnt++;
+}
+ 
+void ast_paramlists_append(ast_paramlist_t **head, ast_paramlist_t *list) {
+  while (*head != NULL)
+    head = &(*head)->next;
+  *head = list;
+}
+ 
+// Everything except the name is filled in by the caller
+ast_func_t *ast_func_new(ast_t *ast, const char *name) {
+  ast_func_t *f = ast_alloc(ast, sizeof *f);
+  f->name = ast_strdup(ast, name);
+  return f;
+}
+ 
+// Functions stay in the order of the source
+void ast_add_func(ast_t *ast, ast_func_t *func) {
+  func->next = NULL;
+  if (ast->last_func != NULL)
+    ast->last_func->next = func;
+  else
+    ast->first_func = func;
+  ast->last_func = func;
 }
