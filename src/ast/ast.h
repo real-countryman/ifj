@@ -56,26 +56,16 @@ typedef struct ast_tree{
   struct ast_func *last_func;
 } ast_t;
  
-/**
- * @brief Initializes empty tree
- * @note Exits with INTERN_ERR on failure
- * @param ast Pointer to the tree
- */
+// Creates an empty tree
+// Exits with INTERN_ERR on failure
 void ast_init(ast_t *ast);
 
-/**
- * @brief Frees all nodes and strings of the tree at once
- * @note Can be called twice, call ast_init() again before reusing the tree
- * @param ast Pointer to the tree
- */
+// Frees all nodes and strings
+// call ast_init() before reusing the tree
 void ast_destroy(ast_t *ast);
 
-/**
- * @brief Copies a string, the copy is owned by the tree
- * @param ast Pointer to the tree
- * @param s String to be copied
- * @return Pointer to the copy
- */
+// Copies a string
+// The tree owns the copy
 char *ast_strdup(ast_t *ast, const char *s);
 
 // Expressions
@@ -165,34 +155,41 @@ typedef struct ast_block {
   struct ast_stmt *last;
 } ast_block_t;
 
-/**
- * @brief Creates a literal expression, its type is set right away
- * @param ast Pointer to the tree
- * @param value Value of the literal
- * @return Pointer to the new expression
- */
+// Creates a literal
+// Type is set immediately
 ast_expr_t *ast_int_lit(ast_t *ast, int value);
 ast_expr_t *ast_double_lit(ast_t *ast, double value);
 ast_expr_t *ast_string_lit(ast_t *ast, const char *value);
 ast_expr_t *ast_unit_lit(ast_t *ast);
 ast_expr_t *ast_bool_lit(ast_t *ast, bool value);
 
-/**
- * @brief Creates a variable expression
- * @param ast Pointer to the tree
- * @param name Name of the variable, it is copied
- * @return Pointer to the new expression
- */
+// Creates a variable
 ast_expr_t *ast_var(ast_t *ast, const char *name);
  
-/**
- * @brief Creates a unary / binary operation
- * @param ast Pointer to the tree
- * @param op Operator
- * @param operand / lhs, rhs Operands of the operation
- * @return Pointer to the new expression
- */
+// Creates a unary or binary op
 ast_expr_t *ast_unary(ast_t *ast, ast_unop_t op, ast_expr_t *operand);
 ast_expr_t *ast_binary(ast_t *ast, ast_binop_t op, ast_expr_t *lhs, ast_expr_t *rhs);
+
+// Creates a function call
+// arglists is NULL when no parentheses
+ast_expr_t *ast_call(ast_t *ast, const char *name, ast_arglist_t *arglists);
+ 
+// Creates a member access (x.foo or x.foo(a))
+// arglists is NULL when no parentheses
+ast_expr_t *ast_member(ast_t *ast, ast_expr_t *receiver, const char *name, ast_arglist_t *arglists);
+ 
+// Creates an if expression
+// else_blk NULL when there is no else
+ast_expr_t *ast_if_expr(ast_t *ast, ast_expr_t *cond, ast_block_t *then_blk, ast_block_t *else_blk);
+ 
+// Appends expression to the end of a list
+void ast_expr_list_append(ast_expr_list_t *list, ast_expr_t *expr);
+
+// Creates an empty argument list
+ast_arglist_t *ast_arglist_new(ast_t *ast);
+
+// Appends an argument list to the end of a chain
+// head may point to NULL
+void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list);
 
 #endif

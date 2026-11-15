@@ -99,3 +99,49 @@ ast_expr_t *ast_binary(ast_t *ast, ast_binop_t op, ast_expr_t *lhs, ast_expr_t *
   e->as.binary.rhs = rhs;
   return e;
 }
+
+ast_expr_t *ast_call(ast_t *ast, const char *name, ast_arglist_t *arglists) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_CALL, AST_T_UNKNOWN);
+  e->as.call.name = ast_strdup(ast, name);
+  e->as.call.arglists = arglists;
+  return e;
+}
+ 
+ast_expr_t *ast_member(ast_t *ast, ast_expr_t *receiver, const char *name, ast_arglist_t *arglists) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_MEMBER, AST_T_UNKNOWN);
+  e->as.member.receiver = receiver;
+  e->as.member.name = ast_strdup(ast, name);
+  e->as.member.arglists = arglists;
+  return e;
+}
+ 
+ast_expr_t *ast_if_expr(ast_t *ast, ast_expr_t *cond, ast_block_t *then_blk, ast_block_t *else_blk) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_IF, AST_T_UNKNOWN);
+  e->as.if_expr.cond = cond;
+  e->as.if_expr.then_blk = then_blk;
+  e->as.if_expr.else_blk = else_blk;
+  return e;
+}
+ 
+// New expression always becomes the last one
+void ast_expr_list_append(ast_expr_list_t *list, ast_expr_t *expr) {
+  expr->next = NULL;
+  if (list->last != NULL)
+    list->last->next = expr;
+  else
+    list->first = expr;
+  list->last = expr;
+  list->cnt++;
+}
+ 
+// Empty list means ()
+ast_arglist_t *ast_arglist_new(ast_t *ast) {
+  return ast_alloc(ast, sizeof(ast_arglist_t));
+}
+
+// Go to the end of the chain
+void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list) {
+  while (*head != NULL)
+    head = &(*head)->next;
+  *head = list;
+}
