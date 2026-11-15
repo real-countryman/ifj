@@ -245,4 +245,35 @@ typedef struct ast_stmt {
   } as;
 } ast_stmt_t;
 
+// Creates an empty block
+ast_block_t *ast_block_new(ast_t *ast);
+ 
+// Appends a statement to the end of a block
+void ast_block_append(ast_block_t *block, ast_stmt_t *stmt);
+ 
+// Creates a val / var definition
+// declared is AST_T_UNKNOWN if the type is omitted
+ast_stmt_t *ast_var_decl(ast_t *ast, const char *name, bool is_var, ast_type_t declared, ast_expr_t *init);
+ 
+// Creates an assignment
+ast_stmt_t *ast_assign(ast_t *ast, const char *name, ast_expr_t *value);
+ 
+// Creates a while loop
+ast_stmt_t *ast_while(ast_t *ast, ast_expr_t *cond, ast_block_t *body);
+ 
+/**
+ * Creates a for loop
+ * inclusive: true for "to", false for "until"
+ * step is NULL for 1
+ * Add guards later with ast_expr_list_append() to as.for_loop.guards.
+ */
+ast_stmt_t *ast_for(ast_t *ast, const char *var, ast_expr_t *from, ast_expr_t *to, bool inclusive, ast_expr_t *step, ast_block_t *body);
+ 
+// Creates a return statement 
+// value is NULL for a bare return
+ast_stmt_t *ast_return(ast_t *ast, ast_expr_t *value);
+ 
+// Creates a statement from an expression (call, if...)
+ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr);
+
 #endif

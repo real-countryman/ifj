@@ -158,3 +158,61 @@ static ast_stmt_t *new_stmt(ast_t *ast, ast_stmt_kind_t kind){
 ast_block_t *ast_block_new(ast_t *ast){
     return ast_alloc(ast, sizeof(ast_block_t));
 }
+
+// New statement always becomes the last one
+void ast_block_append(ast_block_t *block, ast_stmt_t *stmt) {
+  stmt->next = NULL;
+  if (block->last != NULL)
+    block->last->next = stmt;
+  else
+    block->first = stmt;
+  block->last = stmt;
+}
+ 
+ast_stmt_t *ast_var_decl(ast_t *ast, const char *name, bool is_var, ast_type_t declared, ast_expr_t *init) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_DECL);
+  s->as.decl.name = ast_strdup(ast, name);
+  s->as.decl.is_var = is_var;
+  s->as.decl.declared = declared;
+  s->as.decl.init = init;
+  return s;
+}
+ 
+ast_stmt_t *ast_assign(ast_t *ast, const char *name, ast_expr_t *value) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_ASSIGN);
+  s->as.assign.name = ast_strdup(ast, name);
+  s->as.assign.value = value;
+  return s;
+}
+ 
+ast_stmt_t *ast_while(ast_t *ast, ast_expr_t *cond, ast_block_t *body) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_WHILE);
+  s->as.while_loop.cond = cond;
+  s->as.while_loop.body = body;
+  return s;
+}
+ 
+// Guards are added later to as.for_loop.guards
+ast_stmt_t *ast_for(ast_t *ast, const char *var, ast_expr_t *from, ast_expr_t *to, bool inclusive, ast_expr_t *step, ast_block_t *body) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_FOR);
+  s->as.for_loop.var = ast_strdup(ast, var);
+  s->as.for_loop.from = from;
+  s->as.for_loop.to = to;
+  s->as.for_loop.inclusive = inclusive;
+  s->as.for_loop.step = step;
+  s->as.for_loop.body = body;
+  return s;
+}
+ 
+// value is NULL for bare return
+ast_stmt_t *ast_return(ast_t *ast, ast_expr_t *value) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_RETURN);
+  s->as.expr = value;
+  return s;
+}
+ 
+ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr) {
+  ast_stmt_t *s = new_stmt(ast, AST_STMT_EXPR);
+  s->as.expr = expr;
+  return s;
+}
