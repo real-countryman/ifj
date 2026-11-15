@@ -26,10 +26,20 @@ void ast_destroy(ast_t *ast){
     ast->last_func = NULL;
 }
 
-// TODO
+// Memory owned by the tree
 static void *ast_alloc(ast_t *ast, size_t size){
     void *ptr;
     SAFE_CALLOC(ptr, 1, size);
     allocator_insert(ptr, ast->allocs);
     return ptr;
+}
+
+// Copy of a string
+char *ast_strdup(ast_t *ast, const char *s){
+    size_t len = strlen(s) + 1;
+    char *copy;
+    SAFE_MALLOC(copy, len);
+    memcpy(copy, s, len);
+    allocator_insert(copy, ast->allocs);
+    return copy;
 }

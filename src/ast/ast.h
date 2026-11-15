@@ -71,4 +71,12 @@ void ast_init(ast_t *ast);
  */
 void ast_destroy(ast_t *ast);
 
+/**
+ * @brief Copies a string, the copy is owned by the tree
+ * @param ast Pointer to the tree
+ * @param s String to be copied
+ * @return Pointer to the copy
+ */
+char *ast_strdup(ast_t *ast, const char *s);
+
 #endif
