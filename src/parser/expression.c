@@ -190,6 +190,17 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   push_e(stack, res_type, left_e->subexpr_size + right_e->subexpr_size + 1);
 }
 
+static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus, grammar_symbol_t *right_e) {
+  symtable_token_t *output_write = &output->tokens[output->token_cnt];
+  output_write->token = left_uminus->token;
+  output_write->identifier_type = LITERAL;
+  output_write->type = right_e->subexpr_type;
+  output_write->uminus = true;
+
+  output->token_cnt++;
+  push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
+}
+
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
   grammar_symbol_t gs = {0};
     if ((is_terminal)) {
@@ -1248,7 +1259,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
               tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
-        push_e(stack, subexpr_type, symbol->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
+        uminus_reduction_to_output(output, stack, left_uminus, right_e);
         break;
       default:
         syntax_error("Expression wrong format");
