@@ -8,3 +8,4 @@
 /tests/integration/build
 /tests/ast/test_ast
 tests/ast/test_ast_red
+/.vscode
