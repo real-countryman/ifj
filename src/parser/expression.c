@@ -801,6 +801,48 @@ static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol
   output->token_cnt++;
 }
 
+static bool valmem_member(const char* identifier) {
+  if (
+    strcmp(identifier, "toString") == 0 ||
+    strcmp(identifier, "toInt") == 0 ||
+    strcmp(identifier, "floor") == 0 ||
+    strcmp(identifier, "length") == 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *dot_id, const char *identifier, parameters_head_t *param_list) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
+  val_type_t valmem_type;
+  if (valmem_member(identifier)) {
+    if (param_list->braces_cnt == 0) { // in fact a valmem, no braces after
+      output_token->identifier_type = VALMEM;
+      output_token->token = dot_id->token;
+      
+      // set output val_type
+      if (strcmp(identifier, "toString") == 0) {
+        output_token->type = VAL_STRING;
+        valmem_type = VAL_STRING;
+      } else if (strcmp(identifier, "toInt") == 0) {
+        output_token->type = VAL_INT;
+        valmem_type = VAL_INT;
+      } else if (strcmp(identifier, "floor") == 0) {
+        output_token->type = VAL_DOUBLE;
+        valmem_type = VAL_DOUBLE;
+      } else { // .length
+        output_token->type = VAL_INT;
+        valmem_type = VAL_INT;
+      }
+      output->token_cnt++;
+      output->expr_type = valmem_type;
+      return valmem_type;
+    }
+  }
+  return UNKNOWN;
+}
+
 
 // todo: refactor, don't pop in advance, cleaner
 static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right) {
@@ -1375,11 +1417,24 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         add_token_to_output(output, symbol, param_list);
       }
       break;
-    case EXTRA_DOT_ID: // E -> E .id
-      // symbol->token is the member identifier (set in run_precedence_parser)
-      subexpr_type = function_semantic_check(symbol->token.att.string, param_list);
-      extra_dot_id_pop_and_push_helper(stack, subexpr_type, subexpr_size_add);
+    case EXTRA_DOT_ID: { // E -> E .id
+      grammar_symbol_t *dot_id = symbol;
+      grammar_symbol_t *left_e = stack_pop(stack);
+
+      if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+        syntax_error("Expression wrong format");
+      }
+
+      tmp = stack_pop(stack); // '<' E .id
+      if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        syntax_error("Expression wrong format");
+      }
+
+      val_type_t valmem_type = dot_id_reduction_to_output(output, left_e, dot_id, dot_id->token.att.string, param_list);
+
+      push_e(stack, valmem_type, left_e->subexpr_size + subexpr_size_add);
       break;
+    }
     default:
       syntax_error("Expression wrong format");
     }
