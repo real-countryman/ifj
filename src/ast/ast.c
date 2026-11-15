@@ -9,3 +9,27 @@
 
 #include <stdlib.h>
 #include <string.h>
+
+// Empty tree
+void ast_init(ast_t *ast){
+    ast->allocs = allocator_init();
+    ast->first_func = NULL;
+    ast->last_func = NULL;
+}
+
+// Frees everything the tree owns
+void ast_destroy(ast_t *ast){
+    if (ast->allocs == NULL)
+        allocator_free_all(ast->allocs);
+    ast->allocs = NULL;
+    ast->first_func = NULL;
+    ast->last_func = NULL;
+}
+
+// TODO
+static void *ast_alloc(ast_t *ast, size_t size){
+    void *ptr;
+    SAFE_CALLOC(ptr, 1, size);
+    allocator_insert(ptr, ast->allocs);
+    return ptr;
+}
