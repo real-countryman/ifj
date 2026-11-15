@@ -624,11 +624,10 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
     grammar_symbol_t *symbol = stack_pop(stack);
 
     if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
-      postfix_t *arg_out = init_postfix_tokens(INIT_POSTFIX_TOKEN_COUNT);
-      parse_expression(next_token, *lookahead_token, arg_out); // foo(goo(expression)) - recursively
+      parse_expression(next_token, *lookahead_token, output); // foo(goo(expression)) - recursively
       *lookahead_token = NULL;
 
-      insert_parameter_last_braces(param_list, arg_out->expr_type);
+      insert_parameter_last_braces(param_list, output->expr_type);
       continue;
     }
 
