@@ -180,6 +180,7 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 
   // push new E
   val_type_t res_type = output->tokens[output->token_cnt].type;
+  output->expr_type = res_type;
   output->token_cnt++;
 
   grammar_symbol_t *tmp = stack_pop(stack);
