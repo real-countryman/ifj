@@ -157,9 +157,14 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
     output->tokens[output->token_cnt].token = op->token;
 
-    if (left_e->subexpr_type == VAL_INT) {
-      output->tokens[output->token_cnt].impl_int_conversion = false;
+    if (left_e->subexpr_type == VAL_INT && right_e->subexpr_type == VAL_DOUBLE) {
+      // Int: E op Double: E left position calculation
+      output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
+    } else if (left_e->subexpr_type == VAL_DOUBLE && right_e->subexpr_type == VAL_INT) {
+      // Double: E op Int: E right position -> just pushed, so at the end
+      output->tokens[output->token_cnt - 1].impl_int_conversion = true;
     }
+    output->tokens[output->token_cnt].impl_int_conversion = false; // never on the operator
 
     bool mixed = types_neq(left_e->subexpr_type, right_e->subexpr_type);
     output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
