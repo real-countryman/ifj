@@ -28,6 +28,8 @@ static postfix_t *init_postfix_tokens(int init_token_cnt) {
   return postfix_tokens;
 }
 
+// TODO: add_postfix_token() with realloc if no more space
+
 static val_type_t get_type_from_previous_term(postfix_t *output) {
   for (int i = output->token_cnt - 1; i >= 0; i--) {
     if (output->expr_type != UNKNOWN) {
@@ -152,6 +154,18 @@ static bool types_neq(val_type_t type_1, val_type_t type_2) {
   return !(type_1 == type_2);
 }
 
+static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *right_e) {
+  val_type_t res_type = output->tokens[output->token_cnt].type;
+  output->expr_type = res_type;
+  output->token_cnt++;
+
+  grammar_symbol_t *tmp = stack_pop(stack);
+  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+    syntax_error("Expression wrong format");
+  }
+  push_e(stack, res_type, left_e->subexpr_size + right_e->subexpr_size + 1);
+}
+
 static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
   // add op if both sides compatible
   if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
@@ -178,16 +192,7 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     exit(SEM_ERR_COMP);
   }
 
-  // push new E
-  val_type_t res_type = output->tokens[output->token_cnt].type;
-  output->expr_type = res_type;
-  output->token_cnt++;
-
-  grammar_symbol_t *tmp = stack_pop(stack);
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
-  }
-  push_e(stack, res_type, left_e->subexpr_size + right_e->subexpr_size + 1);
+  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
 }
 
 static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus, grammar_symbol_t *right_e) {
@@ -199,6 +204,60 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 
   output->token_cnt++;
   push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
+}
+
+static bool is_ineq_comparable(grammar_symbol_t *subexpr_e) {
+  switch (subexpr_e->subexpr_type)
+  {
+  case VAL_INT:
+  case VAL_DOUBLE:
+  case VAL_STRING:
+    return true;
+  
+  default:
+    return false;
+    break;
+  }
+}
+
+static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2) {
+  val_type_t e1_type = subexpr_e_1->subexpr_type;
+  val_type_t e2_type = subexpr_e_2->subexpr_type;
+
+  if (e1_type == e2_type) {
+    return true;
+  } else if (
+    e1_type == VAL_INT && e2_type == VAL_DOUBLE ||
+    e1_type == VAL_DOUBLE && e2_type == VAL_INT
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
+
+  // E = E | E != E
+  if (op->token.type == TYPE_EQ || op->token.type == TYPE_NEQ) {
+    if (!is_eq_comparable(left_e, right_e)) {
+      fprintf(stderr, "Expressions not comparable\n");
+      exit(SEM_ERR_COMP);
+    }
+    output_token->token = op->token;
+    output_token->identifier_type = LITERAL;
+    output_token->type = VAL_BOOLEAN;
+    
+    // implicit INT conversion
+    if (left_e->subexpr_type == VAL_INT) { // INT op DOUBLE
+      output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
+    } else if (left_e->subexpr_type == VAL_DOUBLE) { // DOUBLE op INT
+      output->tokens[output->token_cnt - 1].impl_int_conversion = true;
+    }
+  }
+
+  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
 }
 
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
@@ -1204,29 +1263,30 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_NOT: // !E
         not_pop_and_push_helper(stack, subexpr_type, symbol);
         break;
+      // LOGICAL BINARY
       case TYPE_AND: // E && E
         pop_all_and_push_e_helper(stack, subexpr_type, symbol);
         break;
       case TYPE_OR: // E || E
         pop_all_and_push_e_helper(stack, subexpr_type, symbol);
         break;
+
+      // ARITHMETIC LOGICAL
       case TYPE_LT: // E < E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_GT: // E > E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_LEQ: // E <= E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_GEQ: // E >= E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_EQ: // E == E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_NEQ: // E != E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
+        grammar_symbol_t *left_e = stack_pop(stack);
+        grammar_symbol_t *op = tmp;
+        grammar_symbol_t *right_e = symbol;
+
+        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+          syntax_error("Expression wrong format");
+        }
+
+        arith_logical_binary_reduction_to_output(output, stack, left_e, op, right_e);
         break;
 
       // ARITHMETIC
@@ -1234,9 +1294,9 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_DIV:
       case TYPE_PLUS:
       case TYPE_MINUS: // E - E
-        grammar_symbol_t *left_e = stack_pop(stack);
-        grammar_symbol_t *op = tmp;
-        grammar_symbol_t *right_e = symbol;
+        left_e = stack_pop(stack);
+        op = tmp;
+        right_e = symbol;
 
         if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
           syntax_error("Expression wrong format");
