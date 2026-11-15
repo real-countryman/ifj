@@ -177,4 +177,22 @@ ast_expr_t *ast_string_lit(ast_t *ast, const char *value);
 ast_expr_t *ast_unit_lit(ast_t *ast);
 ast_expr_t *ast_bool_lit(ast_t *ast, bool value);
 
+/**
+ * @brief Creates a variable expression
+ * @param ast Pointer to the tree
+ * @param name Name of the variable, it is copied
+ * @return Pointer to the new expression
+ */
+ast_expr_t *ast_var(ast_t *ast, const char *name);
+ 
+/**
+ * @brief Creates a unary / binary operation
+ * @param ast Pointer to the tree
+ * @param op Operator
+ * @param operand / lhs, rhs Operands of the operation
+ * @return Pointer to the new expression
+ */
+ast_expr_t *ast_unary(ast_t *ast, ast_unop_t op, ast_expr_t *operand);
+ast_expr_t *ast_binary(ast_t *ast, ast_binop_t op, ast_expr_t *lhs, ast_expr_t *rhs);
+
 #endif

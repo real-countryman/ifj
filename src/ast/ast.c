@@ -77,3 +77,25 @@ ast_expr_t *ast_bool_lit(ast_t *ast, bool value){
     e->as.bool_val = value;
     return e;
 }
+
+// Type and symbol are handled by semantics
+ast_expr_t *ast_var(ast_t *ast, const char *name) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_VAR, AST_T_UNKNOWN);
+  e->as.var.name = ast_strdup(ast, name);
+  return e;
+}
+ 
+ast_expr_t *ast_unary(ast_t *ast, ast_unop_t op, ast_expr_t *operand) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_UNARY, AST_T_UNKNOWN);
+  e->as.unary.op = op;
+  e->as.unary.operand = operand;
+  return e;
+}
+ 
+ast_expr_t *ast_binary(ast_t *ast, ast_binop_t op, ast_expr_t *lhs, ast_expr_t *rhs) {
+  ast_expr_t *e = new_expr(ast, AST_EXPR_BINARY, AST_T_UNKNOWN);
+  e->as.binary.op = op;
+  e->as.binary.lhs = lhs;
+  e->as.binary.rhs = rhs;
+  return e;
+}
