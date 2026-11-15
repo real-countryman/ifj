@@ -1234,10 +1234,11 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         binary_reduction_to_output(output, stack, left_e, op, right_e);
         break;
       case EXTRA_UMINUS:        // UMINUS E
-        tmp = stack_pop(stack); // pop UMINUS
-        // tmp != UMINUS
-        if (!(tmp->terminal &&
-              tmp->grammar_symbol.extra_token == EXTRA_UMINUS)) {
+        right_e = symbol;
+        grammar_symbol_t *left_uminus = tmp; // pop UMINUS
+        // left_uminus != UMINUS
+        if (!(left_uminus->terminal &&
+              left_uminus->grammar_symbol.extra_token == EXTRA_UMINUS)) {
           syntax_error("Expression wrong format");
         }
 
