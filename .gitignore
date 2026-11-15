@@ -6,6 +6,5 @@
 /tests/parser_expression_mocking/build
 /tests/parser/expression/build
 /tests/integration/build
-/tests/ast/test_ast
-tests/ast/test_ast_red
+tests/ast/build
 /.vscode

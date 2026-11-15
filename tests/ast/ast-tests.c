@@ -1,20 +1,46 @@
 /**
  * @file tests/ast/ast-tests.c
- * @brief Unit tests of the AST module (src/ast/ast.c, src/ast/ast.h).
+ * @brief Unit tests of the AST module (src/ast/ast.c, src/ast/ast.h), written
+ *        in STAGES so they can really be driven test-first.
  *
- * Groups: memory (allocator-backed), every expression / statement / function
- * constructor, the list helpers and a few "what the parser will build"
- * integration shapes (FUNEXP, CONTROL, VALMEM, EXTKW, PARAMLISTS).
- * Run one group:  ./test_ast GROUP_SUBSTRING
+ * Why stages: ast.h / ast.c grow step by step. A test file that needs the whole
+ * API does not even compile until everything exists, so you never get a clean
+ * red -> green cycle. Here every group belongs to a stage N (name test_sN_*)
+ * and is compiled only when AST_STAGE >= N:
+ *
+ *   1 memory       ast_init, ast_destroy, ast_strdup
+ *   2 literals     ast_int_lit / double / string / unit / bool
+ *   3 operators    ast_var, ast_unary, ast_binary, ast_expr_list_append
+ *   4 calls        ast_arglist_new, ast_arglists_append, ast_call, ast_member
+ *   5 statements   ast_block_*, ast_var_decl, ast_assign, ast_while, ast_for,
+ *                  ast_return, ast_expr_stmt
+ *   6 if           ast_if_expr
+ *   7 functions    ast_param_new, ast_paramlist(s)_*, ast_func_new, ast_add_func
+ *   8 shapes       what the parser builds (FUNEXP, CONTROL, VALMEM, EXTKW,
+ *                  PARAMLISTS) - needs everything above
+ *
+ * TDD loop for one stage N:
+ *   1. RED   add the declarations to ast.h and empty bodies to ast.c, then
+ *            `make test STAGE=N FILTER=test_sN_`  -> compiles, groups FAIL
+ *   2. GREEN implement until it passes
+ *   3. `make tdd` shows the first stage that is still red
+ *
+ * Run one group:  ./test_ast_sN GROUP_SUBSTRING
  *
  * Not covered (needs a failing malloc): the out-of-memory path, which exits
- * with INTERN_ERR through SAFE_MALLOC.
+ * with INTERN_ERR through SAFE_MALLOC. Leaks: `make memcheck` / `make test SAN=1`.
  *
  * AI-ASSISTED (Claude). Prompt: "Urob mi mega vela unit testov v C na TDD pre AST"
+ * AI-ASSISTED (Claude). Prompt: "Prerob ast testy tak aby boli realne TDD"
+ *                       (split into stages, make tdd)
  */
 #define _POSIX_C_SOURCE 200809L
 
-#include "../../src/ast/ast.h"
+#ifndef AST_STAGE
+#define AST_STAGE 8
+#endif
+
+#include "ast/ast.h"
 #include "../scanner/testlib.h"
 
 #include <limits.h>
@@ -32,7 +58,13 @@
   ast_init (&ast)
 #define TEARDOWN ast_destroy (&ast)
 
-static char ctx_buf[128];
+#if defined(__GNUC__)
+#define MAYBE_UNUSED __attribute__ ((unused))
+#else
+#define MAYBE_UNUSED
+#endif
+
+MAYBE_UNUSED static char ctx_buf[128];
 #define BEGINF(...)                                                           \
   do                                                                          \
     {                                                                         \
@@ -43,18 +75,68 @@ static char ctx_buf[128];
 
 /* ------------------------------------------------------------ helpers --- */
 
-static ast_expr_t *
+/* --- stage 1: allocator bookkeeping (NULL-safe, so an empty ast_init fails
+ *     the test instead of crashing it) */
+static const node_t *
+alloc_head (const ast_t *a)
+{
+  return a->allocs != NULL ? a->allocs->first : NULL;
+}
+
+/* number of allocations the tree currently owns */
+static size_t
+n_allocs (const ast_t *a)
+{
+  size_t n = 0;
+  for (const node_t *c = alloc_head (a); c != NULL; c = c->next_ptr)
+    n++;
+  return n;
+}
+
+/* ast_t ast must be in scope; expr is evaluated once, n is the expected
+ * number of NEW allocations */
+#define EXPECT_ALLOCS(label, expr, n)                                         \
+  do                                                                          \
+    {                                                                         \
+      size_t before_ = n_allocs (&ast);                                       \
+      t_begin (label);                                                        \
+      CHECK ((expr) != NULL);                                                 \
+      EXPECT_INT (n_allocs (&ast) - before_, n);                              \
+    }                                                                         \
+  while (0)
+
+#if AST_STAGE >= 2
+MAYBE_UNUSED static ast_expr_t *
 num (ast_t *a, int v)
 {
   return ast_int_lit (a, v);
 }
+#endif
 
+#if AST_STAGE >= 3
 static ast_expr_t *
 id (ast_t *a, const char *name)
 {
   return ast_var (a, name);
 }
 
+static size_t
+n_exprs (const ast_expr_t *e)
+{
+  size_t n = 0;
+  for (; e != NULL; e = e->next)
+    n++;
+  return n;
+}
+
+static const ast_binop_t ALL_BINOPS[]
+    = { AST_BIN_ADD, AST_BIN_SUB, AST_BIN_MUL, AST_BIN_DIV,
+        AST_BIN_LT,  AST_BIN_LEQ, AST_BIN_GT,  AST_BIN_GEQ,
+        AST_BIN_EQ,  AST_BIN_NEQ, AST_BIN_AND, AST_BIN_OR };
+#define ALL_BINOPS_CNT (sizeof ALL_BINOPS / sizeof ALL_BINOPS[0])
+#endif
+
+#if AST_STAGE >= 4
 /* One argument list with n expressions. */
 static ast_arglist_t *
 args (ast_t *a, size_t n, ...)
@@ -68,6 +150,17 @@ args (ast_t *a, size_t n, ...)
   return l;
 }
 
+static size_t
+n_arglists (const ast_arglist_t *l)
+{
+  size_t n = 0;
+  for (; l != NULL; l = l->next)
+    n++;
+  return n;
+}
+#endif
+
+#if AST_STAGE >= 5
 static ast_block_t *
 blk1 (ast_t *a, ast_stmt_t *s)
 {
@@ -82,24 +175,6 @@ blk_expr (ast_t *a, ast_expr_t *e)
   return blk1 (a, ast_expr_stmt (a, e));
 }
 
-static ast_func_t *
-mkfunc (ast_t *a, const char *name)
-{
-  ast_func_t *f = ast_func_new (a, name);
-  if (f != NULL)
-    ast_add_func (a, f);
-  return f;
-}
-
-static size_t
-n_exprs (const ast_expr_t *e)
-{
-  size_t n = 0;
-  for (; e != NULL; e = e->next)
-    n++;
-  return n;
-}
-
 static size_t
 n_stmts (const ast_block_t *b)
 {
@@ -109,13 +184,19 @@ n_stmts (const ast_block_t *b)
   return n;
 }
 
-static size_t
-n_arglists (const ast_arglist_t *l)
+static const ast_type_t ALL_TYPES[]
+    = { AST_T_INT, AST_T_DOUBLE, AST_T_STRING, AST_T_UNIT, AST_T_BOOLEAN };
+#define ALL_TYPES_CNT (sizeof ALL_TYPES / sizeof ALL_TYPES[0])
+#endif
+
+#if AST_STAGE >= 7
+static ast_func_t *
+mkfunc (ast_t *a, const char *name)
 {
-  size_t n = 0;
-  for (; l != NULL; l = l->next)
-    n++;
-  return n;
+  ast_func_t *f = ast_func_new (a, name);
+  if (f != NULL)
+    ast_add_func (a, f);
+  return f;
 }
 
 static size_t
@@ -144,31 +225,14 @@ n_funcs (const ast_t *a)
     n++;
   return n;
 }
+#endif
 
-static const ast_type_t ALL_TYPES[]
-    = { AST_T_INT, AST_T_DOUBLE, AST_T_STRING, AST_T_UNIT, AST_T_BOOLEAN };
-#define ALL_TYPES_CNT (sizeof ALL_TYPES / sizeof ALL_TYPES[0])
-
-static const ast_binop_t ALL_BINOPS[]
-    = { AST_BIN_ADD, AST_BIN_SUB, AST_BIN_MUL, AST_BIN_DIV,
-        AST_BIN_LT,  AST_BIN_LEQ, AST_BIN_GT,  AST_BIN_GEQ,
-        AST_BIN_EQ,  AST_BIN_NEQ, AST_BIN_AND, AST_BIN_OR };
-#define ALL_BINOPS_CNT (sizeof ALL_BINOPS / sizeof ALL_BINOPS[0])
-
-/* ---------------------------------------------------------- memory --- */
-
-/* number of allocations the tree currently owns */
-static size_t
-n_allocs (const ast_t *a)
-{
-  size_t n = 0;
-  for (const node_t *c = a->allocs->first; c != NULL; c = c->next_ptr)
-    n++;
-  return n;
-}
+/* ------------------------------------------------------------ */
+/* ===== STAGE 1: memory (init/destroy/strdup) ===== */
+#if AST_STAGE >= 1
 
 static void
-test_memory_init_destroy (void)
+test_s1_init_destroy (void)
 {
   ast_t ast;
 
@@ -192,64 +256,47 @@ test_memory_init_destroy (void)
 
   t_begin ("usable again after destroy + init");
   ast_init (&ast);
-  ast_expr_t *e = ast_int_lit (&ast, 7);
-  CHECK (e != NULL);
-  EXPECT_INT (e->as.int_val, 7);
+  char *s = ast_strdup (&ast, "again");
+  CHECK (s != NULL);
+  EXPECT_STR (s, "again");
 
-  t_begin ("destroy releases a tree and clears the function list");
-  ast_func_t *f = mkfunc (&ast, "f");
-  CHECK (f != NULL);
-  EXPECT (ast.first_func == f);
-  EXPECT (ast.last_func == f);
+  t_begin ("destroy of a tree that owns something");
   ast_destroy (&ast);
   EXPECT (ast.allocs == NULL);
-  EXPECT (ast.first_func == NULL);
-  EXPECT (ast.last_func == NULL);
 
   t_begin ("two asts are independent");
   ast_t a, b;
   ast_init (&a);
   ast_init (&b);
-  ast_expr_t *ea = ast_int_lit (&a, 1);
-  ast_expr_t *eb = ast_int_lit (&b, 2);
-  CHECK (ea != NULL && eb != NULL);
+  char *sa = ast_strdup (&a, "one");
+  char *sb = ast_strdup (&b, "two");
+  CHECK (sa != NULL && sb != NULL);
   EXPECT (a.allocs != b.allocs);
   ast_destroy (&a);
-  EXPECT_INT (eb->as.int_val, 2);
+  EXPECT_STR (sb, "two");
   ast_destroy (&b);
 }
 
 static void
-test_memory_ownership_tracking (void)
+test_s1_ownership_tracking (void)
 {
   SETUP;
 
   t_begin ("a fresh tree owns nothing");
   EXPECT_INT (n_allocs (&ast), 0);
 
-  t_begin ("an int literal is one allocation");
-  CHECK (ast_int_lit (&ast, 1) != NULL);
+  t_begin ("strdup is exactly one allocation");
+  CHECK (ast_strdup (&ast, "abc") != NULL);
   EXPECT_INT (n_allocs (&ast), 1);
 
-  t_begin ("a variable is the node plus its name copy");
-  CHECK (ast_var (&ast, "x") != NULL);
-  EXPECT_INT (n_allocs (&ast), 3);
-
-  t_begin ("strdup is one allocation");
-  CHECK (ast_strdup (&ast, "abc") != NULL);
-  EXPECT_INT (n_allocs (&ast), 4);
-
-  t_begin ("a block is one allocation");
-  CHECK (ast_block_new (&ast) != NULL);
-  EXPECT_INT (n_allocs (&ast), 5);
-
-  t_begin ("a function is the node plus its name");
-  CHECK (ast_func_new (&ast, "f") != NULL);
-  EXPECT_INT (n_allocs (&ast), 7);
+  t_begin ("every further strdup adds exactly one");
+  for (int i = 0; i < 10; i++)
+    CHECK (ast_strdup (&ast, "x") != NULL);
+  EXPECT_INT (n_allocs (&ast), 11);
 
   t_begin ("every allocation is a distinct pointer");
   int ok = 1;
-  for (const node_t *a = ast.allocs->first; a != NULL; a = a->next_ptr)
+  for (const node_t *a = alloc_head (&ast); a != NULL; a = a->next_ptr)
     for (const node_t *b = a->next_ptr; b != NULL; b = b->next_ptr)
       if (a->ptr == b->ptr)
         ok = 0;
@@ -258,7 +305,7 @@ test_memory_ownership_tracking (void)
 }
 
 static void
-test_memory_strdup (void)
+test_s1_strdup (void)
 {
   SETUP;
   char src[] = "hello";
@@ -324,9 +371,26 @@ test_memory_strdup (void)
   EXPECT (ok);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 1 */
+
+/* ------------------------------------------------------------ */
+/* ===== STAGE 2: literals ===== */
+#if AST_STAGE >= 2
 
 static void
-test_memory_zeroing_and_alignment (void)
+test_s2_ownership_tracking (void)
+{
+  SETUP;
+  EXPECT_ALLOCS ("an int literal is one allocation", ast_int_lit (&ast, 1), 1);
+  EXPECT_ALLOCS ("a double literal is one allocation", ast_double_lit (&ast, 1.5), 1);
+  EXPECT_ALLOCS ("a bool literal is one allocation", ast_bool_lit (&ast, true), 1);
+  EXPECT_ALLOCS ("a unit literal is one allocation", ast_unit_lit (&ast), 1);
+  EXPECT_ALLOCS ("a string literal is the node plus its copy", ast_string_lit (&ast, "s"), 2);
+  TEARDOWN;
+}
+
+static void
+test_s2_node_memory (void)
 {
   SETUP;
 
@@ -343,52 +407,17 @@ test_memory_zeroing_and_alignment (void)
       memset (s, 'q', (size_t)len);
       s[len] = '\0';
       CHECK (ast_strdup (&ast, s) != NULL);
-      ast_block_t *b = ast_block_new (&ast);
       ast_expr_t *e = ast_unit_lit (&ast);
-      ast_stmt_t *st = ast_return (&ast, NULL);
-      CHECK (b != NULL && e != NULL && st != NULL);
-      EXPECT_INT ((uintptr_t)b % 8, 0);
+      ast_expr_t *f = ast_double_lit (&ast, 1.0);
+      CHECK (e != NULL && f != NULL);
       EXPECT_INT ((uintptr_t)e % 8, 0);
-      EXPECT_INT ((uintptr_t)st % 8, 0);
+      EXPECT_INT ((uintptr_t)f % 8, 0);
     }
-
-  t_begin ("new block is zeroed");
-  ast_block_t *b = ast_block_new (&ast);
-  CHECK (b != NULL);
-  EXPECT (b->first == NULL);
-  EXPECT (b->last == NULL);
-
-  t_begin ("new argument list is zeroed");
-  ast_arglist_t *al = ast_arglist_new (&ast);
-  CHECK (al != NULL);
-  EXPECT (al->args.first == NULL);
-  EXPECT (al->args.last == NULL);
-  EXPECT_INT (al->args.cnt, 0);
-  EXPECT (al->next == NULL);
-
-  t_begin ("new parameter list is zeroed");
-  ast_paramlist_t *pl = ast_paramlist_new (&ast);
-  CHECK (pl != NULL);
-  EXPECT (pl->first == NULL);
-  EXPECT (pl->last == NULL);
-  EXPECT_INT (pl->cnt, 0);
-  EXPECT (pl->next == NULL);
-
-  t_begin ("new function is zeroed");
-  ast_func_t *f = ast_func_new (&ast, "f");
-  CHECK (f != NULL);
-  EXPECT (f->receiver == NULL);
-  EXPECT (f->param_lists == NULL);
-  EXPECT_INT (f->ret_type, AST_T_UNKNOWN);
-  EXPECT (!f->ret_declared);
-  EXPECT (!f->is_main);
-  EXPECT (f->body == NULL);
-  EXPECT (f->next == NULL);
   TEARDOWN;
 }
 
 static void
-test_memory_many_nodes (void)
+test_s2_many_nodes (void)
 {
   SETUP;
   enum { N = 20000 };
@@ -436,10 +465,8 @@ test_memory_many_nodes (void)
   TEARDOWN;
 }
 
-/* ---------------------------------------------------------- literals --- */
-
 static void
-test_literal_int (void)
+test_s2_literal_int (void)
 {
   SETUP;
   const int vals[] = { 0, 1, -1, 42, 255, 65536, INT_MAX, INT_MIN, -INT_MAX };
@@ -457,7 +484,7 @@ test_literal_int (void)
 }
 
 static void
-test_literal_double (void)
+test_s2_literal_double (void)
 {
   SETUP;
   const double vals[] = { 0.0, 1.5, -2.25, 3.14159, 1e300, 1e-300, 1e10, 0.1 };
@@ -475,7 +502,7 @@ test_literal_double (void)
 }
 
 static void
-test_literal_string (void)
+test_s2_literal_string (void)
 {
   SETUP;
   const char *vals[] = { "",
@@ -520,7 +547,7 @@ test_literal_string (void)
 }
 
 static void
-test_literal_unit_and_bool (void)
+test_s2_literal_unit_and_bool (void)
 {
   SETUP;
 
@@ -549,11 +576,49 @@ test_literal_unit_and_bool (void)
   EXPECT (ast_unit_lit (&ast) != u);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 2 */
 
-/* ------------------------------------------------- variables, operators --- */
+/* ------------------------------------------------------------ */
+/* ===== STAGE 3: variables + operators + expr list ===== */
+#if AST_STAGE >= 3
 
 static void
-test_var_expr (void)
+test_s3_ownership_tracking (void)
+{
+  SETUP;
+  EXPECT_ALLOCS ("a variable is the node plus its name copy", ast_var (&ast, "x"), 2);
+  EXPECT_ALLOCS ("a unary operation is one allocation", ast_unary (&ast, AST_UN_NEG, NULL), 1);
+  EXPECT_ALLOCS ("a binary operation is one allocation", ast_binary (&ast, AST_BIN_ADD, NULL, NULL), 1);
+  TEARDOWN;
+}
+
+static void
+test_s3_semantic_slots (void)
+{
+  SETUP;
+  int dummy = 0;
+
+  t_begin ("expression type can be filled in later");
+  ast_expr_t *e = id (&ast, "x");
+  CHECK (e != NULL);
+  e->type = AST_T_DOUBLE;
+  EXPECT_INT (e->type, AST_T_DOUBLE);
+
+  t_begin ("var symbol slot");
+  e->as.var.sym = &dummy;
+  EXPECT (e->as.var.sym == &dummy);
+
+  t_begin ("unary and binary nodes start without a type");
+  ast_expr_t *u = ast_unary (&ast, AST_UN_NEG, num (&ast, 1));
+  ast_expr_t *b = ast_binary (&ast, AST_BIN_ADD, num (&ast, 1), num (&ast, 2));
+  CHECK (u != NULL && b != NULL);
+  EXPECT_INT (u->type, AST_T_UNKNOWN);
+  EXPECT_INT (b->type, AST_T_UNKNOWN);
+  TEARDOWN;
+}
+
+static void
+test_s3_var_expr (void)
 {
   SETUP;
   const char *names[] = { "x", "_tmp", "veryLongIdentifier_123", "A", "_" };
@@ -580,7 +645,7 @@ test_var_expr (void)
 }
 
 static void
-test_unary_expr (void)
+test_s3_unary_expr (void)
 {
   SETUP;
   const ast_unop_t ops[] = { AST_UN_NEG, AST_UN_PLUS, AST_UN_NOT };
@@ -613,7 +678,7 @@ test_unary_expr (void)
 }
 
 static void
-test_binary_expr (void)
+test_s3_binary_expr (void)
 {
   SETUP;
   for (size_t i = 0; i < ALL_BINOPS_CNT; i++)
@@ -678,10 +743,8 @@ test_binary_expr (void)
   TEARDOWN;
 }
 
-/* -------------------------------------------------------------- lists --- */
-
 static void
-test_expr_list (void)
+test_s3_expr_list (void)
 {
   SETUP;
   ast_expr_list_t l = { NULL, NULL, 0 };
@@ -693,6 +756,7 @@ test_expr_list (void)
 
   t_begin ("one element: first == last");
   ast_expr_t *a = num (&ast, 1);
+  CHECK (a != NULL);
   ast_expr_list_append (&l, a);
   EXPECT (l.first == a);
   EXPECT (l.last == a);
@@ -701,6 +765,7 @@ test_expr_list (void)
 
   t_begin ("second element goes to the end");
   ast_expr_t *b = num (&ast, 2);
+  CHECK (b != NULL);
   ast_expr_list_append (&l, b);
   EXPECT (l.first == a);
   EXPECT (l.last == b);
@@ -710,6 +775,7 @@ test_expr_list (void)
 
   t_begin ("stale next pointer of the appended node is cleared");
   ast_expr_t *c = num (&ast, 3);
+  CHECK (c != NULL);
   c->next = a;
   ast_expr_list_append (&l, c);
   EXPECT (c->next == NULL);
@@ -735,9 +801,59 @@ test_expr_list (void)
   EXPECT_INT (n_exprs (l.first), 3);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 3 */
+
+/* ------------------------------------------------------------ */
+/* ===== STAGE 4: argument lists, calls, members ===== */
+#if AST_STAGE >= 4
 
 static void
-test_arglists_chain (void)
+test_s4_ownership_tracking (void)
+{
+  SETUP;
+  EXPECT_ALLOCS ("an argument list is one allocation", ast_arglist_new (&ast), 1);
+  EXPECT_ALLOCS ("a call is the node plus its name copy", ast_call (&ast, "f", NULL), 2);
+  EXPECT_ALLOCS ("a member access is the node plus its name copy",
+                 ast_member (&ast, NULL, "m", NULL), 2);
+  TEARDOWN;
+}
+
+static void
+test_s4_arglist_new (void)
+{
+  SETUP;
+  t_begin ("new argument list is zeroed");
+  ast_arglist_t *al = ast_arglist_new (&ast);
+  CHECK (al != NULL);
+  EXPECT (al->args.first == NULL);
+  EXPECT (al->args.last == NULL);
+  EXPECT_INT (al->args.cnt, 0);
+  EXPECT (al->next == NULL);
+  TEARDOWN;
+}
+
+static void
+test_s4_semantic_slots (void)
+{
+  SETUP;
+  int dummy = 0;
+
+  t_begin ("call symbol slot");
+  ast_expr_t *c = ast_call (&ast, "f", NULL);
+  CHECK (c != NULL);
+  c->as.call.sym = &dummy;
+  EXPECT (c->as.call.sym == &dummy);
+
+  t_begin ("member symbol slot");
+  ast_expr_t *m = ast_member (&ast, id (&ast, "x"), "y", NULL);
+  CHECK (m != NULL);
+  m->as.member.sym = &dummy;
+  EXPECT (m->as.member.sym == &dummy);
+  TEARDOWN;
+}
+
+static void
+test_s4_arglists_chain (void)
 {
   SETUP;
 
@@ -786,82 +902,7 @@ test_arglists_chain (void)
 }
 
 static void
-test_block (void)
-{
-  SETUP;
-
-  t_begin ("new block is empty");
-  ast_block_t *b = ast_block_new (&ast);
-  CHECK (b != NULL);
-  EXPECT (b->first == NULL);
-  EXPECT (b->last == NULL);
-  EXPECT_INT (n_stmts (b), 0);
-
-  t_begin ("one statement: first == last");
-  ast_stmt_t *s1 = ast_expr_stmt (&ast, num (&ast, 1));
-  ast_block_append (b, s1);
-  EXPECT (b->first == s1);
-  EXPECT (b->last == s1);
-  EXPECT (s1->next == NULL);
-
-  t_begin ("second statement");
-  ast_stmt_t *s2 = ast_expr_stmt (&ast, num (&ast, 2));
-  ast_block_append (b, s2);
-  EXPECT (b->first == s1);
-  EXPECT (b->last == s2);
-  EXPECT (s1->next == s2);
-  EXPECT (s2->next == NULL);
-
-  t_begin ("stale next pointer is cleared");
-  ast_stmt_t *s3 = ast_return (&ast, NULL);
-  s3->next = s1;
-  ast_block_append (b, s3);
-  EXPECT (s3->next == NULL);
-  EXPECT_INT (n_stmts (b), 3);
-
-  t_begin ("100 statements keep their order");
-  ast_block_t *big = ast_block_new (&ast);
-  for (int i = 0; i < 100; i++)
-    ast_block_append (big, ast_expr_stmt (&ast, num (&ast, i)));
-  int ok = 1, i = 0;
-  for (const ast_stmt_t *s = big->first; s != NULL; s = s->next, i++)
-    if (s->as.expr->as.int_val != i)
-      ok = 0;
-  EXPECT (ok);
-  EXPECT_INT (i, 100);
-  EXPECT_INT (big->last->as.expr->as.int_val, 99);
-
-  t_begin ("two blocks are independent");
-  ast_block_t *other = ast_block_new (&ast);
-  ast_block_append (other, ast_return (&ast, NULL));
-  EXPECT_INT (n_stmts (other), 1);
-  EXPECT_INT (n_stmts (b), 3);
-
-  t_begin ("blocks can hold every statement kind");
-  ast_block_t *mix = ast_block_new (&ast);
-  ast_block_append (mix, ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, num (&ast, 1)));
-  ast_block_append (mix, ast_assign (&ast, "x", num (&ast, 2)));
-  ast_block_append (mix, ast_while (&ast, ast_bool_lit (&ast, true), ast_block_new (&ast)));
-  ast_block_append (mix, ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, ast_block_new (&ast)));
-  ast_block_append (mix, ast_return (&ast, num (&ast, 3)));
-  ast_block_append (mix, ast_expr_stmt (&ast, num (&ast, 4)));
-  const ast_stmt_kind_t kinds[] = { AST_STMT_DECL,   AST_STMT_ASSIGN,
-                                    AST_STMT_WHILE,  AST_STMT_FOR,
-                                    AST_STMT_RETURN, AST_STMT_EXPR };
-  const ast_stmt_t *s = mix->first;
-  for (size_t k = 0; k < 6; k++, s = s ? s->next : NULL)
-    {
-      BEGINF ("mixed block, statement #%zu", k);
-      CHECK (s != NULL);
-      EXPECT_INT (s->kind, kinds[k]);
-    }
-  TEARDOWN;
-}
-
-/* -------------------------------------------------------- calls, members --- */
-
-static void
-test_call_expr (void)
+test_s4_call_expr (void)
 {
   SETUP;
 
@@ -939,7 +980,7 @@ test_call_expr (void)
 }
 
 static void
-test_member_expr (void)
+test_s4_member_expr (void)
 {
   SETUP;
 
@@ -1014,90 +1055,157 @@ test_member_expr (void)
   EXPECT (c->as.call.arglists->args.first == arg);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 4 */
 
-/* ------------------------------------------------------------------ if --- */
+/* ------------------------------------------------------------ */
+/* ===== STAGE 5: blocks + statements ===== */
+#if AST_STAGE >= 5
 
 static void
-test_if_expr (void)
+test_s5_ownership_tracking (void)
 {
   SETUP;
-
-  t_begin ("if with else");
-  ast_expr_t *cond = ast_binary (&ast, AST_BIN_LT, id (&ast, "x"), num (&ast, 0));
-  ast_block_t *th = blk_expr (&ast, num (&ast, 1));
-  ast_block_t *el = blk_expr (&ast, num (&ast, 2));
-  ast_expr_t *e = ast_if_expr (&ast, cond, th, el);
-  CHECK (e != NULL);
-  EXPECT_INT (e->kind, AST_EXPR_IF);
-  EXPECT (e->as.if_expr.cond == cond);
-  EXPECT (e->as.if_expr.then_blk == th);
-  EXPECT (e->as.if_expr.else_blk == el);
-  EXPECT_INT (e->type, AST_T_UNKNOWN);
-  EXPECT (e->next == NULL);
-
-  t_begin ("short if: else block is NULL");
-  ast_expr_t *s = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), NULL);
-  CHECK (s != NULL);
-  EXPECT (s->as.if_expr.else_blk == NULL);
-  EXPECT (s->as.if_expr.then_blk != NULL);
-
-  t_begin ("else if chain: else block holds one if statement");
-  ast_expr_t *inner = ast_if_expr (&ast, ast_bool_lit (&ast, false), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, num (&ast, 3)));
-  ast_expr_t *outer = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, inner));
-  CHECK (outer != NULL);
-  const ast_block_t *eb = outer->as.if_expr.else_blk;
-  CHECK (eb != NULL);
-  EXPECT_INT (n_stmts (eb), 1);
-  EXPECT_INT (eb->first->kind, AST_STMT_EXPR);
-  EXPECT (eb->first->as.expr == inner);
-  EXPECT_INT (eb->first->as.expr->kind, AST_EXPR_IF);
-
-  t_begin ("three-way else if / else if / else");
-  ast_expr_t *c3 = ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 3)), blk_expr (&ast, num (&ast, 4)));
-  ast_expr_t *c2 = ast_if_expr (&ast, id (&ast, "b"), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, c3));
-  ast_expr_t *c1 = ast_if_expr (&ast, id (&ast, "a"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, c2));
-  CHECK (c1 != NULL);
-  int depth = 0;
-  const ast_expr_t *cur = c1;
-  while (cur->kind == AST_EXPR_IF && cur->as.if_expr.else_blk != NULL
-         && cur->as.if_expr.else_blk->first->as.expr->kind == AST_EXPR_IF)
-    {
-      depth++;
-      cur = cur->as.if_expr.else_blk->first->as.expr;
-    }
-  EXPECT_INT (depth, 2);
-
-  t_begin ("multi-statement then block");
-  ast_block_t *big = ast_block_new (&ast);
-  ast_block_append (big, ast_var_decl (&ast, "t", false, AST_T_UNKNOWN, num (&ast, 1)));
-  ast_block_append (big, ast_assign (&ast, "x", id (&ast, "t")));
-  ast_block_append (big, ast_expr_stmt (&ast, id (&ast, "t")));
-  ast_expr_t *m = ast_if_expr (&ast, ast_bool_lit (&ast, true), big, NULL);
-  CHECK (m != NULL);
-  EXPECT_INT (n_stmts (m->as.if_expr.then_blk), 3);
-
-  t_begin ("nested if in the then branch");
-  ast_expr_t *nested = ast_if_expr (&ast, id (&ast, "y"), blk_expr (&ast, num (&ast, 1)), NULL);
-  ast_expr_t *wrap = ast_if_expr (&ast, id (&ast, "x"), blk_expr (&ast, nested), NULL);
-  CHECK (wrap != NULL);
-  EXPECT (wrap->as.if_expr.then_blk->first->as.expr == nested);
-
-  t_begin ("if as the initialiser of a val");
-  ast_stmt_t *d = ast_var_decl (&ast, "abs", false, AST_T_UNKNOWN, ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, num (&ast, 2))));
-  CHECK (d != NULL);
-  EXPECT_INT (d->as.decl.init->kind, AST_EXPR_IF);
-
-  t_begin ("if as an operand: 1 + if c then 2 else 3");
-  ast_expr_t *op = ast_binary (&ast, AST_BIN_ADD, num (&ast, 1), ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, num (&ast, 3))));
-  CHECK (op != NULL);
-  EXPECT_INT (op->as.binary.rhs->kind, AST_EXPR_IF);
+  EXPECT_ALLOCS ("a block is one allocation", ast_block_new (&ast), 1);
+  EXPECT_ALLOCS ("an expression statement is one allocation", ast_expr_stmt (&ast, NULL), 1);
+  EXPECT_ALLOCS ("a return is one allocation", ast_return (&ast, NULL), 1);
+  EXPECT_ALLOCS ("a while loop is one allocation", ast_while (&ast, NULL, NULL), 1);
+  EXPECT_ALLOCS ("a declaration is the node plus its name copy",
+                 ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, NULL), 2);
+  EXPECT_ALLOCS ("an assignment is the node plus its name copy", ast_assign (&ast, "x", NULL), 2);
+  EXPECT_ALLOCS ("a for loop is the node plus its variable name",
+                 ast_for (&ast, "i", NULL, NULL, true, NULL, NULL), 2);
   TEARDOWN;
 }
 
-/* --------------------------------------------------------- statements --- */
+static void
+test_s5_new_nodes (void)
+{
+  SETUP;
+
+  t_begin ("new block is zeroed");
+  ast_block_t *b = ast_block_new (&ast);
+  CHECK (b != NULL);
+  EXPECT (b->first == NULL);
+  EXPECT (b->last == NULL);
+
+  for (int len = 1; len <= 9; len++)
+    {
+      BEGINF ("block and statement are 8-byte aligned after a string of %d chars", len);
+      char s[32];
+      memset (s, 'q', (size_t)len);
+      s[len] = '\0';
+      CHECK (ast_strdup (&ast, s) != NULL);
+      ast_block_t *bb = ast_block_new (&ast);
+      ast_stmt_t *st = ast_return (&ast, NULL);
+      CHECK (bb != NULL && st != NULL);
+      EXPECT_INT ((uintptr_t)bb % 8, 0);
+      EXPECT_INT ((uintptr_t)st % 8, 0);
+    }
+  TEARDOWN;
+}
 
 static void
-test_stmt_decl (void)
+test_s5_semantic_slots (void)
+{
+  SETUP;
+  int dummy = 0;
+
+  t_begin ("declaration symbol slot");
+  ast_stmt_t *d = ast_var_decl (&ast, "v", false, AST_T_UNKNOWN, num (&ast, 1));
+  CHECK (d != NULL);
+  EXPECT (d->as.decl.sym == NULL);
+  d->as.decl.sym = &dummy;
+  EXPECT (d->as.decl.sym == &dummy);
+
+  t_begin ("assignment symbol slot");
+  ast_stmt_t *a = ast_assign (&ast, "v", num (&ast, 1));
+  CHECK (a != NULL);
+  a->as.assign.sym = &dummy;
+  EXPECT (a->as.assign.sym == &dummy);
+
+  t_begin ("for-loop variable symbol slot");
+  ast_stmt_t *f = ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, blk_expr (&ast, num (&ast, 0)));
+  CHECK (f != NULL);
+  f->as.for_loop.sym = &dummy;
+  EXPECT (f->as.for_loop.sym == &dummy);
+  TEARDOWN;
+}
+
+static void
+test_s5_block (void)
+{
+  SETUP;
+
+  t_begin ("new block is empty");
+  ast_block_t *b = ast_block_new (&ast);
+  CHECK (b != NULL);
+  EXPECT (b->first == NULL);
+  EXPECT (b->last == NULL);
+  EXPECT_INT (n_stmts (b), 0);
+
+  t_begin ("one statement: first == last");
+  ast_stmt_t *s1 = ast_expr_stmt (&ast, num (&ast, 1));
+  ast_block_append (b, s1);
+  EXPECT (b->first == s1);
+  EXPECT (b->last == s1);
+  EXPECT (s1->next == NULL);
+
+  t_begin ("second statement");
+  ast_stmt_t *s2 = ast_expr_stmt (&ast, num (&ast, 2));
+  ast_block_append (b, s2);
+  EXPECT (b->first == s1);
+  EXPECT (b->last == s2);
+  EXPECT (s1->next == s2);
+  EXPECT (s2->next == NULL);
+
+  t_begin ("stale next pointer is cleared");
+  ast_stmt_t *s3 = ast_return (&ast, NULL);
+  s3->next = s1;
+  ast_block_append (b, s3);
+  EXPECT (s3->next == NULL);
+  EXPECT_INT (n_stmts (b), 3);
+
+  t_begin ("100 statements keep their order");
+  ast_block_t *big = ast_block_new (&ast);
+  for (int i = 0; i < 100; i++)
+    ast_block_append (big, ast_expr_stmt (&ast, num (&ast, i)));
+  int ok = 1, i = 0;
+  for (const ast_stmt_t *s = big->first; s != NULL; s = s->next, i++)
+    if (s->as.expr->as.int_val != i)
+      ok = 0;
+  EXPECT (ok);
+  EXPECT_INT (i, 100);
+  EXPECT_INT (big->last->as.expr->as.int_val, 99);
+
+  t_begin ("two blocks are independent");
+  ast_block_t *other = ast_block_new (&ast);
+  ast_block_append (other, ast_return (&ast, NULL));
+  EXPECT_INT (n_stmts (other), 1);
+  EXPECT_INT (n_stmts (b), 3);
+
+  t_begin ("blocks can hold every statement kind");
+  ast_block_t *mix = ast_block_new (&ast);
+  ast_block_append (mix, ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, num (&ast, 1)));
+  ast_block_append (mix, ast_assign (&ast, "x", num (&ast, 2)));
+  ast_block_append (mix, ast_while (&ast, ast_bool_lit (&ast, true), ast_block_new (&ast)));
+  ast_block_append (mix, ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, ast_block_new (&ast)));
+  ast_block_append (mix, ast_return (&ast, num (&ast, 3)));
+  ast_block_append (mix, ast_expr_stmt (&ast, num (&ast, 4)));
+  const ast_stmt_kind_t kinds[] = { AST_STMT_DECL,   AST_STMT_ASSIGN,
+                                    AST_STMT_WHILE,  AST_STMT_FOR,
+                                    AST_STMT_RETURN, AST_STMT_EXPR };
+  const ast_stmt_t *s = mix->first;
+  for (size_t k = 0; k < 6; k++, s = s ? s->next : NULL)
+    {
+      BEGINF ("mixed block, statement #%zu", k);
+      CHECK (s != NULL);
+      EXPECT_INT (s->kind, kinds[k]);
+    }
+  TEARDOWN;
+}
+
+static void
+test_s5_stmt_decl (void)
 {
   SETUP;
 
@@ -1141,7 +1249,7 @@ test_stmt_decl (void)
 }
 
 static void
-test_stmt_assign (void)
+test_s5_stmt_assign (void)
 {
   SETUP;
 
@@ -1171,7 +1279,7 @@ test_stmt_assign (void)
 }
 
 static void
-test_stmt_while (void)
+test_s5_stmt_while (void)
 {
   SETUP;
 
@@ -1200,7 +1308,7 @@ test_stmt_while (void)
 }
 
 static void
-test_stmt_for (void)
+test_s5_stmt_for (void)
 {
   SETUP;
 
@@ -1282,7 +1390,7 @@ test_stmt_for (void)
 }
 
 static void
-test_stmt_return_and_expr (void)
+test_s5_stmt_return_and_expr (void)
 {
   SETUP;
 
@@ -1323,22 +1431,185 @@ test_stmt_return_and_expr (void)
   CHECK (pc != NULL);
   EXPECT_INT (pc->as.expr->kind, AST_EXPR_CALL);
 
-  t_begin ("if as a statement");
-  ast_stmt_t *is = ast_expr_stmt (&ast, ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, ast_unit_lit (&ast)), NULL));
-  CHECK (is != NULL);
-  EXPECT_INT (is->as.expr->kind, AST_EXPR_IF);
-
   t_begin ("unit literal body: ()");
   ast_stmt_t *un = ast_expr_stmt (&ast, ast_unit_lit (&ast));
   CHECK (un != NULL);
   EXPECT_INT (un->as.expr->type, AST_T_UNIT);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 5 */
 
-/* ---------------------------------------------- parameters, functions --- */
+/* ------------------------------------------------------------ */
+/* ===== STAGE 6: if expression ===== */
+#if AST_STAGE >= 6
 
 static void
-test_params (void)
+test_s6_if_extras (void)
+{
+  SETUP;
+  EXPECT_ALLOCS ("an if expression is one allocation",
+                 ast_if_expr (&ast, NULL, NULL, NULL), 1);
+
+  t_begin ("if expression starts without a type");
+  ast_expr_t *i = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), NULL);
+  CHECK (i != NULL);
+  EXPECT_INT (i->type, AST_T_UNKNOWN);
+
+  t_begin ("if as a statement");
+  ast_stmt_t *is = ast_expr_stmt (&ast, ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, ast_unit_lit (&ast)), NULL));
+  CHECK (is != NULL);
+  EXPECT_INT (is->as.expr->kind, AST_EXPR_IF);
+  TEARDOWN;
+}
+
+static void
+test_s6_if_expr (void)
+{
+  SETUP;
+
+  t_begin ("if with else");
+  ast_expr_t *cond = ast_binary (&ast, AST_BIN_LT, id (&ast, "x"), num (&ast, 0));
+  ast_block_t *th = blk_expr (&ast, num (&ast, 1));
+  ast_block_t *el = blk_expr (&ast, num (&ast, 2));
+  ast_expr_t *e = ast_if_expr (&ast, cond, th, el);
+  CHECK (e != NULL);
+  EXPECT_INT (e->kind, AST_EXPR_IF);
+  EXPECT (e->as.if_expr.cond == cond);
+  EXPECT (e->as.if_expr.then_blk == th);
+  EXPECT (e->as.if_expr.else_blk == el);
+  EXPECT_INT (e->type, AST_T_UNKNOWN);
+  EXPECT (e->next == NULL);
+
+  t_begin ("short if: else block is NULL");
+  ast_expr_t *s = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), NULL);
+  CHECK (s != NULL);
+  EXPECT (s->as.if_expr.else_blk == NULL);
+  EXPECT (s->as.if_expr.then_blk != NULL);
+
+  t_begin ("else if chain: else block holds one if statement");
+  ast_expr_t *inner = ast_if_expr (&ast, ast_bool_lit (&ast, false), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, num (&ast, 3)));
+  ast_expr_t *outer = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, inner));
+  CHECK (outer != NULL);
+  const ast_block_t *eb = outer->as.if_expr.else_blk;
+  CHECK (eb != NULL);
+  EXPECT_INT (n_stmts (eb), 1);
+  EXPECT_INT (eb->first->kind, AST_STMT_EXPR);
+  EXPECT (eb->first->as.expr == inner);
+  EXPECT_INT (eb->first->as.expr->kind, AST_EXPR_IF);
+
+  t_begin ("three-way else if / else if / else");
+  ast_expr_t *c3 = ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 3)), blk_expr (&ast, num (&ast, 4)));
+  ast_expr_t *c2 = ast_if_expr (&ast, id (&ast, "b"), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, c3));
+  ast_expr_t *c1 = ast_if_expr (&ast, id (&ast, "a"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, c2));
+  CHECK (c1 != NULL);
+  int depth = 0;
+  const ast_expr_t *cur = c1;
+  while (cur->kind == AST_EXPR_IF && cur->as.if_expr.else_blk != NULL
+         && cur->as.if_expr.else_blk->first->as.expr->kind == AST_EXPR_IF)
+    {
+      depth++;
+      cur = cur->as.if_expr.else_blk->first->as.expr;
+    }
+  EXPECT_INT (depth, 2);
+
+  t_begin ("multi-statement then block");
+  ast_block_t *big = ast_block_new (&ast);
+  ast_block_append (big, ast_var_decl (&ast, "t", false, AST_T_UNKNOWN, num (&ast, 1)));
+  ast_block_append (big, ast_assign (&ast, "x", id (&ast, "t")));
+  ast_block_append (big, ast_expr_stmt (&ast, id (&ast, "t")));
+  ast_expr_t *m = ast_if_expr (&ast, ast_bool_lit (&ast, true), big, NULL);
+  CHECK (m != NULL);
+  EXPECT_INT (n_stmts (m->as.if_expr.then_blk), 3);
+
+  t_begin ("nested if in the then branch");
+  ast_expr_t *nested = ast_if_expr (&ast, id (&ast, "y"), blk_expr (&ast, num (&ast, 1)), NULL);
+  ast_expr_t *wrap = ast_if_expr (&ast, id (&ast, "x"), blk_expr (&ast, nested), NULL);
+  CHECK (wrap != NULL);
+  EXPECT (wrap->as.if_expr.then_blk->first->as.expr == nested);
+
+  t_begin ("if as the initialiser of a val");
+  ast_stmt_t *d = ast_var_decl (&ast, "abs", false, AST_T_UNKNOWN, ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, num (&ast, 2))));
+  CHECK (d != NULL);
+  EXPECT_INT (d->as.decl.init->kind, AST_EXPR_IF);
+
+  t_begin ("if as an operand: 1 + if c then 2 else 3");
+  ast_expr_t *op = ast_binary (&ast, AST_BIN_ADD, num (&ast, 1), ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 2)), blk_expr (&ast, num (&ast, 3))));
+  CHECK (op != NULL);
+  EXPECT_INT (op->as.binary.rhs->kind, AST_EXPR_IF);
+  TEARDOWN;
+}
+#endif /* AST_STAGE >= 6 */
+
+/* ------------------------------------------------------------ */
+/* ===== STAGE 7: parameters + functions ===== */
+#if AST_STAGE >= 7
+
+static void
+test_s7_ownership_tracking (void)
+{
+  SETUP;
+  EXPECT_ALLOCS ("a parameter is the node plus its name copy", ast_param_new (&ast, "p", AST_T_INT), 2);
+  EXPECT_ALLOCS ("a parameter list is one allocation", ast_paramlist_new (&ast), 1);
+  EXPECT_ALLOCS ("a function is the node plus its name copy", ast_func_new (&ast, "f"), 2);
+  TEARDOWN;
+}
+
+static void
+test_s7_new_objects_zeroed (void)
+{
+  SETUP;
+
+  t_begin ("new parameter list is zeroed");
+  ast_paramlist_t *pl = ast_paramlist_new (&ast);
+  CHECK (pl != NULL);
+  EXPECT (pl->first == NULL);
+  EXPECT (pl->last == NULL);
+  EXPECT_INT (pl->cnt, 0);
+  EXPECT (pl->next == NULL);
+
+  t_begin ("new function is zeroed");
+  ast_func_t *f = ast_func_new (&ast, "f");
+  CHECK (f != NULL);
+  EXPECT (f->receiver == NULL);
+  EXPECT (f->param_lists == NULL);
+  EXPECT_INT (f->ret_type, AST_T_UNKNOWN);
+  EXPECT (!f->ret_declared);
+  EXPECT (!f->is_main);
+  EXPECT (f->body == NULL);
+  EXPECT (f->next == NULL);
+  TEARDOWN;
+}
+
+static void
+test_s7_destroy_with_functions (void)
+{
+  SETUP;
+  t_begin ("destroy releases a tree and clears the function list");
+  ast_func_t *f = mkfunc (&ast, "f");
+  CHECK (f != NULL);
+  EXPECT (ast.first_func == f);
+  EXPECT (ast.last_func == f);
+  ast_destroy (&ast);
+  EXPECT (ast.allocs == NULL);
+  EXPECT (ast.first_func == NULL);
+  EXPECT (ast.last_func == NULL);
+}
+
+static void
+test_s7_semantic_slots (void)
+{
+  SETUP;
+  t_begin ("function return type can be inferred later");
+  ast_func_t *fn = mkfunc (&ast, "g");
+  CHECK (fn != NULL);
+  fn->ret_type = AST_T_STRING;
+  EXPECT_INT (fn->ret_type, AST_T_STRING);
+  EXPECT (!fn->ret_declared);
+  TEARDOWN;
+}
+
+static void
+test_s7_params (void)
 {
   SETUP;
 
@@ -1415,19 +1686,21 @@ test_params (void)
 }
 
 static void
-test_paramlists_chain (void)
+test_s7_paramlists_chain (void)
 {
   SETUP;
 
   t_begin ("append to an empty chain sets the head");
   ast_paramlist_t *head = NULL;
   ast_paramlist_t *a = ast_paramlist_new (&ast);
+  CHECK (a != NULL);
   ast_paramlists_append (&head, a);
   EXPECT (head == a);
 
   t_begin ("append second and third, order kept");
   ast_paramlist_t *b = ast_paramlist_new (&ast);
   ast_paramlist_t *c = ast_paramlist_new (&ast);
+  CHECK (b != NULL && c != NULL);
   ast_paramlists_append (&head, b);
   ast_paramlists_append (&head, c);
   EXPECT (head == a);
@@ -1454,7 +1727,7 @@ test_paramlists_chain (void)
 }
 
 static void
-test_func_basic (void)
+test_s7_func_basic (void)
 {
   SETUP;
 
@@ -1498,7 +1771,7 @@ test_func_basic (void)
 }
 
 static void
-test_func_registration (void)
+test_s7_func_registration (void)
 {
   SETUP;
   ast_func_t *a = ast_func_new (&ast, "a");
@@ -1559,7 +1832,7 @@ test_func_registration (void)
 }
 
 static void
-test_func_param_shapes (void)
+test_s7_func_param_shapes (void)
 {
   SETUP;
 
@@ -1629,77 +1902,14 @@ test_func_param_shapes (void)
   EXPECT_INT (n_funcs (&ast), 7);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 7 */
 
-/* ---------------------------------------- semantic analysis slots --- */
-
-static void
-test_semantic_slots_writable (void)
-{
-  SETUP;
-  int dummy = 0;
-
-  t_begin ("expression type can be filled in later");
-  ast_expr_t *e = id (&ast, "x");
-  CHECK (e != NULL);
-  e->type = AST_T_DOUBLE;
-  EXPECT_INT (e->type, AST_T_DOUBLE);
-
-  t_begin ("var symbol slot");
-  e->as.var.sym = &dummy;
-  EXPECT (e->as.var.sym == &dummy);
-
-  t_begin ("call symbol slot");
-  ast_expr_t *c = ast_call (&ast, "f", NULL);
-  CHECK (c != NULL);
-  c->as.call.sym = &dummy;
-  EXPECT (c->as.call.sym == &dummy);
-
-  t_begin ("member symbol slot");
-  ast_expr_t *m = ast_member (&ast, id (&ast, "x"), "y", NULL);
-  CHECK (m != NULL);
-  m->as.member.sym = &dummy;
-  EXPECT (m->as.member.sym == &dummy);
-
-  t_begin ("declaration symbol slot");
-  ast_stmt_t *d = ast_var_decl (&ast, "v", false, AST_T_UNKNOWN, num (&ast, 1));
-  CHECK (d != NULL);
-  d->as.decl.sym = &dummy;
-  EXPECT (d->as.decl.sym == &dummy);
-
-  t_begin ("assignment symbol slot");
-  ast_stmt_t *a = ast_assign (&ast, "v", num (&ast, 1));
-  CHECK (a != NULL);
-  a->as.assign.sym = &dummy;
-  EXPECT (a->as.assign.sym == &dummy);
-
-  t_begin ("for-loop variable symbol slot");
-  ast_stmt_t *f = ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, blk_expr (&ast, num (&ast, 0)));
-  CHECK (f != NULL);
-  f->as.for_loop.sym = &dummy;
-  EXPECT (f->as.for_loop.sym == &dummy);
-
-  t_begin ("function return type can be inferred later");
-  ast_func_t *fn = mkfunc (&ast, "g");
-  CHECK (fn != NULL);
-  fn->ret_type = AST_T_STRING;
-  EXPECT_INT (fn->ret_type, AST_T_STRING);
-  EXPECT (!fn->ret_declared);
-
-  t_begin ("every operator node starts without a type");
-  ast_expr_t *u = ast_unary (&ast, AST_UN_NEG, num (&ast, 1));
-  ast_expr_t *b = ast_binary (&ast, AST_BIN_ADD, num (&ast, 1), num (&ast, 2));
-  ast_expr_t *i = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), NULL);
-  CHECK (u != NULL && b != NULL && i != NULL);
-  EXPECT_INT (u->type, AST_T_UNKNOWN);
-  EXPECT_INT (b->type, AST_T_UNKNOWN);
-  EXPECT_INT (i->type, AST_T_UNKNOWN);
-  TEARDOWN;
-}
-
-/* ---------------------------------------- what the parser will build --- */
+/* ------------------------------------------------------------ */
+/* ===== STAGE 8: what the parser will build (integration) ===== */
+#if AST_STAGE >= 8
 
 static void
-test_shape_factorial (void)
+test_s8_shape_factorial (void)
 {
   SETUP;
   ast_func_t *f = mkfunc (&ast, "factorial");
@@ -1768,7 +1978,7 @@ test_shape_factorial (void)
 }
 
 static void
-test_shape_funexp (void)
+test_s8_shape_funexp (void)
 {
   SETUP;
 
@@ -1811,7 +2021,7 @@ test_shape_funexp (void)
 }
 
 static void
-test_shape_paramlists_calls (void)
+test_s8_shape_paramlists_calls (void)
 {
   SETUP;
 
@@ -1856,7 +2066,7 @@ test_shape_paramlists_calls (void)
 }
 
 static void
-test_shape_for_guards (void)
+test_s8_shape_for_guards (void)
 {
   SETUP;
 
@@ -1890,7 +2100,7 @@ test_shape_for_guards (void)
 }
 
 static void
-test_shape_extension_and_valmem (void)
+test_s8_shape_extension_and_valmem (void)
 {
   SETUP;
 
@@ -1940,7 +2150,7 @@ test_shape_extension_and_valmem (void)
 }
 
 static void
-test_shape_return_in_nested_blocks (void)
+test_s8_shape_return_in_nested_blocks (void)
 {
   SETUP;
 
@@ -1964,7 +2174,7 @@ test_shape_return_in_nested_blocks (void)
 }
 
 static void
-test_shape_big_program (void)
+test_s8_shape_big_program (void)
 {
   SETUP;
 
@@ -2000,6 +2210,7 @@ test_shape_big_program (void)
   EXPECT_INT (depth, 10000);
   TEARDOWN;
 }
+#endif /* AST_STAGE >= 8 */
 
 /* ------------------------------------------------------ test isolation --- */
 
@@ -2079,41 +2290,70 @@ int
 main (int argc, char **argv)
 {
   t_init (argc, argv);
-  RUN (test_memory_init_destroy);
-  RUN (test_memory_ownership_tracking);
-  RUN (test_memory_strdup);
-  RUN (test_memory_zeroing_and_alignment);
-  RUN (test_memory_many_nodes);
-  RUN (test_literal_int);
-  RUN (test_literal_double);
-  RUN (test_literal_string);
-  RUN (test_literal_unit_and_bool);
-  RUN (test_var_expr);
-  RUN (test_unary_expr);
-  RUN (test_binary_expr);
-  RUN (test_expr_list);
-  RUN (test_arglists_chain);
-  RUN (test_block);
-  RUN (test_call_expr);
-  RUN (test_member_expr);
-  RUN (test_if_expr);
-  RUN (test_stmt_decl);
-  RUN (test_stmt_assign);
-  RUN (test_stmt_while);
-  RUN (test_stmt_for);
-  RUN (test_stmt_return_and_expr);
-  RUN (test_params);
-  RUN (test_paramlists_chain);
-  RUN (test_func_basic);
-  RUN (test_func_registration);
-  RUN (test_func_param_shapes);
-  RUN (test_semantic_slots_writable);
-  RUN (test_shape_factorial);
-  RUN (test_shape_funexp);
-  RUN (test_shape_paramlists_calls);
-  RUN (test_shape_for_guards);
-  RUN (test_shape_extension_and_valmem);
-  RUN (test_shape_return_in_nested_blocks);
-  RUN (test_shape_big_program);
+#if AST_STAGE >= 1
+  RUN (test_s1_init_destroy);
+  RUN (test_s1_ownership_tracking);
+  RUN (test_s1_strdup);
+#endif
+#if AST_STAGE >= 2
+  RUN (test_s2_ownership_tracking);
+  RUN (test_s2_node_memory);
+  RUN (test_s2_many_nodes);
+  RUN (test_s2_literal_int);
+  RUN (test_s2_literal_double);
+  RUN (test_s2_literal_string);
+  RUN (test_s2_literal_unit_and_bool);
+#endif
+#if AST_STAGE >= 3
+  RUN (test_s3_ownership_tracking);
+  RUN (test_s3_semantic_slots);
+  RUN (test_s3_var_expr);
+  RUN (test_s3_unary_expr);
+  RUN (test_s3_binary_expr);
+  RUN (test_s3_expr_list);
+#endif
+#if AST_STAGE >= 4
+  RUN (test_s4_ownership_tracking);
+  RUN (test_s4_arglist_new);
+  RUN (test_s4_semantic_slots);
+  RUN (test_s4_arglists_chain);
+  RUN (test_s4_call_expr);
+  RUN (test_s4_member_expr);
+#endif
+#if AST_STAGE >= 5
+  RUN (test_s5_ownership_tracking);
+  RUN (test_s5_new_nodes);
+  RUN (test_s5_semantic_slots);
+  RUN (test_s5_block);
+  RUN (test_s5_stmt_decl);
+  RUN (test_s5_stmt_assign);
+  RUN (test_s5_stmt_while);
+  RUN (test_s5_stmt_for);
+  RUN (test_s5_stmt_return_and_expr);
+#endif
+#if AST_STAGE >= 6
+  RUN (test_s6_if_extras);
+  RUN (test_s6_if_expr);
+#endif
+#if AST_STAGE >= 7
+  RUN (test_s7_ownership_tracking);
+  RUN (test_s7_new_objects_zeroed);
+  RUN (test_s7_destroy_with_functions);
+  RUN (test_s7_semantic_slots);
+  RUN (test_s7_params);
+  RUN (test_s7_paramlists_chain);
+  RUN (test_s7_func_basic);
+  RUN (test_s7_func_registration);
+  RUN (test_s7_func_param_shapes);
+#endif
+#if AST_STAGE >= 8
+  RUN (test_s8_shape_factorial);
+  RUN (test_s8_shape_funexp);
+  RUN (test_s8_shape_paramlists_calls);
+  RUN (test_s8_shape_for_guards);
+  RUN (test_s8_shape_extension_and_valmem);
+  RUN (test_s8_shape_return_in_nested_blocks);
+  RUN (test_s8_shape_big_program);
+#endif
   return t_summary ("ast");
 }

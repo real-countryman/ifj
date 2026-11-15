@@ -1,14 +1,21 @@
 /**
  * @file tests/ast/ast_stub.c
- * @brief EMPTY implementation of src/ast/ast.h for the RED phase of TDD.
+ * @brief EMPTY implementation of src/ast/ast.h for the RED check of TDD.
  *
  * `make test-red` links ast-tests.c against this file: it compiles, runs and
  * every group has to FAIL. Used to prove the tests really test something
  * (and that they fail cleanly instead of crashing the whole suite).
+ * Every function sits in the stage (AST_STAGE >= N) it is tested in; it is
+ * also the ready-made "step 1" of a stage: copy the stage's empty bodies into
+ * ast.c together with the declarations in ast.h, and the stage is RED.
  * Keep it in step with ast.h - one empty function per declaration.
  */
-#include "../../src/ast/ast.h"
+#ifndef AST_STAGE
+#define AST_STAGE 8
+#endif
+#include "ast/ast.h"
 
+#if AST_STAGE >= 1
 void ast_init(ast_t *ast) {
   ast->allocs = NULL;
   ast->first_func = NULL;
@@ -20,7 +27,9 @@ char *ast_strdup(ast_t *ast, const char *s) {
   (void)s;
   return NULL;
 }
+#endif
 
+#if AST_STAGE >= 2
 ast_expr_t *ast_int_lit(ast_t *ast, int value) {
   (void)ast;
   (void)value;
@@ -45,6 +54,9 @@ ast_expr_t *ast_bool_lit(ast_t *ast, bool value) {
   (void)value;
   return NULL;
 }
+#endif
+
+#if AST_STAGE >= 3
 ast_expr_t *ast_var(ast_t *ast, const char *name) {
   (void)ast;
   (void)name;
@@ -64,6 +76,9 @@ ast_expr_t *ast_binary(ast_t *ast, ast_binop_t op, ast_expr_t *lhs,
   (void)rhs;
   return NULL;
 }
+#endif
+
+#if AST_STAGE >= 4
 ast_expr_t *ast_call(ast_t *ast, const char *name, ast_arglist_t *arglists) {
   (void)ast;
   (void)name;
@@ -78,6 +93,9 @@ ast_expr_t *ast_member(ast_t *ast, ast_expr_t *receiver, const char *name,
   (void)arglists;
   return NULL;
 }
+#endif
+
+#if AST_STAGE >= 6
 ast_expr_t *ast_if_expr(ast_t *ast, ast_expr_t *cond, ast_block_t *then_blk,
                         ast_block_t *else_blk) {
   (void)ast;
@@ -86,10 +104,16 @@ ast_expr_t *ast_if_expr(ast_t *ast, ast_expr_t *cond, ast_block_t *then_blk,
   (void)else_blk;
   return NULL;
 }
+#endif
+
+#if AST_STAGE >= 3
 void ast_expr_list_append(ast_expr_list_t *list, ast_expr_t *expr) {
   (void)list;
   (void)expr;
 }
+#endif
+
+#if AST_STAGE >= 4
 ast_arglist_t *ast_arglist_new(ast_t *ast) {
   (void)ast;
   return NULL;
@@ -98,7 +122,9 @@ void ast_arglists_append(ast_arglist_t **head, ast_arglist_t *list) {
   (void)head;
   (void)list;
 }
+#endif
 
+#if AST_STAGE >= 5
 ast_block_t *ast_block_new(ast_t *ast) {
   (void)ast;
   return NULL;
@@ -150,7 +176,9 @@ ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr) {
   (void)expr;
   return NULL;
 }
+#endif
 
+#if AST_STAGE >= 7
 ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type) {
   (void)ast;
   (void)name;
@@ -178,3 +206,4 @@ void ast_add_func(ast_t *ast, ast_func_t *func) {
   (void)ast;
   (void)func;
 }
+#endif
