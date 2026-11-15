@@ -159,4 +159,22 @@ typedef struct ast_expr {
   } as;
 } ast_expr_t;
 
+// Block of statements
+typedef struct ast_block {
+  struct ast_stmt *first;
+  struct ast_stmt *last;
+} ast_block_t;
+
+/**
+ * @brief Creates a literal expression, its type is set right away
+ * @param ast Pointer to the tree
+ * @param value Value of the literal
+ * @return Pointer to the new expression
+ */
+ast_expr_t *ast_int_lit(ast_t *ast, int value);
+ast_expr_t *ast_double_lit(ast_t *ast, double value);
+ast_expr_t *ast_string_lit(ast_t *ast, const char *value);
+ast_expr_t *ast_unit_lit(ast_t *ast);
+ast_expr_t *ast_bool_lit(ast_t *ast, bool value);
+
 #endif
