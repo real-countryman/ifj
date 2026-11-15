@@ -774,6 +774,17 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
   reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
 }
 
+static void logical_not_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
+
+  // set !
+  output_token->identifier_type = LITERAL;
+  output_token->token = left_not->token;
+  output_token->type = VAL_BOOLEAN;
+
+  output->token_cnt++;
+}
+
 // todo: refactor, don't pop in advance, cleaner
 static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right) {
   grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
@@ -1371,7 +1382,17 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       {
       // LOGICAL
       case TYPE_NOT: // !E
-        not_pop_and_push_helper(stack, subexpr_type, symbol);
+        grammar_symbol_t *left_not = tmp;
+        grammar_symbol_t *right_e = symbol;
+
+        logical_not_reduction_to_output(output, stack, left_not, right_e);
+
+        tmp = stack_pop(stack);
+        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+          syntax_error("Expression wrong format");
+        }
+
+        push_e(stack, symbol->subexpr_type, symbol->subexpr_size + 1);
         break;
       // LOGICAL BINARY
       case TYPE_AND: // E && E
@@ -1390,7 +1411,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_NEQ: // E != E
         grammar_symbol_t *left_e = stack_pop(stack);
         grammar_symbol_t *op = tmp;
-        grammar_symbol_t *right_e = symbol;
+        right_e = symbol;
 
         if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
           syntax_error("Expression wrong format");
