@@ -22,6 +22,18 @@ static postfix_t *init_postfix_tokens(int init_token_cnt) {
   return postfix_tokens;
 }
 
+static void output_increment_cnt_realloc_tokens(postfix_t *output) {
+  output->token_cnt++;
+
+  if (output->token_cnt == output->token_cap) {
+    symtable_token_t *realloc_ptr;
+    SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
+    output->tokens = realloc_ptr;
+
+    output->token_cap *= 2;
+  }
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -40,35 +52,35 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
     output->tokens[output->token_cnt].type = VAL_INT;
     output->tokens[output->token_cnt].impl_int_conversion = false;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_DOUBLE:
     output->expr_type = VAL_DOUBLE;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_DOUBLE;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_STRING:
     output->expr_type = VAL_STRING;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_STRING;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case KEYWORD_TRUE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case KEYWORD_FALSE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_RPAREN:
     output->expr_type = VAL_UNIT;
@@ -76,7 +88,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
     output->tokens[output->token_cnt].type = VAL_UNIT;
     output->tokens[output->token_cnt].token.type = TYPE_UNIT;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_IDENTIFIER:
     sym_data_t *sd = find_global(symtable, gs->token.att.string);
@@ -93,7 +105,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       output->tokens[output->token_cnt].identifier_type = LITERAL;
       output->tokens[output->token_cnt].type = var_ret_type;
 
-      output->token_cnt++;
+      output_increment_cnt_realloc_tokens(output);
       break;
     case SYM_FUNC:
       val_type_t func_ret_type = sd->details.func.ret_type;
@@ -119,7 +131,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
         cur_brace = cur_brace->next;
       }
 
-      output->token_cnt++;
+      output_increment_cnt_realloc_tokens(output);
       break;
     default:
       break;
@@ -673,7 +685,7 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
 static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *right_e) {
   val_type_t res_type = output->tokens[output->token_cnt].type;
   output->expr_type = res_type;
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
 
   grammar_symbol_t *tmp = stack_pop(stack);
   if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
@@ -734,7 +746,7 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   output_write->type = right_e->subexpr_type;
   output_write->uminus = true;
 
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
   push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
 }
 
@@ -783,7 +795,7 @@ static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t 
   output_token->token = left_not->token;
   output_token->type = VAL_BOOLEAN;
 
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
 }
 
 static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
@@ -799,7 +811,7 @@ static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol
   output_token->token = op->token;
   output_token->type = VAL_BOOLEAN;
 
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
 }
 
 static bool valmem_member(const char* identifier) {
@@ -834,7 +846,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
     output_token->impl_int_conversion = false;    // an outer reduction may set it
     output_token->uminus = false;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     output->expr_type = ext_type;
 
     return ext_type;
@@ -873,7 +885,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
         output_token->type = VAL_INT;
         valmem_type = VAL_INT;
       }
-      output->token_cnt++;
+      output_increment_cnt_realloc_tokens(output);
       output->expr_type = valmem_type;
       return valmem_type;
     }
