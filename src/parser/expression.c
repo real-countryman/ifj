@@ -199,6 +199,7 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
+  case UNKNOWN:
     break;
   
   default:
@@ -211,6 +212,7 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
+  case UNKNOWN:
     break;
   
   default:
@@ -223,7 +225,13 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
     return true;
   } else if ( // int double mix
     (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+
+    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+
+    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE)
   ) {
     return true;
   }
