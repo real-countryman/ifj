@@ -39,9 +39,6 @@
 #define AST_STAGE 8
 #endif
 
-#include "ast/ast.h"
-#include "../scanner/testlib.h"
-
 #include <limits.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -51,6 +48,11 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+/* POSIX stack_t (signal.h) collides with the project stack_t used by symtable.h */
+#define stack_t proj_stack_t
+#include "ast/ast.h"
+#include "../scanner/testlib.h"
 
 #define SETUP                                                                 \
   ast_t ast;                                                                  \
@@ -183,8 +185,8 @@ n_stmts (const ast_block_t *b)
   return n;
 }
 
-static const ast_type_t ALL_TYPES[]
-    = { AST_T_INT, AST_T_DOUBLE, AST_T_STRING, AST_T_UNIT, AST_T_BOOLEAN };
+static const val_type_t ALL_TYPES[]
+    = { VAL_INT, VAL_DOUBLE, VAL_STRING, VAL_UNIT, VAL_BOOLEAN };
 #define ALL_TYPES_CNT (sizeof ALL_TYPES / sizeof ALL_TYPES[0])
 #endif
 
@@ -475,7 +477,7 @@ test_s2_literal_int (void)
       ast_expr_t *e = ast_int_lit (&ast, vals[i]);
       CHECK (e != NULL);
       EXPECT_INT (e->kind, AST_EXPR_INT);
-      EXPECT_INT (e->type, AST_T_INT);
+      EXPECT_INT (e->type, VAL_INT);
       EXPECT_INT (e->as.int_val, vals[i]);
       EXPECT (e->next == NULL);
     }
@@ -493,7 +495,7 @@ test_s2_literal_double (void)
       ast_expr_t *e = ast_double_lit (&ast, vals[i]);
       CHECK (e != NULL);
       EXPECT_INT (e->kind, AST_EXPR_DOUBLE);
-      EXPECT_INT (e->type, AST_T_DOUBLE);
+      EXPECT_INT (e->type, VAL_DOUBLE);
       EXPECT_DBL (e->as.double_val, vals[i]);
       EXPECT (e->next == NULL);
     }
@@ -520,7 +522,7 @@ test_s2_literal_string (void)
       ast_expr_t *e = ast_string_lit (&ast, vals[i]);
       CHECK (e != NULL);
       EXPECT_INT (e->kind, AST_EXPR_STRING);
-      EXPECT_INT (e->type, AST_T_STRING);
+      EXPECT_INT (e->type, VAL_STRING);
       EXPECT_STR (e->as.str_val, vals[i]);
       EXPECT (e->as.str_val != vals[i]);
       EXPECT (e->next == NULL);
@@ -554,21 +556,21 @@ test_s2_literal_unit_and_bool (void)
   ast_expr_t *u = ast_unit_lit (&ast);
   CHECK (u != NULL);
   EXPECT_INT (u->kind, AST_EXPR_UNIT);
-  EXPECT_INT (u->type, AST_T_UNIT);
+  EXPECT_INT (u->type, VAL_UNIT);
   EXPECT (u->next == NULL);
 
   t_begin ("true literal");
   ast_expr_t *t = ast_bool_lit (&ast, true);
   CHECK (t != NULL);
   EXPECT_INT (t->kind, AST_EXPR_BOOL);
-  EXPECT_INT (t->type, AST_T_BOOLEAN);
+  EXPECT_INT (t->type, VAL_BOOLEAN);
   EXPECT (t->as.bool_val);
 
   t_begin ("false literal");
   ast_expr_t *f = ast_bool_lit (&ast, false);
   CHECK (f != NULL);
   EXPECT_INT (f->kind, AST_EXPR_BOOL);
-  EXPECT_INT (f->type, AST_T_BOOLEAN);
+  EXPECT_INT (f->type, VAL_BOOLEAN);
   EXPECT (!f->as.bool_val);
 
   t_begin ("two unit literals are two nodes");
@@ -595,24 +597,25 @@ static void
 test_s3_semantic_slots (void)
 {
   SETUP;
-  int dummy = 0;
 
   t_begin ("expression type can be filled in later");
   ast_expr_t *e = id (&ast, "x");
   CHECK (e != NULL);
-  e->type = AST_T_DOUBLE;
-  EXPECT_INT (e->type, AST_T_DOUBLE);
+  e->type = VAL_DOUBLE;
+  EXPECT_INT (e->type, VAL_DOUBLE);
 
-  t_begin ("var symbol slot");
-  e->as.var.sym = &dummy;
-  EXPECT (e->as.var.sym == &dummy);
+  t_begin ("var id slot");
+  e->as.var.var_id = 7;
+  EXPECT_INT (e->as.var.var_id, 7);
+  t_begin ("int2float flag starts off");
+  EXPECT (!e->int2float);
 
   t_begin ("unary and binary nodes start without a type");
   ast_expr_t *u = ast_unary (&ast, AST_UN_NEG, num (&ast, 1));
   ast_expr_t *b = ast_binary (&ast, AST_BIN_ADD, num (&ast, 1), num (&ast, 2));
   CHECK (u != NULL && b != NULL);
-  EXPECT_INT (u->type, AST_T_UNKNOWN);
-  EXPECT_INT (b->type, AST_T_UNKNOWN);
+  EXPECT_INT (u->type, UNKNOWN);
+  EXPECT_INT (b->type, UNKNOWN);
   TEARDOWN;
 }
 
@@ -629,8 +632,8 @@ test_s3_var_expr (void)
       EXPECT_INT (e->kind, AST_EXPR_VAR);
       EXPECT_STR (e->as.var.name, names[i]);
       EXPECT (e->as.var.name != names[i]);
-      EXPECT_INT (e->type, AST_T_UNKNOWN);
-      EXPECT (e->as.var.sym == NULL);
+      EXPECT_INT (e->type, UNKNOWN);
+      EXPECT_INT (e->as.var.var_id, -1);
       EXPECT (e->next == NULL);
     }
 
@@ -657,7 +660,7 @@ test_s3_unary_expr (void)
       EXPECT_INT (e->kind, AST_EXPR_UNARY);
       EXPECT_INT (e->as.unary.op, ops[i]);
       EXPECT (e->as.unary.operand == operand);
-      EXPECT_INT (e->type, AST_T_UNKNOWN);
+      EXPECT_INT (e->type, UNKNOWN);
       EXPECT (e->next == NULL);
     }
 
@@ -691,7 +694,7 @@ test_s3_binary_expr (void)
       EXPECT_INT (e->as.binary.op, ALL_BINOPS[i]);
       EXPECT (e->as.binary.lhs == l);
       EXPECT (e->as.binary.rhs == r);
-      EXPECT_INT (e->type, AST_T_UNKNOWN);
+      EXPECT_INT (e->type, UNKNOWN);
       EXPECT (e->next == NULL);
     }
 
@@ -835,19 +838,16 @@ static void
 test_s4_semantic_slots (void)
 {
   SETUP;
-  int dummy = 0;
 
-  t_begin ("call symbol slot");
+  t_begin ("call keeps only the name (no symtable pointer)");
   ast_expr_t *c = ast_call (&ast, "f", NULL);
   CHECK (c != NULL);
-  c->as.call.sym = &dummy;
-  EXPECT (c->as.call.sym == &dummy);
+  EXPECT_STR (c->as.call.name, "f");
 
-  t_begin ("member symbol slot");
+  t_begin ("member keeps only the name (no symtable pointer)");
   ast_expr_t *m = ast_member (&ast, id (&ast, "x"), "y", NULL);
   CHECK (m != NULL);
-  m->as.member.sym = &dummy;
-  EXPECT (m->as.member.sym == &dummy);
+  EXPECT_STR (m->as.member.name, "y");
   TEARDOWN;
 }
 
@@ -911,9 +911,8 @@ test_s4_call_expr (void)
   EXPECT_INT (c0->kind, AST_EXPR_CALL);
   EXPECT_STR (c0->as.call.name, "answer");
   EXPECT (c0->as.call.arglists == NULL);
-  EXPECT_INT (c0->type, AST_T_UNKNOWN);
-  EXPECT (c0->as.call.sym == NULL);
-  EXPECT (c0->next == NULL);
+  EXPECT_INT (c0->type, UNKNOWN);
+    EXPECT (c0->next == NULL);
 
   t_begin ("call with an empty list: f()");
   ast_arglist_t *empty = ast_arglist_new (&ast);
@@ -991,9 +990,8 @@ test_s4_member_expr (void)
   EXPECT (m->as.member.receiver == recv);
   EXPECT_STR (m->as.member.name, "length");
   EXPECT (m->as.member.arglists == NULL);
-  EXPECT_INT (m->type, AST_T_UNKNOWN);
-  EXPECT (m->as.member.sym == NULL);
-  EXPECT (m->next == NULL);
+  EXPECT_INT (m->type, UNKNOWN);
+    EXPECT (m->next == NULL);
 
   t_begin ("x.foo() - empty argument list is not the same as none");
   ast_expr_t *m2 = ast_member (&ast, id (&ast, "x"), "foo", ast_arglist_new (&ast));
@@ -1069,7 +1067,7 @@ test_s5_ownership_tracking (void)
   EXPECT_ALLOCS ("a return is one allocation", ast_return (&ast, NULL), 1);
   EXPECT_ALLOCS ("a while loop is one allocation", ast_while (&ast, NULL, NULL), 1);
   EXPECT_ALLOCS ("a declaration is the node plus its name copy",
-                 ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, NULL), 2);
+                 ast_var_decl (&ast, "x", false, UNKNOWN, NULL), 2);
   EXPECT_ALLOCS ("an assignment is the node plus its name copy", ast_assign (&ast, "x", NULL), 2);
   EXPECT_ALLOCS ("a for loop is the node plus its variable name",
                  ast_for (&ast, "i", NULL, NULL, true, NULL, NULL), 2);
@@ -1107,26 +1105,25 @@ static void
 test_s5_semantic_slots (void)
 {
   SETUP;
-  int dummy = 0;
 
-  t_begin ("declaration symbol slot");
-  ast_stmt_t *d = ast_var_decl (&ast, "v", false, AST_T_UNKNOWN, num (&ast, 1));
+  t_begin ("declaration var_id slot");
+  ast_stmt_t *d = ast_var_decl (&ast, "v", false, UNKNOWN, num (&ast, 1));
   CHECK (d != NULL);
-  EXPECT (d->as.decl.sym == NULL);
-  d->as.decl.sym = &dummy;
-  EXPECT (d->as.decl.sym == &dummy);
+  EXPECT_INT (d->as.decl.var_id, -1);
+  d->as.decl.var_id = 3;
+  EXPECT_INT (d->as.decl.var_id, 3);
 
-  t_begin ("assignment symbol slot");
+  t_begin ("assignment var_id slot");
   ast_stmt_t *a = ast_assign (&ast, "v", num (&ast, 1));
   CHECK (a != NULL);
-  a->as.assign.sym = &dummy;
-  EXPECT (a->as.assign.sym == &dummy);
+  a->as.assign.var_id = 4;
+  EXPECT_INT (a->as.assign.var_id, 4);
 
-  t_begin ("for-loop variable symbol slot");
+  t_begin ("for-loop variable var_id slot");
   ast_stmt_t *f = ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, blk_expr (&ast, num (&ast, 0)));
   CHECK (f != NULL);
-  f->as.for_loop.sym = &dummy;
-  EXPECT (f->as.for_loop.sym == &dummy);
+  f->as.for_loop.var_id = 5;
+  EXPECT_INT (f->as.for_loop.var_id, 5);
   TEARDOWN;
 }
 
@@ -1184,7 +1181,7 @@ test_s5_block (void)
 
   t_begin ("blocks can hold every statement kind");
   ast_block_t *mix = ast_block_new (&ast);
-  ast_block_append (mix, ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, num (&ast, 1)));
+  ast_block_append (mix, ast_var_decl (&ast, "x", false, UNKNOWN, num (&ast, 1)));
   ast_block_append (mix, ast_assign (&ast, "x", num (&ast, 2)));
   ast_block_append (mix, ast_while (&ast, ast_bool_lit (&ast, true), ast_block_new (&ast)));
   ast_block_append (mix, ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL, ast_block_new (&ast)));
@@ -1210,18 +1207,18 @@ test_s5_stmt_decl (void)
 
   t_begin ("val x = 5");
   ast_expr_t *init = num (&ast, 5);
-  ast_stmt_t *s = ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, init);
+  ast_stmt_t *s = ast_var_decl (&ast, "x", false, UNKNOWN, init);
   CHECK (s != NULL);
   EXPECT_INT (s->kind, AST_STMT_DECL);
   EXPECT_STR (s->as.decl.name, "x");
   EXPECT (!s->as.decl.is_var);
-  EXPECT_INT (s->as.decl.declared, AST_T_UNKNOWN);
+  EXPECT_INT (s->as.decl.type, UNKNOWN);
   EXPECT (s->as.decl.init == init);
-  EXPECT (s->as.decl.sym == NULL);
+  EXPECT_INT (s->as.decl.var_id, -1);
   EXPECT (s->next == NULL);
 
   t_begin ("var y = 1");
-  ast_stmt_t *v = ast_var_decl (&ast, "y", true, AST_T_UNKNOWN, num (&ast, 1));
+  ast_stmt_t *v = ast_var_decl (&ast, "y", true, UNKNOWN, num (&ast, 1));
   CHECK (v != NULL);
   EXPECT (v->as.decl.is_var);
 
@@ -1230,18 +1227,18 @@ test_s5_stmt_decl (void)
       BEGINF ("declared type #%d is stored", (int)ALL_TYPES[i]);
       ast_stmt_t *t = ast_var_decl (&ast, "t", true, ALL_TYPES[i], num (&ast, 0));
       CHECK (t != NULL);
-      EXPECT_INT (t->as.decl.declared, ALL_TYPES[i]);
+      EXPECT_INT (t->as.decl.type, ALL_TYPES[i]);
     }
 
   t_begin ("name is copied");
   char buf[] = "name";
-  ast_stmt_t *n = ast_var_decl (&ast, buf, false, AST_T_UNKNOWN, num (&ast, 0));
+  ast_stmt_t *n = ast_var_decl (&ast, buf, false, UNKNOWN, num (&ast, 0));
   CHECK (n != NULL);
   buf[0] = 'X';
   EXPECT_STR (n->as.decl.name, "name");
 
   t_begin ("initialiser is a call: val n = readInt()");
-  ast_stmt_t *c = ast_var_decl (&ast, "n", false, AST_T_UNKNOWN, ast_call (&ast, "readInt", ast_arglist_new (&ast)));
+  ast_stmt_t *c = ast_var_decl (&ast, "n", false, UNKNOWN, ast_call (&ast, "readInt", ast_arglist_new (&ast)));
   CHECK (c != NULL);
   EXPECT_INT (c->as.decl.init->kind, AST_EXPR_CALL);
   TEARDOWN;
@@ -1259,7 +1256,7 @@ test_s5_stmt_assign (void)
   EXPECT_INT (s->kind, AST_STMT_ASSIGN);
   EXPECT_STR (s->as.assign.name, "x");
   EXPECT (s->as.assign.value == val);
-  EXPECT (s->as.assign.sym == NULL);
+  EXPECT_INT (s->as.assign.var_id, -1);
   EXPECT (s->next == NULL);
 
   t_begin ("i = i - 1");
@@ -1325,7 +1322,7 @@ test_s5_stmt_for (void)
   EXPECT_INT (s->as.for_loop.guards.cnt, 0);
   EXPECT (s->as.for_loop.guards.first == NULL);
   EXPECT (s->as.for_loop.body == body);
-  EXPECT (s->as.for_loop.sym == NULL);
+  EXPECT_INT (s->as.for_loop.var_id, -1);
   EXPECT (s->next == NULL);
 
   t_begin ("for i <- 0 until limit: not inclusive");
@@ -1433,7 +1430,7 @@ test_s5_stmt_return_and_expr (void)
   t_begin ("unit literal body: ()");
   ast_stmt_t *un = ast_expr_stmt (&ast, ast_unit_lit (&ast));
   CHECK (un != NULL);
-  EXPECT_INT (un->as.expr->type, AST_T_UNIT);
+  EXPECT_INT (un->as.expr->type, VAL_UNIT);
   TEARDOWN;
 }
 #endif /* AST_STAGE >= 5 */
@@ -1452,7 +1449,7 @@ test_s6_if_extras (void)
   t_begin ("if expression starts without a type");
   ast_expr_t *i = ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, num (&ast, 1)), NULL);
   CHECK (i != NULL);
-  EXPECT_INT (i->type, AST_T_UNKNOWN);
+  EXPECT_INT (i->type, UNKNOWN);
 
   t_begin ("if as a statement");
   ast_stmt_t *is = ast_expr_stmt (&ast, ast_if_expr (&ast, ast_bool_lit (&ast, true), blk_expr (&ast, ast_unit_lit (&ast)), NULL));
@@ -1476,7 +1473,7 @@ test_s6_if_expr (void)
   EXPECT (e->as.if_expr.cond == cond);
   EXPECT (e->as.if_expr.then_blk == th);
   EXPECT (e->as.if_expr.else_blk == el);
-  EXPECT_INT (e->type, AST_T_UNKNOWN);
+  EXPECT_INT (e->type, UNKNOWN);
   EXPECT (e->next == NULL);
 
   t_begin ("short if: else block is NULL");
@@ -1513,7 +1510,7 @@ test_s6_if_expr (void)
 
   t_begin ("multi-statement then block");
   ast_block_t *big = ast_block_new (&ast);
-  ast_block_append (big, ast_var_decl (&ast, "t", false, AST_T_UNKNOWN, num (&ast, 1)));
+  ast_block_append (big, ast_var_decl (&ast, "t", false, UNKNOWN, num (&ast, 1)));
   ast_block_append (big, ast_assign (&ast, "x", id (&ast, "t")));
   ast_block_append (big, ast_expr_stmt (&ast, id (&ast, "t")));
   ast_expr_t *m = ast_if_expr (&ast, ast_bool_lit (&ast, true), big, NULL);
@@ -1527,7 +1524,7 @@ test_s6_if_expr (void)
   EXPECT (wrap->as.if_expr.then_blk->first->as.expr == nested);
 
   t_begin ("if as the initialiser of a val");
-  ast_stmt_t *d = ast_var_decl (&ast, "abs", false, AST_T_UNKNOWN, ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, num (&ast, 2))));
+  ast_stmt_t *d = ast_var_decl (&ast, "abs", false, UNKNOWN, ast_if_expr (&ast, id (&ast, "c"), blk_expr (&ast, num (&ast, 1)), blk_expr (&ast, num (&ast, 2))));
   CHECK (d != NULL);
   EXPECT_INT (d->as.decl.init->kind, AST_EXPR_IF);
 
@@ -1547,7 +1544,7 @@ static void
 test_s7_ownership_tracking (void)
 {
   SETUP;
-  EXPECT_ALLOCS ("a parameter is the node plus its name copy", ast_param_new (&ast, "p", AST_T_INT), 2);
+  EXPECT_ALLOCS ("a parameter is the node plus its name copy", ast_param_new (&ast, "p", VAL_INT), 2);
   EXPECT_ALLOCS ("a parameter list is one allocation", ast_paramlist_new (&ast), 1);
   EXPECT_ALLOCS ("a function is the node plus its name copy", ast_func_new (&ast, "f"), 2);
   TEARDOWN;
@@ -1571,8 +1568,7 @@ test_s7_new_objects_zeroed (void)
   CHECK (f != NULL);
   EXPECT (f->receiver == NULL);
   EXPECT (f->param_lists == NULL);
-  EXPECT_INT (f->ret_type, AST_T_UNKNOWN);
-  EXPECT (!f->ret_declared);
+  EXPECT_INT (f->ret_type, UNKNOWN);
   EXPECT (!f->is_main);
   EXPECT (f->body == NULL);
   EXPECT (f->next == NULL);
@@ -1601,9 +1597,8 @@ test_s7_semantic_slots (void)
   t_begin ("function return type can be inferred later");
   ast_func_t *fn = mkfunc (&ast, "g");
   CHECK (fn != NULL);
-  fn->ret_type = AST_T_STRING;
-  EXPECT_INT (fn->ret_type, AST_T_STRING);
-  EXPECT (!fn->ret_declared);
+  fn->ret_type = VAL_STRING;
+  EXPECT_INT (fn->ret_type, VAL_STRING);
   TEARDOWN;
 }
 
@@ -1624,7 +1619,7 @@ test_s7_params (void)
 
   t_begin ("name is copied");
   char buf[] = "abc";
-  ast_param_t *c = ast_param_new (&ast, buf, AST_T_INT);
+  ast_param_t *c = ast_param_new (&ast, buf, VAL_INT);
   CHECK (c != NULL);
   buf[0] = 'Z';
   EXPECT_STR (c->name, "abc");
@@ -1638,15 +1633,15 @@ test_s7_params (void)
   EXPECT (l->next == NULL);
 
   t_begin ("append one parameter");
-  ast_param_t *a = ast_param_new (&ast, "a", AST_T_INT);
+  ast_param_t *a = ast_param_new (&ast, "a", VAL_INT);
   ast_paramlist_append (l, a);
   EXPECT (l->first == a);
   EXPECT (l->last == a);
   EXPECT_INT (l->cnt, 1);
 
   t_begin ("append two more, order kept");
-  ast_param_t *b = ast_param_new (&ast, "b", AST_T_DOUBLE);
-  ast_param_t *d = ast_param_new (&ast, "d", AST_T_STRING);
+  ast_param_t *b = ast_param_new (&ast, "b", VAL_DOUBLE);
+  ast_param_t *d = ast_param_new (&ast, "d", VAL_STRING);
   ast_paramlist_append (l, b);
   ast_paramlist_append (l, d);
   EXPECT_INT (l->cnt, 3);
@@ -1658,7 +1653,7 @@ test_s7_params (void)
   EXPECT_INT (n_params (l->first), 3);
 
   t_begin ("stale next pointer is cleared");
-  ast_param_t *e = ast_param_new (&ast, "e", AST_T_INT);
+  ast_param_t *e = ast_param_new (&ast, "e", VAL_INT);
   e->next = a;
   ast_paramlist_append (l, e);
   EXPECT (e->next == NULL);
@@ -1670,7 +1665,7 @@ test_s7_params (void)
     {
       char nm[16];
       snprintf (nm, sizeof nm, "p%d", i);
-      ast_paramlist_append (big, ast_param_new (&ast, nm, AST_T_INT));
+      ast_paramlist_append (big, ast_param_new (&ast, nm, VAL_INT));
     }
   EXPECT_INT (big->cnt, 50);
   EXPECT_STR (big->first->name, "p0");
@@ -1678,7 +1673,7 @@ test_s7_params (void)
 
   t_begin ("two parameter lists are independent");
   ast_paramlist_t *other = ast_paramlist_new (&ast);
-  ast_paramlist_append (other, ast_param_new (&ast, "z", AST_T_INT));
+  ast_paramlist_append (other, ast_param_new (&ast, "z", VAL_INT));
   EXPECT_INT (other->cnt, 1);
   EXPECT_INT (l->cnt, 4);
   TEARDOWN;
@@ -1711,10 +1706,10 @@ test_s7_paramlists_chain (void)
   t_begin ("an empty list in the middle: f(a: Int)()(b: Int)");
   ast_paramlist_t *h = NULL;
   ast_paramlist_t *l1 = ast_paramlist_new (&ast);
-  ast_paramlist_append (l1, ast_param_new (&ast, "a", AST_T_INT));
+  ast_paramlist_append (l1, ast_param_new (&ast, "a", VAL_INT));
   ast_paramlist_t *l2 = ast_paramlist_new (&ast);
   ast_paramlist_t *l3 = ast_paramlist_new (&ast);
-  ast_paramlist_append (l3, ast_param_new (&ast, "b", AST_T_INT));
+  ast_paramlist_append (l3, ast_param_new (&ast, "b", VAL_INT));
   ast_paramlists_append (&h, l1);
   ast_paramlists_append (&h, l2);
   ast_paramlists_append (&h, l3);
@@ -1741,8 +1736,7 @@ test_s7_func_basic (void)
   EXPECT_STR (f->name, "foo");
   EXPECT (f->receiver == NULL);
   EXPECT (f->param_lists == NULL);
-  EXPECT_INT (f->ret_type, AST_T_UNKNOWN);
-  EXPECT (!f->ret_declared);
+  EXPECT_INT (f->ret_type, UNKNOWN);
   EXPECT (!f->is_main);
   EXPECT (f->body == NULL);
   EXPECT (f->next == NULL);
@@ -1759,12 +1753,10 @@ test_s7_func_basic (void)
 
   t_begin ("the parser can fill in every public field");
   f->is_main = true;
-  f->ret_declared = true;
-  f->ret_type = AST_T_UNIT;
+  f->ret_type = VAL_UNIT;
   f->body = ast_block_new (&ast);
   EXPECT (f->is_main);
-  EXPECT (f->ret_declared);
-  EXPECT_INT (f->ret_type, AST_T_UNIT);
+  EXPECT_INT (f->ret_type, VAL_UNIT);
   EXPECT (f->body != NULL);
   TEARDOWN;
 }
@@ -1855,7 +1847,7 @@ test_s7_func_param_shapes (void)
   for (int i = 0; i < 3; i++)
     {
       ast_paramlist_t *l = ast_paramlist_new (&ast);
-      ast_paramlist_append (l, ast_param_new (&ast, names[i], AST_T_INT));
+      ast_paramlist_append (l, ast_param_new (&ast, names[i], VAL_INT));
       ast_paramlists_append (&add->param_lists, l);
     }
   EXPECT_INT (n_paramlists (add->param_lists), 3);
@@ -1868,7 +1860,7 @@ test_s7_func_param_shapes (void)
   CHECK (off != NULL);
   ast_paramlists_append (&off->param_lists, ast_paramlist_new (&ast));
   ast_paramlist_t *vl = ast_paramlist_new (&ast);
-  ast_paramlist_append (vl, ast_param_new (&ast, "value", AST_T_INT));
+  ast_paramlist_append (vl, ast_param_new (&ast, "value", VAL_INT));
   ast_paramlists_append (&off->param_lists, vl);
   EXPECT_INT (off->param_lists->cnt, 0);
   EXPECT_INT (off->param_lists->next->cnt, 1);
@@ -1877,26 +1869,26 @@ test_s7_func_param_shapes (void)
   ast_func_t *m = mkfunc (&ast, "m");
   CHECK (m != NULL);
   ast_paramlist_t *ml = ast_paramlist_new (&ast);
-  ast_paramlist_append (ml, ast_param_new (&ast, "a", AST_T_INT));
-  ast_paramlist_append (ml, ast_param_new (&ast, "b", AST_T_DOUBLE));
-  ast_paramlist_append (ml, ast_param_new (&ast, "c", AST_T_STRING));
+  ast_paramlist_append (ml, ast_param_new (&ast, "a", VAL_INT));
+  ast_paramlist_append (ml, ast_param_new (&ast, "b", VAL_DOUBLE));
+  ast_paramlist_append (ml, ast_param_new (&ast, "c", VAL_STRING));
   ast_paramlists_append (&m->param_lists, ml);
   EXPECT_INT (ml->cnt, 3);
-  EXPECT_INT (m->param_lists->first->next->type, AST_T_DOUBLE);
+  EXPECT_INT (m->param_lists->first->next->type, VAL_DOUBLE);
 
   t_begin ("extension method receiver");
   ast_func_t *tw = mkfunc (&ast, "twice");
   CHECK (tw != NULL);
-  tw->receiver = ast_param_new (&ast, "value", AST_T_INT);
+  tw->receiver = ast_param_new (&ast, "value", VAL_INT);
   CHECK (tw->receiver != NULL);
   EXPECT_STR (tw->receiver->name, "value");
-  EXPECT_INT (tw->receiver->type, AST_T_INT);
+  EXPECT_INT (tw->receiver->type, VAL_INT);
   EXPECT (tw->param_lists == NULL);
 
   t_begin ("two extension methods with the same receiver");
   ast_func_t *pl = mkfunc (&ast, "plus");
   CHECK (pl != NULL);
-  pl->receiver = ast_param_new (&ast, "value", AST_T_INT);
+  pl->receiver = ast_param_new (&ast, "value", VAL_INT);
   EXPECT (pl->receiver != tw->receiver);
   EXPECT_INT (n_funcs (&ast), 7);
   TEARDOWN;
@@ -1914,13 +1906,12 @@ test_s8_shape_factorial (void)
   ast_func_t *f = mkfunc (&ast, "factorial");
   CHECK (f != NULL);
   ast_paramlist_t *pl = ast_paramlist_new (&ast);
-  ast_paramlist_append (pl, ast_param_new (&ast, "n", AST_T_INT));
+  ast_paramlist_append (pl, ast_param_new (&ast, "n", VAL_INT));
   ast_paramlists_append (&f->param_lists, pl);
-  f->ret_type = AST_T_INT;
-  f->ret_declared = true;
+  f->ret_type = VAL_INT;
   f->body = ast_block_new (&ast);
-  ast_block_append (f->body, ast_var_decl (&ast, "result", true, AST_T_UNKNOWN, num (&ast, 1)));
-  ast_block_append (f->body, ast_var_decl (&ast, "i", true, AST_T_INT, id (&ast, "n")));
+  ast_block_append (f->body, ast_var_decl (&ast, "result", true, UNKNOWN, num (&ast, 1)));
+  ast_block_append (f->body, ast_var_decl (&ast, "i", true, VAL_INT, id (&ast, "n")));
   ast_block_t *loop = ast_block_new (&ast);
   ast_block_append (loop, ast_assign (&ast, "result", ast_binary (&ast, AST_BIN_MUL, id (&ast, "result"), id (&ast, "i"))));
   ast_block_append (loop, ast_assign (&ast, "i", ast_binary (&ast, AST_BIN_SUB, id (&ast, "i"), num (&ast, 1))));
@@ -1929,8 +1920,7 @@ test_s8_shape_factorial (void)
 
   t_begin ("header");
   EXPECT_STR (f->name, "factorial");
-  EXPECT_INT (f->ret_type, AST_T_INT);
-  EXPECT (f->ret_declared);
+  EXPECT_INT (f->ret_type, VAL_INT);
   EXPECT (!f->is_main);
   EXPECT_INT (n_paramlists (f->param_lists), 1);
   EXPECT_INT (f->param_lists->cnt, 1);
@@ -1951,9 +1941,9 @@ test_s8_shape_factorial (void)
   t_begin ("declarations");
   EXPECT_STR (s0->as.decl.name, "result");
   EXPECT (s0->as.decl.is_var);
-  EXPECT_INT (s0->as.decl.declared, AST_T_UNKNOWN);
+  EXPECT_INT (s0->as.decl.type, UNKNOWN);
   EXPECT_STR (s1->as.decl.name, "i");
-  EXPECT_INT (s1->as.decl.declared, AST_T_INT);
+  EXPECT_INT (s1->as.decl.type, VAL_INT);
 
   t_begin ("while condition i > 1");
   const ast_expr_t *cond = s2->as.while_loop.cond;
@@ -1986,7 +1976,7 @@ test_s8_shape_funexp (void)
   ast_expr_t *plus = ast_binary (&ast, AST_BIN_ADD, rd, num (&ast, 1));
   ast_expr_t *fc = ast_call (&ast, "factorial", args (&ast, 1, plus));
   ast_expr_t *mul = ast_binary (&ast, AST_BIN_MUL, num (&ast, 2), fc);
-  ast_stmt_t *d = ast_var_decl (&ast, "result", false, AST_T_UNKNOWN, mul);
+  ast_stmt_t *d = ast_var_decl (&ast, "result", false, UNKNOWN, mul);
   CHECK (d != NULL);
   const ast_expr_t *init = d->as.decl.init;
   EXPECT_INT (init->kind, AST_EXPR_BINARY);
@@ -2025,12 +2015,12 @@ test_s8_shape_paramlists_calls (void)
   SETUP;
 
   t_begin ("val x = answer   (no parentheses)");
-  ast_stmt_t *x = ast_var_decl (&ast, "x", false, AST_T_UNKNOWN, ast_call (&ast, "answer", NULL));
+  ast_stmt_t *x = ast_var_decl (&ast, "x", false, UNKNOWN, ast_call (&ast, "answer", NULL));
   CHECK (x != NULL);
   EXPECT (x->as.decl.init->as.call.arglists == NULL);
 
   t_begin ("val y = answerWithParens()");
-  ast_stmt_t *y = ast_var_decl (&ast, "y", false, AST_T_UNKNOWN, ast_call (&ast, "answerWithParens", ast_arglist_new (&ast)));
+  ast_stmt_t *y = ast_var_decl (&ast, "y", false, UNKNOWN, ast_call (&ast, "answerWithParens", ast_arglist_new (&ast)));
   CHECK (y != NULL);
   CHECK (y->as.decl.init->as.call.arglists != NULL);
 
@@ -2039,7 +2029,7 @@ test_s8_shape_paramlists_calls (void)
   ast_arglists_append (&chain, args (&ast, 1, id (&ast, "x")));
   ast_arglists_append (&chain, args (&ast, 1, id (&ast, "y")));
   ast_arglists_append (&chain, args (&ast, 1, num (&ast, 1)));
-  ast_stmt_t *sum = ast_var_decl (&ast, "sum", false, AST_T_UNKNOWN, ast_call (&ast, "add", chain));
+  ast_stmt_t *sum = ast_var_decl (&ast, "sum", false, UNKNOWN, ast_call (&ast, "add", chain));
   CHECK (sum != NULL);
   const ast_arglist_t *l = sum->as.decl.init->as.call.arglists;
   CHECK (n_arglists (l) == 3);
@@ -2051,7 +2041,7 @@ test_s8_shape_paramlists_calls (void)
   ast_arglist_t *oc = NULL;
   ast_arglists_append (&oc, ast_arglist_new (&ast));
   ast_arglists_append (&oc, args (&ast, 1, id (&ast, "sum")));
-  ast_stmt_t *r = ast_var_decl (&ast, "result", false, AST_T_UNKNOWN, ast_call (&ast, "offset", oc));
+  ast_stmt_t *r = ast_var_decl (&ast, "result", false, UNKNOWN, ast_call (&ast, "offset", oc));
   CHECK (r != NULL);
   EXPECT_INT (r->as.decl.init->as.call.arglists->args.cnt, 0);
   EXPECT_INT (r->as.decl.init->as.call.arglists->next->args.cnt, 1);
@@ -2106,9 +2096,8 @@ test_s8_shape_extension_and_valmem (void)
   t_begin ("extension (value: Int) def twice: Int = value * 2");
   ast_func_t *tw = mkfunc (&ast, "twice");
   CHECK (tw != NULL);
-  tw->receiver = ast_param_new (&ast, "value", AST_T_INT);
-  tw->ret_type = AST_T_INT;
-  tw->ret_declared = true;
+  tw->receiver = ast_param_new (&ast, "value", VAL_INT);
+  tw->ret_type = VAL_INT;
   tw->body = blk_expr (&ast, ast_binary (&ast, AST_BIN_MUL, id (&ast, "value"), num (&ast, 2)));
   EXPECT (tw->param_lists == NULL);
   EXPECT_INT (n_stmts (tw->body), 1);
@@ -2116,7 +2105,7 @@ test_s8_shape_extension_and_valmem (void)
   t_begin ("def foo(): String = \"foo\" + value.toString");
   ast_func_t *foo = mkfunc (&ast, "foo");
   CHECK (foo != NULL);
-  foo->receiver = ast_param_new (&ast, "value", AST_T_INT);
+  foo->receiver = ast_param_new (&ast, "value", VAL_INT);
   ast_paramlists_append (&foo->param_lists, ast_paramlist_new (&ast));
   foo->body = blk_expr (&ast, ast_binary (&ast, AST_BIN_ADD, ast_string_lit (&ast, "foo"), ast_member (&ast, id (&ast, "value"), "toString", NULL)));
   EXPECT (foo->param_lists != NULL);
@@ -2141,7 +2130,7 @@ test_s8_shape_extension_and_valmem (void)
   t_begin ("number.floor.toInt in a declaration");
   ast_expr_t *fl = ast_member (&ast, id (&ast, "number"), "floor", NULL);
   ast_expr_t *ti = ast_member (&ast, fl, "toInt", NULL);
-  ast_stmt_t *d = ast_var_decl (&ast, "n", false, AST_T_UNKNOWN, ti);
+  ast_stmt_t *d = ast_var_decl (&ast, "n", false, UNKNOWN, ti);
   CHECK (d != NULL);
   EXPECT_STR (d->as.decl.init->as.member.name, "toInt");
   EXPECT_STR (d->as.decl.init->as.member.receiver->as.member.name, "floor");
@@ -2165,8 +2154,7 @@ test_s8_shape_return_in_nested_blocks (void)
   t_begin ("bare return in a Unit function");
   ast_func_t *f = mkfunc (&ast, "u");
   CHECK (f != NULL);
-  f->ret_type = AST_T_UNIT;
-  f->ret_declared = true;
+  f->ret_type = VAL_UNIT;
   f->body = blk1 (&ast, ast_return (&ast, NULL));
   EXPECT (f->body->first->as.expr == NULL);
   TEARDOWN;

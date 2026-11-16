@@ -13,6 +13,8 @@
 #ifndef AST_STAGE
 #define AST_STAGE 8
 #endif
+#include <signal.h>
+#define stack_t proj_stack_t
 #include "ast/ast.h"
 
 #if AST_STAGE >= 1
@@ -134,7 +136,7 @@ void ast_block_append(ast_block_t *block, ast_stmt_t *stmt) {
   (void)stmt;
 }
 ast_stmt_t *ast_var_decl(ast_t *ast, const char *name, bool is_var,
-                         ast_type_t declared, ast_expr_t *init) {
+                         val_type_t declared, ast_expr_t *init) {
   (void)ast;
   (void)name;
   (void)is_var;
@@ -179,7 +181,7 @@ ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr) {
 #endif
 
 #if AST_STAGE >= 7
-ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type) {
+ast_param_t *ast_param_new(ast_t *ast, const char *name, val_type_t type) {
   (void)ast;
   (void)name;
   (void)type;

@@ -28,7 +28,7 @@
 
 CC = gcc
 SRC ?= ../../src
-CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -g -O0 -I. -I$(SRC)
+CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -O0 -I. -I$(SRC)
 
 ifdef SAN
 CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
@@ -39,7 +39,7 @@ STAGE_LIST = 1:memory 2:literals 3:operators 4:calls 5:statements 6:if 7:functio
 
 AST_SRCS = $(SRC)/ast/ast.c $(SRC)/global_utils/allocator/allocator.c
 TEST_HDRS = ../scanner/testlib.h
-PROJ_HDRS = $(wildcard $(SRC)/ast/*.h $(SRC)/global_utils/*.h $(SRC)/global_utils/allocator/*.h) $(SRC)/error.h
+PROJ_HDRS = $(wildcard $(SRC)/ast/*.h $(SRC)/parser/*.h $(SRC)/symtable/*.h $(SRC)/global_utils/*.h $(SRC)/global_utils/allocator/*.h) $(SRC)/error.h
 BUILD = build
 TDD_DIR = $(BUILD)/tdd
 
