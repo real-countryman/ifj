@@ -174,9 +174,7 @@ static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output) {
     output->tokens[output->token_cnt++] = tokens_postfix->tokens[i];
   }
 
-  if (tokens_postfix->expr_type != UNKNOWN) {
-    output->expr_type = tokens_postfix->expr_type;
-  }
+  output->expr_type = tokens_postfix->expr_type;
 }
 
 // ---- types / semantic checks ----
