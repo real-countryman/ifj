@@ -70,6 +70,7 @@ static bool types_neq(val_type_t type_1, val_type_t type_2);
 static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
 static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
 static bool arg_type_ok(val_type_t param, val_type_t arg);
+static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier);
 static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list);
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
 
