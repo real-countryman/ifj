@@ -850,17 +850,22 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
     exit(SEM_ERR_UNDEF);
   }
 
+  // TODO: semantic check
+
+  // write to output
+  // arguments are already in output -> recursion of expressions
+  val_type_t ext_type = sd->details.func.ret_type;
+
+  output_token->token = dot_id->token;          // member name, e.g. "twice"
   output_token->identifier_type = EXTKW;
-  output_token->type = sd->details.func.ret_type;
-  output_token->token = dot_id->token;
+  output_token->type = ext_type;
+  output_token->impl_int_conversion = false;    // an outer reduction may set it
+  output_token->uminus = false;
 
-  if (sd->details.func.parameterless | sd->details.func.param_count == 0) {
-    output->expr_type = sd->details.func.ret_type;
-    output->token_cnt++;
+  output->token_cnt++;
+  output->expr_type = ext_type;
 
-    return output->expr_type;
-  }
-  return output->expr_type;
+  return ext_type;
 }
 
 
