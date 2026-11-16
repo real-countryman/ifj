@@ -246,8 +246,28 @@ static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *su
   if (e1_type == e2_type) {
     return true;
   } else if (
+    // ipl. int conversion
     (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+
+    // comparisons with UNKNOWN
+    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+
+    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+
+    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_STRING) ||
+
+    (e1_type == VAL_BOOLEAN && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_BOOLEAN) ||
+
+    (e1_type == VAL_UNIT && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_UNIT) ||
+
+    (e1_type == UNKNOWN && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == UNKNOWN)
   ) {
     return true;
   }
