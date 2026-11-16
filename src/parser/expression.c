@@ -796,6 +796,12 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
 }
 
 static void logical_not_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+  // semantic check
+  if (right_e->subexpr_type == VAL_INT || right_e->subexpr_type == VAL_STRING) {
+    fprintf(stderr, "Expression wrong format\n");
+    exit(SEM_ERR_COMP);
+  }
+
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
   // set !
