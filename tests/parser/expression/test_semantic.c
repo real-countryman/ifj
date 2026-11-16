@@ -38,7 +38,7 @@
  *     (PARAMLISTS), receiver_type (EXTKW), VAL_ANY parameters (print, toStr)
  *
  * Error codes (Specifikace, section 6 / error.h):
- *   3 SEM_ERR_UNDEF  undefined variable, function or method
+ *   3 SEM_ERR_UNDEF  calling a variable (undefined names: see below)
  *   5 SEM_ERR_ARGS   wrong number / type of arguments, wrong number of
  *                    argument lists (PARAMLISTS)
  *   6 SEM_ERR_COMP   type mismatch of operands
@@ -48,13 +48,31 @@
  *   - an Int argument for a Double parameter is widened (Int->Double is the
  *     only implicit conversion and applies wherever Double is expected);
  *     a VAL_ANY parameter takes any type without conversion
- *   - a built-in member on a wrong receiver type ("abc".toInt) is error 6,
- *     a member name that is neither built-in nor an extension is error 3
  *   - calling a variable (x(1)) is error 3: there is no such function
  *   - a function with a parameter list used without one (readInt) and a
  *     parameterless function / method called with one (answer(), x.twice())
  *     are error 5, like a wrong number of argument lists in PARAMLISTS
- *   - member receivers are not converted: Int.floor is error 6
+ *   - member receivers are not converted
+ *
+ * Forward references (spec 2.3, 5.9, 5.10): a failed lookup is NOT an
+ * error here. Functions may be called before their definition, extension
+ * methods are visible regardless of order, and a parameterless function
+ * is called by its bare name. So:
+ *   - an undefined name (with or without argument lists) is a FUNC item of
+ *     type UNKNOWN; its arguments are emitted but not checked/converted
+ *   - an undefined member - also a built-in member name on a receiver type
+ *     without it ("abc".toInt, x.floor on Int) or with an argument list
+ *     (s.length()) - is an EXTKW item of type UNKNOWN
+ *   - the parser reports error 3 at the end for names that stay undefined
+ * UNKNOWN in operators (ASSUMED, permissive):
+ *   - + - * / and unary minus give UNKNOWN; < <= > >= == != && || ! give
+ *     Boolean; no conversion flag is set next to an UNKNOWN operand
+ *   - still error 6: arithmetic / ordering with a Boolean or Unit operand,
+ *     && / || with a known non-Boolean operand
+ *   - a known function / method accepts an UNKNOWN argument (the count and
+ *     the other arguments are still checked)
+ *   - toString of an UNKNOWN receiver is VALMEM String, any other member
+ *     of it is EXTKW UNKNOWN
  *
  * Not covered: ALGEBDT, LISTS, INTERPOLATEDS, LAMBDAS (not implemented).
  * CONTROL needs no new expression syntax: the tests check that expressions
@@ -1026,30 +1044,173 @@ START_TEST(end_range_word_not_looked_up) {
 END_TEST
 
 /* ================================================================== */
-/* errors: 3 undefined                                                 */
+/* forward references: a failed symtable lookup is NOT an error        */
+/*                                                                     */
+/* Spec 2.3: a function may be called before its definition.           */
+/* Spec 5.9: an extension method is visible regardless of the order.   */
+/* Spec 5.10: a parameterless function is called by its bare name, so  */
+/*   a bare undefined name may be such a forward call.                 */
+/* -> the item is emitted with type UNKNOWN (FUNC for a name, EXTKW for */
+/*    a member); the parser reports error 3 at the end if nothing of   */
+/*    that name was defined.                                           */
 /* ================================================================== */
 
-ERR(undef_var, NOSYMS, (ID("x")))
-ERR(undef_var_in_expr, V("y", VAL_INT), (ID("y"), ADD, ID("x")))
-ERR(undef_var_in_parens, NOSYMS, (LP, N(1), ADD, ID("x"), RP))
-ERR(undef_func, NOSYMS, (ID("foo"), LP, RP))
-ERR(undef_func_in_arg, F("f", VAL_INT, 1, VAL_INT),
-    (ID("f"), LP, ID("nope"), RP))
-/* ASSUMED: calling a variable */
+/* bare undefined name: assumed a parameterless function defined later */
+OK(undef_var, NOSYMS, (ID("x")), (CALL("x", UNKNOWN)), UNKNOWN)
+/* y + x  ->  y x() +   (UNKNOWN operand: UNKNOWN result, no conversion) */
+OK(undef_var_in_expr, V("y", VAL_INT), (ID("y"), ADD, ID("x")),
+   (VAR("y", VAL_INT), CALL("x", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+OK(undef_var_in_parens, NOSYMS, (LP, N(1), ADD, ID("x"), RP),
+   (I(1), CALL("x", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+OK(undef_func, NOSYMS, (ID("foo"), LP, RP), (CALL("foo", UNKNOWN)), UNKNOWN)
+/* a known function accepts an UNKNOWN argument: f(nope) with f(Int) */
+OK(undef_func_in_arg, F("f", VAL_INT, 1, VAL_INT),
+   (ID("f"), LP, ID("nope"), RP),
+   (CALL("nope", UNKNOWN), CALL("f", VAL_INT)), VAL_INT)
+/* ASSUMED: calling a VARIABLE is still error 3 - the name is found, and it
+ * is not a function */
 ERR(undef_call_of_var, V("x", VAL_INT), (ID("x"), LP, N(1), RP))
 /* FUNEXP */
-ERR(undef_func_in_expr, NOSYMS, (N(1), ADD, ID("foo"), LP, RP))
-/* VALMEM (ASSUMED): neither a built-in member nor an extension method */
-ERR(undef_member, V("s", VAL_STRING), (ID("s"), DOT, ID("size")))
+OK(undef_func_in_expr, NOSYMS, (N(1), ADD, ID("foo"), LP, RP),
+   (I(1), CALL("foo", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* VALMEM: not a built-in member -> a forward extension method */
+OK(undef_member, V("s", VAL_STRING), (ID("s"), DOT, ID("size")),
+   (VAR("s", VAL_STRING), EXT("size", UNKNOWN)), UNKNOWN)
 /* EXTKW */
-ERR(undef_ext_method, EXT_INT, (ID("x"), DOT, ID("nope")))
-ERR(undef_ext_with_args, EXT_INT, (ID("x"), DOT, ID("nope"), LP, N(1), RP))
-/* the method exists only for String, not for Int */
-ERR(undef_ext_wrong_receiver,
-    (X0(VAL_STRING, "shout", VAL_STRING), V("x", VAL_INT)),
-    (ID("x"), DOT, ID("shout")))
-/* extension methods are called only with the member syntax */
-ERR(undef_ext_called_as_function, EXT_INT, (ID("twice"), LP, ID("x"), RP))
+OK(undef_ext_method, EXT_INT, (ID("x"), DOT, ID("nope")),
+   (VAR("x", VAL_INT), EXT("nope", UNKNOWN)), UNKNOWN)
+OK(undef_ext_with_args, EXT_INT, (ID("x"), DOT, ID("nope"), LP, N(1), RP),
+   (VAR("x", VAL_INT), I(1), EXT("nope", UNKNOWN)), UNKNOWN)
+/* the method is known only for String; Int.shout may still come later */
+OK(undef_ext_wrong_receiver,
+   (X0(VAL_STRING, "shout", VAL_STRING), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("shout")), (VAR("x", VAL_INT), EXT("shout", UNKNOWN)),
+   UNKNOWN)
+/* an extension method is not a function: twice(x) is a forward call of a
+ * FUNCTION named twice (the parser reports 3 if none is defined) */
+OK(undef_ext_called_as_function, EXT_INT, (ID("twice"), LP, ID("x"), RP),
+   (VAR("x", VAL_INT), CALL("twice", UNKNOWN)), UNKNOWN)
+
+/* --- forward calls: arguments ------------------------------------- */
+
+/* arguments of a forward call are emitted, but not checked or converted:
+ * foo(1, x, 2.5)  ->  1 x 2.5 foo() */
+OK(fwd_call_args_unconverted, V("x", VAL_INT),
+   (ID("foo"), LP, N(1), COMMA, ID("x"), COMMA, D(2.5), RP),
+   (I(1), VAR("x", VAL_INT), DB(2.5), CALL("foo", UNKNOWN)), UNKNOWN)
+/* FUNEXP: foo(1 + 2)  ->  1 2 + foo() */
+OK(fwd_call_expr_arg, NOSYMS, (ID("foo"), LP, N(1), ADD, N(2), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), CALL("foo", UNKNOWN)), UNKNOWN)
+/* PARAMLISTS: foo(1)(2)  ->  1 2 foo() */
+OK(fwd_call_two_lists, NOSYMS, (ID("foo"), LP, N(1), RP, LP, N(2), RP),
+   (I(1), I(2), CALL("foo", UNKNOWN)), UNKNOWN)
+/* a forward call as an argument of another forward call */
+OK(fwd_call_nested, NOSYMS, (ID("foo"), LP, ID("bar"), LP, RP, RP),
+   (CALL("bar", UNKNOWN), CALL("foo", UNKNOWN)), UNKNOWN)
+/* an UNKNOWN argument is not converted, the others still are:
+ * f(foo(), 1) with f(Double, Double)  ->  foo() 1^D f() */
+OK(fwd_known_func_mixed_args, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+   (ID("f"), LP, ID("foo"), LP, RP, COMMA, N(1), RP),
+   (CALL("foo", UNKNOWN), cv(I(1)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* EXTKW: forward method arguments are not converted: x.nope(1, 2.5) */
+OK(fwd_ext_args_unconverted, V("x", VAL_INT),
+   (ID("x"), DOT, ID("nope"), LP, N(1), COMMA, D(2.5), RP),
+   (VAR("x", VAL_INT), I(1), DB(2.5), EXT("nope", UNKNOWN)), UNKNOWN)
+/* a known extension method accepts an UNKNOWN argument:
+ * x.scale(foo())  ->  x foo() ~scale */
+OK(fwd_known_ext_unknown_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("foo"), LP, RP, RP),
+   (VAR("x", VAL_INT), CALL("foo", UNKNOWN), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- UNKNOWN in operators (permissive) ----------------------------- */
+/*   + - * / and unary minus -> UNKNOWN; comparisons, && || ! -> Boolean; */
+/*   no conversion flag next to an UNKNOWN operand                        */
+
+/* foo() + 1.5  ->  foo() 1.5 +   (no ^D anywhere) */
+OK(fwd_plus_double, NOSYMS, (ID("foo"), LP, RP, ADD, D(1.5)),
+   (CALL("foo", UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* x * foo() with x: Int  ->  x foo() *   (x not converted) */
+OK(fwd_int_times_unknown, V("x", VAL_INT), (ID("x"), MUL, ID("foo"), LP, RP),
+   (VAR("x", VAL_INT), CALL("foo", UNKNOWN), OP(MUL, UNKNOWN)), UNKNOWN)
+/* String + UNKNOWN may be a concatenation */
+OK(fwd_string_plus_unknown, NOSYMS, (S("a"), ADD, ID("foo"), LP, RP),
+   (ST("a"), CALL("foo", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* UNKNOWN spreads: foo() * 2 + 1.5  ->  foo() 2 * 1.5 + */
+OK(fwd_spreads, NOSYMS, (ID("foo"), LP, RP, MUL, N(2), ADD, D(1.5)),
+   (CALL("foo", UNKNOWN), I(2), OP(MUL, UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)),
+   UNKNOWN)
+/* the known part is still converted: 1 + 2.5 + foo()
+ *   ->  1^D 2.5 + foo() + */
+OK(fwd_known_part_converted, NOSYMS,
+   (N(1), ADD, D(2.5), ADD, ID("foo"), LP, RP),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE), CALL("foo", UNKNOWN),
+    OP(PLUS, UNKNOWN)),
+   UNKNOWN)
+/* -foo()  ->  foo() -u */
+OK(fwd_uminus, NOSYMS, (NEG, ID("foo"), LP, RP),
+   (CALL("foo", UNKNOWN), UMINUS_(UNKNOWN)), UNKNOWN)
+/* foo() < 1  ->  Boolean, no conversion */
+OK(fwd_lt, NOSYMS, (ID("foo"), LP, RP, LT, N(1)),
+   (CALL("foo", UNKNOWN), I(1), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* (foo() + 1) < 2.5  ->  foo() 1 + 2.5 <   (left UNKNOWN: no ^D) */
+OK(fwd_sum_lt_double, NOSYMS,
+   (LP, ID("foo"), LP, RP, ADD, N(1), RP, LT, D(2.5)),
+   (CALL("foo", UNKNOWN), I(1), OP(PLUS, UNKNOWN), DB(2.5),
+    OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() == ()  ->  Boolean */
+OK(fwd_eq_unit, NOSYMS, (ID("foo"), LP, RP, EQ, LP, RP),
+   (CALL("foo", UNKNOWN), E_UNIT, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* member result of an UNKNOWN in a comparison: x.nope != 1 */
+OK(fwd_ext_ne, V("x", VAL_INT), (ID("x"), DOT, ID("nope"), NE, N(1)),
+   (VAR("x", VAL_INT), EXT("nope", UNKNOWN), I(1), OP(NEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+
+/* --- UNKNOWN in Boolean operators (BOOLTHEN) ----------------------- */
+
+OK(fwd_eq_true, NOSYMS, (ID("foo"), LP, RP, EQ, TRUE_),
+   (CALL("foo", UNKNOWN), E_TRUE, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* !foo()  ->  Boolean */
+OK(fwd_not, NOSYMS, (NOT, ID("foo"), LP, RP),
+   (CALL("foo", UNKNOWN), OP(NOT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* foo() && b */
+OK(fwd_and, V("b", VAL_BOOLEAN), (ID("foo"), LP, RP, AND, ID("b")),
+   (CALL("foo", UNKNOWN), VAR("b", VAL_BOOLEAN), OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() || bar   (bare forward name on the right) */
+OK(fwd_or_two_unknown, NOSYMS, (ID("foo"), LP, RP, OR, ID("bar")),
+   (CALL("foo", UNKNOWN), CALL("bar", UNKNOWN), OP(OR, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+
+/* --- UNKNOWN as a member receiver --------------------------------- */
+
+/* ASSUMED: toString works on any value -> VALMEM String */
+OK(fwd_receiver_tostring, NOSYMS, (ID("foo"), LP, RP, DOT, ID("toString")),
+   (CALL("foo", UNKNOWN), MEMBER("toString", VAL_STRING)), VAL_STRING)
+/* any other member of an UNKNOWN receiver cannot be resolved yet */
+OK(fwd_receiver_ext, NOSYMS, (ID("foo"), LP, RP, DOT, ID("twice")),
+   (CALL("foo", UNKNOWN), EXT("twice", UNKNOWN)), UNKNOWN)
+
+/* --- still errors -------------------------------------------------- */
+
+/* 5: the argument count of a KNOWN function is checked */
+ERR(fwd_err_known_func_count, F("f", VAL_INT, 1, VAL_INT),
+    (ID("f"), LP, ID("foo"), LP, RP, COMMA, N(1), RP))
+/* 5: the other arguments of a known function are still type-checked */
+ERR(fwd_err_known_func_other_arg, F("f", VAL_INT, 2, VAL_INT, VAL_INT),
+    (ID("f"), LP, ID("foo"), LP, RP, COMMA, S("a"), RP))
+/* 6: no type can make arithmetic with a Unit operand valid */
+ERR(fwd_err_plus_unit, NOSYMS, (ID("foo"), LP, RP, SUB, LP, RP))
+/* 6: Unit is not ordered */
+ERR(fwd_err_unit_le, NOSYMS, (LP, RP, LE, ID("foo"), LP, RP))
+/* 6: the known operand of && must be Boolean */
+ERR(fwd_err_and_int, NOSYMS, (ID("foo"), LP, RP, AND, N(1)))
+ERR(fwd_err_string_or, NOSYMS, (S("a"), OR, ID("foo"), LP, RP))
+/* BOOLTHEN 6: arithmetic / ordering with a Boolean operand */
+ERR(fwd_err_plus_bool, NOSYMS, (ID("foo"), LP, RP, ADD, TRUE_))
+ERR(fwd_err_bool_mul, NOSYMS, (TRUE_, MUL, ID("foo"), LP, RP))
+ERR(fwd_err_lt_bool, NOSYMS, (ID("foo"), LP, RP, LT, TRUE_))
 
 /* ================================================================== */
 /* errors: 5 arguments                                                 */
@@ -1177,15 +1338,25 @@ ERR(type_eq_bool_int, NOSYMS, (TRUE_, EQ, N(1)))
 ERR(type_eq_bool_unit, NOSYMS, (TRUE_, EQ, LP, RP))
 /* ! binds tighter than <: !b < 1 is (!b) < 1 */
 ERR(type_not_precedence, V("b", VAL_BOOLEAN), (NOT, ID("b"), LT, N(1)))
-/* VALMEM (ASSUMED code 6): member on a wrong receiver type */
-ERR(type_member_length_int, V("x", VAL_INT), (ID("x"), DOT, ID("length")))
-ERR(type_member_toint_string, NOSYMS, (S("a"), DOT, ID("toInt")))
-ERR(type_member_floor_int, V("x", VAL_INT), (ID("x"), DOT, ID("floor")))
-ERR(type_member_floor_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("floor")))
-ERR(type_member_length_unit, NOSYMS, (LP, RP, DOT, ID("length")))
-/* d.toInt.floor: Int has no floor */
-ERR(type_member_chain_wrong, V("d", VAL_DOUBLE),
-    (ID("d"), DOT, ID("toInt"), DOT, ID("floor")))
+/* VALMEM + EXTKW: a built-in member name on a receiver type that does not
+ * have that member is not an error - an extension method of that name may
+ * be defined later (spec 5.9) -> EXTKW item, type UNKNOWN; the parser
+ * reports 3 at the end if none is defined */
+OK(type_member_length_int, V("x", VAL_INT), (ID("x"), DOT, ID("length")),
+   (VAR("x", VAL_INT), EXT("length", UNKNOWN)), UNKNOWN)
+OK(type_member_toint_string, NOSYMS, (S("a"), DOT, ID("toInt")),
+   (ST("a"), EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(type_member_floor_int, V("x", VAL_INT), (ID("x"), DOT, ID("floor")),
+   (VAR("x", VAL_INT), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(type_member_floor_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("floor")),
+   (VAR("b", VAL_BOOLEAN), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(type_member_length_unit, NOSYMS, (LP, RP, DOT, ID("length")),
+   (E_UNIT, EXT("length", UNKNOWN)), UNKNOWN)
+/* d.toInt.floor: Int has no built-in floor -> forward Int.floor */
+OK(type_member_chain_wrong, V("d", VAL_DOUBLE),
+   (ID("d"), DOT, ID("toInt"), DOT, ID("floor")),
+   (VAR("d", VAL_DOUBLE), MEMBER("toInt", VAL_INT), EXT("floor", UNKNOWN)),
+   UNKNOWN)
 /* the member result has the wrong type for the operator */
 ERR(type_member_result, V("s", VAL_STRING),
     (ID("s"), DOT, ID("toString"), SUB, N(1)))
@@ -1322,26 +1493,40 @@ ERR(impl_type_and_ext_int, EXT_INT, (ID("x"), DOT, ID("twice"), AND, TRUE_))
 ERR(impl_type_ext_string_lt_int, EXT_INT,
     (ID("x"), DOT, ID("foo"), LP, RP, LT, N(1)))
 
-/* --- errors 6: built-in member on a wrong receiver ---------------- */
-/*   length: String only, floor: Double only, toInt: Double only        */
+/* --- built-in member name on a receiver without it ----------------- */
+/*   length: String only, floor: Double only, toInt: Double only;      */
+/*   on any other receiver it is a forward extension method (EXTKW,    */
+/*   UNKNOWN) - see type_member_* above                                 */
 
-ERR(impl_member_length_double, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("length")))
-ERR(impl_member_length_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("length")))
-ERR(impl_member_floor_string, V("s", VAL_STRING), (ID("s"), DOT, ID("floor")))
-ERR(impl_member_floor_unit, NOSYMS, (LP, RP, DOT, ID("floor")))
-ERR(impl_member_toint_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("toInt")))
-ERR(impl_member_toint_unit, NOSYMS, (LP, RP, DOT, ID("toInt")))
-/* ASSUMED: Int.toInt is an error like Int.floor (receivers are not
- * converted and toInt is a Double member) */
-ERR(impl_member_toint_int, V("x", VAL_INT), (ID("x"), DOT, ID("toInt")))
+OK(impl_member_length_double, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("length")),
+   (VAR("d", VAL_DOUBLE), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_length_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("length")),
+   (VAR("b", VAL_BOOLEAN), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_floor_string, V("s", VAL_STRING), (ID("s"), DOT, ID("floor")),
+   (VAR("s", VAL_STRING), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(impl_member_floor_unit, NOSYMS, (LP, RP, DOT, ID("floor")),
+   (E_UNIT, EXT("floor", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("toInt")),
+   (VAR("b", VAL_BOOLEAN), EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_unit, NOSYMS, (LP, RP, DOT, ID("toInt")),
+   (E_UNIT, EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_int, V("x", VAL_INT), (ID("x"), DOT, ID("toInt")),
+   (VAR("x", VAL_INT), EXT("toInt", UNKNOWN)), UNKNOWN)
+/* the forward method's result spreads: x.floor + 1.5  ->  x ~floor 1.5 + */
+OK(impl_member_forward_in_arith, V("x", VAL_INT),
+   (ID("x"), DOT, ID("floor"), ADD, D(1.5)),
+   (VAR("x", VAL_INT), EXT("floor", UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)),
+   UNKNOWN)
 
-/* --- errors 3: built-in member with an argument list -------------- */
-/* ASSUMED (as implemented): s.length() is not the built-in member, and no
- * method of that name exists -> undefined */
-ERR(impl_member_with_parens, V("s", VAL_STRING),
-    (ID("s"), DOT, ID("length"), LP, RP))
-ERR(impl_member_tostring_with_arg, V("x", VAL_INT),
-    (ID("x"), DOT, ID("toString"), LP, N(1), RP))
+/* --- built-in member name with an argument list -------------------- */
+/* built-in members take no argument list, so s.length() / x.toString(1)
+ * can only be extension methods, possibly defined later */
+OK(impl_member_with_parens, V("s", VAL_STRING),
+   (ID("s"), DOT, ID("length"), LP, RP),
+   (VAR("s", VAL_STRING), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_tostring_with_arg, V("x", VAL_INT),
+   (ID("x"), DOT, ID("toString"), LP, N(1), RP),
+   (VAR("x", VAL_INT), I(1), EXT("toString", UNKNOWN)), UNKNOWN)
 
 /* --- errors 2: comparisons do not chain --------------------------- */
 /* ASSUMED (as implemented): relational and equality operators are not
@@ -1891,25 +2076,89 @@ static Suite *semantic_suite(void) {
   T(end_guard);
   T(end_range_word_not_looked_up);
 
+  tc = new_tcase(s, "forward", "base");
+  T(undef_var);
+  T(undef_var_in_expr);
+  T(undef_var_in_parens);
+  T(undef_func);
+  T(undef_func_in_arg);
+  T(fwd_call_args_unconverted);
+
+  tc = new_tcase(s, "forward_funexp", "FUNEXP");
+  T(undef_func_in_expr);
+  T(fwd_call_expr_arg);
+  T(fwd_call_nested);
+  T(fwd_known_func_mixed_args);
+  T(fwd_plus_double);
+  T(fwd_int_times_unknown);
+  T(fwd_string_plus_unknown);
+  T(fwd_spreads);
+  T(fwd_known_part_converted);
+  T(fwd_uminus);
+  T(fwd_lt);
+  T(fwd_sum_lt_double);
+  T(fwd_eq_unit);
+
+  tc = new_tcase(s, "forward_paramlists", "PARAMLISTS");
+  T(fwd_call_two_lists);
+
+  tc = new_tcase(s, "forward_member", "VALMEM EXTKW");
+  T(undef_member);
+  T(type_member_length_int);
+  T(type_member_toint_string);
+  T(type_member_floor_int);
+  T(type_member_length_unit);
+  T(type_member_chain_wrong);
+  T(impl_member_length_double);
+  T(impl_member_floor_string);
+  T(impl_member_floor_unit);
+  T(impl_member_toint_unit);
+  T(impl_member_toint_int);
+  T(impl_member_forward_in_arith);
+  T(impl_member_with_parens);
+  T(impl_member_tostring_with_arg);
+
+  tc = new_tcase(s, "forward_member_boolthen", "VALMEM EXTKW BOOLTHEN");
+  T(type_member_floor_bool);
+  T(impl_member_length_bool);
+  T(impl_member_toint_bool);
+
+  tc = new_tcase(s, "forward_extkw", "EXTKW");
+  T(undef_ext_method);
+  T(undef_ext_with_args);
+  T(undef_ext_wrong_receiver);
+  T(undef_ext_called_as_function);
+  T(fwd_ext_args_unconverted);
+  T(fwd_ext_ne);
+
+  tc = new_tcase(s, "forward_extkw_funexp", "EXTKW FUNEXP");
+  T(fwd_known_ext_unknown_arg);
+  T(fwd_receiver_ext);
+
+  tc = new_tcase(s, "forward_valmem_funexp", "VALMEM FUNEXP");
+  T(fwd_receiver_tostring);
+
+  tc = new_tcase(s, "forward_boolthen", "BOOLTHEN FUNEXP");
+  T(fwd_eq_true);
+  T(fwd_not);
+  T(fwd_and);
+  T(fwd_or_two_unknown);
+
+  tc = new_tcase(s, "err_forward", "FUNEXP");
+  T_EXIT(fwd_err_known_func_count, SEM_ERR_ARGS);
+  T_EXIT(fwd_err_known_func_other_arg, SEM_ERR_ARGS);
+  T_EXIT(fwd_err_plus_unit, SEM_ERR_COMP);
+  T_EXIT(fwd_err_unit_le, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "err_forward_boolthen", "BOOLTHEN FUNEXP");
+  T_EXIT(fwd_err_and_int, SEM_ERR_COMP);
+  T_EXIT(fwd_err_string_or, SEM_ERR_COMP);
+  T_EXIT(fwd_err_plus_bool, SEM_ERR_COMP);
+  T_EXIT(fwd_err_bool_mul, SEM_ERR_COMP);
+  T_EXIT(fwd_err_lt_bool, SEM_ERR_COMP);
+
   tc = new_tcase(s, "err_undefined", "base");
-  T_EXIT(undef_var, SEM_ERR_UNDEF);
-  T_EXIT(undef_var_in_expr, SEM_ERR_UNDEF);
-  T_EXIT(undef_var_in_parens, SEM_ERR_UNDEF);
-  T_EXIT(undef_func, SEM_ERR_UNDEF);
-  T_EXIT(undef_func_in_arg, SEM_ERR_UNDEF);
   T_EXIT(undef_call_of_var, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_funexp", "FUNEXP");
-  T_EXIT(undef_func_in_expr, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_valmem", "VALMEM");
-  T_EXIT(undef_member, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_extkw", "EXTKW");
-  T_EXIT(undef_ext_method, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_with_args, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_wrong_receiver, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_called_as_function, SEM_ERR_UNDEF);
 
   tc = new_tcase(s, "err_args", "base");
   T_EXIT(args_too_few, SEM_ERR_ARGS);
@@ -2001,15 +2250,7 @@ static Suite *semantic_suite(void) {
   T_EXIT(type_not_precedence, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_valmem", "VALMEM");
-  T_EXIT(type_member_length_int, SEM_ERR_COMP);
-  T_EXIT(type_member_toint_string, SEM_ERR_COMP);
-  T_EXIT(type_member_floor_int, SEM_ERR_COMP);
-  T_EXIT(type_member_length_unit, SEM_ERR_COMP);
-  T_EXIT(type_member_chain_wrong, SEM_ERR_COMP);
   T_EXIT(type_member_result, SEM_ERR_COMP);
-
-  tc = new_tcase(s, "err_type_valmem_boolthen", "VALMEM BOOLTHEN");
-  T_EXIT(type_member_floor_bool, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_extkw", "EXTKW");
   T_EXIT(type_ext_result, SEM_ERR_COMP);
@@ -2073,19 +2314,6 @@ static Suite *semantic_suite(void) {
 
   tc = new_tcase(s, "impl_err_type_extkw_base", "EXTKW");
   T_EXIT(impl_type_ext_string_lt_int, SEM_ERR_COMP);
-
-  tc = new_tcase(s, "impl_err_member", "VALMEM");
-  T_EXIT(impl_member_length_double, SEM_ERR_COMP);
-  T_EXIT(impl_member_floor_string, SEM_ERR_COMP);
-  T_EXIT(impl_member_floor_unit, SEM_ERR_COMP);
-  T_EXIT(impl_member_toint_unit, SEM_ERR_COMP);
-  T_EXIT(impl_member_toint_int, SEM_ERR_COMP);
-  T_EXIT(impl_member_with_parens, SEM_ERR_UNDEF);
-  T_EXIT(impl_member_tostring_with_arg, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "impl_err_member_boolthen", "VALMEM BOOLTHEN");
-  T_EXIT(impl_member_length_bool, SEM_ERR_COMP);
-  T_EXIT(impl_member_toint_bool, SEM_ERR_COMP);
 
   tc = new_tcase(s, "impl_err_syntax", "base");
   T_EXIT(impl_syntax_lt_chain, SYNTAX_ERR);

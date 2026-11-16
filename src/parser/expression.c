@@ -95,8 +95,13 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
   case TYPE_IDENTIFIER:
     sym_data_t *sd = find_global(symtable, gs->token.att.string);
     if (sd == NULL) {
-      fprintf(stderr, "Variable not found\n");
-      exit(SEM_ERR_UNDEF);
+      symtable_token_t *output_token = &output->tokens[output->token_cnt];
+      output_token->type = UNKNOWN;
+      output_token->identifier_type = FUNC;
+      output->expr_type = UNKNOWN;
+
+      output_increment_cnt_realloc_tokens(output);
+      break;
     }
 
     switch (sd->kind)
@@ -301,8 +306,7 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
 static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list) {
   sym_data_t *symbol = find_global(symtable, identifier);
   if (symbol == NULL) {
-    fprintf(stderr, "Undefined symbol '%s'\n", identifier);
-    exit(SEM_ERR_UNDEF);
+    return UNKNOWN;
   }
 
   if (symbol->kind == SYM_VAR) {
