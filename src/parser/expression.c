@@ -726,6 +726,12 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
 
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
+    if (left_e->subexpr_type == VAL_STRING) {
+      if (op->grammar_symbol.token_kw == TYPE_MINUS || op->grammar_symbol.token_kw == TYPE_DIV) {
+        fprintf(stderr, "Expression wrong operator");
+        exit(SEM_ERR_COMP);
+      }
+    }
     output->tokens[output->token_cnt].token = op->token;
     output->tokens[output->token_cnt].impl_int_conversion = false;
     output->tokens[output->token_cnt].type = left_e->subexpr_type;
