@@ -12,11 +12,11 @@
  * 
  * ast_paramlist -> ast_param* // one pair of parentheses
  *
- * ast_param -> name type
+ * ast_param -> name type var_id
  *
  * ast_block -> ast_stmt*
  *
- * ast_stmt -> DECL(name, is_var, [declared], init: expr)
+ * ast_stmt -> DECL(name, is_var, type, init: expr, var_id)
  *             ASSIGN(name, value: expr)
  *             WHILE(cond: expr, body: block)
  *             FOR(var, from: expr, to: expr, inclusive, [step: expr], guards: expr*, body: block)
@@ -38,7 +38,8 @@
 #define _AST_H
 
 #include "../global_utils/allocator/allocator.h"
- 
+#include "../symtable/symtable.h" // val_type_t
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -49,15 +50,6 @@ struct ast_block;
 struct ast_param;
 struct ast_paramlist;
 struct ast_func;
-
-typedef enum {
-  AST_T_UNKNOWN, 
-  AST_T_INT,     // Int
-  AST_T_DOUBLE,  // Double
-  AST_T_STRING,  // String
-  AST_T_UNIT,    // Unit
-  AST_T_BOOLEAN  // Boolean
-} ast_type_t;
 
 typedef enum {
   AST_UN_NEG,  // -x
@@ -128,7 +120,8 @@ typedef struct ast_arglist {
 
 typedef struct ast_expr {
   ast_expr_kind_t kind;
-  ast_type_t type;       // Literals set it themselves
+  val_type_t type;       // Type of the expression
+  bool int2float;        // Int result must be converted to Double (INT2FLOAT)
   struct ast_expr *next; // Next expression in a list (arguments, for guards)
   union {
     // AST_EXPR_INT / DOUBLE / BOOL / STRING
@@ -140,7 +133,7 @@ typedef struct ast_expr {
     // AST_EXPR_VAR: foo
     struct {
       const char *name;
-      void *sym; // Semantic
+      int var_id; // unique_id from symtable, -1 = not set
     } var;
 
     // AST_EXPR_UNARY: -x, +x, !x
@@ -160,7 +153,6 @@ typedef struct ast_expr {
     struct {
       const char *name;
       ast_arglist_t *arglists; // NULL = without parentheses
-      void *sym;               // Semantic
     } call;
 
     // AST_EXPR_MEMBER: x.foo, x.foo(a)
@@ -168,7 +160,6 @@ typedef struct ast_expr {
       struct ast_expr *receiver;
       const char *name;
       ast_arglist_t *arglists; // NULL = x.foo !NULL = x.foo()
-      void *sym;               // Semantic
     } member;
 
      // AST_EXPR_IF: if cond then a else b
@@ -241,16 +232,16 @@ typedef struct ast_stmt {
     struct {
       const char *name;
       bool is_var;         // var (true) or val (false)
-      ast_type_t declared; // AST_T_UNKNOWN if the type is omitted
+      val_type_t type;     // Real type of the variable from the symtable
       ast_expr_t *init;
-      void *sym; // Semantic
+      int var_id; // unique_id from symtable, -1 = not set
     } decl;
  
     // AST_STMT_ASSIGN: x = 1
     struct {
       const char *name;
       ast_expr_t *value;
-      void *sym; // Semantic
+      int var_id; // unique_id from symtable, -1 = not set
     } assign;
  
     // AST_STMT_WHILE: while cond do ...
@@ -268,7 +259,7 @@ typedef struct ast_stmt {
       ast_expr_t *step; // NULL = 1
       ast_expr_list_t guards;
       ast_block_t *body;
-      void *sym; // Semantic, the loop variable
+      int var_id; // unique_id of the loop variable, -1 = not set
     } for_loop;
  
     // AST_STMT_RETURN / EXPR: return x, f(a), if ...
@@ -283,8 +274,8 @@ ast_block_t *ast_block_new(ast_t *ast);
 void ast_block_append(ast_block_t *block, ast_stmt_t *stmt);
  
 // Creates a val / var definition
-// declared is AST_T_UNKNOWN if the type is omitted
-ast_stmt_t *ast_var_decl(ast_t *ast, const char *name, bool is_var, ast_type_t declared, ast_expr_t *init);
+// type is the real type of the variable, as stored in the symtable
+ast_stmt_t *ast_var_decl(ast_t *ast, const char *name, bool is_var, val_type_t type, ast_expr_t *init);
  
 // Creates an assignment
 ast_stmt_t *ast_assign(ast_t *ast, const char *name, ast_expr_t *value);
@@ -310,7 +301,8 @@ ast_stmt_t *ast_expr_stmt(ast_t *ast, ast_expr_t *expr);
 // Functions
 typedef struct ast_param {
   const char *name;
-  ast_type_t type;
+  val_type_t type;
+  int var_id; // unique_id from symtable, -1 = not set
   struct ast_param *next;
 } ast_param_t;
  
@@ -325,15 +317,14 @@ typedef struct ast_func {
   const char *name;
   ast_param_t *receiver;        // extension (value: Int), otherwise NULL
   ast_paramlist_t *param_lists; // NULL = no parentheses
-  ast_type_t ret_type;          // Written type or filled in by semantics
-  bool ret_declared;            // Return type is written in source
+  val_type_t ret_type;          // Return type, known after parsing
   bool is_main;                 // @main
   ast_block_t *body;
   struct ast_func *next;
 } ast_func_t;
  
 // Creates a parameter
-ast_param_t *ast_param_new(ast_t *ast, const char *name, ast_type_t type);
+ast_param_t *ast_param_new(ast_t *ast, const char *name, val_type_t type);
 
 // Creates empty parameter list
 // Left empty means ()
