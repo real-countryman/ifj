@@ -28,6 +28,8 @@ static void output_increment_cnt_realloc_tokens(postfix_t *output) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
     SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
+    memset(realloc_ptr + output->token_cap, 0, output->token_cap * sizeof(symtable_token_t)); // zero the new memory
+
     output->tokens = realloc_ptr;
 
     output->token_cap *= 2;
@@ -713,13 +715,13 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
     if (left_e->subexpr_type == VAL_STRING) {
-      if (op->grammar_symbol.token_kw == TYPE_MINUS || op->grammar_symbol.token_kw == TYPE_DIV) {
+      if (op->grammar_symbol.token_kw == TYPE_MINUS || op->grammar_symbol.token_kw == TYPE_DIV || op->grammar_symbol.token_kw == TYPE_MUL) {
         fprintf(stderr, "Expression wrong operator");
         exit(SEM_ERR_COMP);
       }
     }
 
-    if (left_e->subexpr_type == VAL_UNIT) {
+    if (left_e->subexpr_type == VAL_UNIT || left_e->subexpr_type == VAL_BOOLEAN) {
       fprintf(stderr, "Cant do UNIT op UNIT");
       exit(SEM_ERR_COMP);
     }
@@ -783,7 +785,7 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
 
 static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
   // semantic check
-  if (right_e->subexpr_type == VAL_INT || right_e->subexpr_type == VAL_STRING) {
+  if (right_e->subexpr_type != VAL_BOOLEAN) {
     fprintf(stderr, "Expression wrong format\n");
     exit(SEM_ERR_COMP);
   }
@@ -863,21 +865,21 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
         output_token->type = VAL_STRING;
         valmem_type = VAL_STRING;
       } else if (strcmp(identifier, "toInt") == 0) {
-        if (left_e->subexpr_type == VAL_STRING) {
+        if (left_e->subexpr_type != VAL_DOUBLE) {
           fprintf(stderr, "Expression wrong format\n");
           exit(SEM_ERR_COMP);
         }
         output_token->type = VAL_INT;
         valmem_type = VAL_INT;
       } else if (strcmp(identifier, "floor") == 0) {
-        if (left_e->subexpr_type == VAL_INT || left_e->subexpr_type == VAL_BOOLEAN) {
+        if (left_e->subexpr_type != VAL_DOUBLE) {
           fprintf(stderr, "Expression wrong format\n");
           exit(SEM_ERR_COMP);
         }
         output_token->type = VAL_DOUBLE;
         valmem_type = VAL_DOUBLE;
       } else { // .length
-        if (left_e->subexpr_type == VAL_INT || left_e->subexpr_type == VAL_UNIT) {
+        if (left_e->subexpr_type != VAL_STRING) {
           fprintf(stderr, "Expression wrong format\n");
           exit(SEM_ERR_COMP);
         }
