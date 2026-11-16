@@ -164,32 +164,6 @@ static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output) {
 
 // TODO: add_postfix_token() with realloc if no more space
 
-static val_type_t get_type_from_previous_term(postfix_t *output) {
-  for (int i = output->token_cnt - 1; i >= 0; i--) {
-    if (output->expr_type != UNKNOWN) {
-      return output->expr_type;
-    }
-  }
-  return UNKNOWN;
-}
-
-// TODO: This is wrong
-static void check_implicit_conversion(postfix_t *output) {
-  // E 'E' +
-  symtable_token_t *first_term = &output->tokens[output->token_cnt - 3];
-  symtable_token_t *second_term = &output->tokens[output->token_cnt - 2];
-
-  if (first_term->type == VAL_INT && second_term->type == VAL_DOUBLE) {
-    first_term->impl_int_conversion = true;
-  } else if (first_term->type == VAL_DOUBLE && second_term->type == VAL_INT) {
-    second_term->impl_int_conversion = true;
-
-    // E E 'op'
-    symtable_token_t *postfix_op = &output->tokens[output->token_cnt - 1];
-    postfix_op->type = VAL_DOUBLE;
-  }
-}
-
 static bool int_or_double(val_type_t type) {
   return (type == VAL_INT || type == VAL_DOUBLE);
 }
@@ -795,7 +769,7 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
   reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
 }
 
-static void logical_not_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
   // semantic check
   if (right_e->subexpr_type == VAL_INT || right_e->subexpr_type == VAL_STRING) {
     fprintf(stderr, "Expression wrong format\n");
@@ -911,64 +885,6 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
 }
 
 
-// todo: refactor, don't pop in advance, cleaner
-static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
-  if (!tmp->terminal) {
-    syntax_error("Expression wrong format");
-  } // we have a terminal
-  switch (tmp->grammar_symbol.token_kw) {
-  case TYPE_AND:
-  case TYPE_OR:
-  case TYPE_LT:
-  case TYPE_GT:
-  case TYPE_LEQ:
-  case TYPE_GEQ:
-  case TYPE_EQ:
-  case TYPE_NEQ:
-
-  case TYPE_MUL:
-  case TYPE_DIV:
-  case TYPE_PLUS:
-  case TYPE_MINUS:
-    // terminal okay
-    break;
-  default:
-    syntax_error("Expression wrong format");
-  }
-
-  // tmp != E
-  tmp = stack_pop(stack); // pop E
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
-    syntax_error("Expression wrong format");
-  }
-  grammar_symbol_t *left = tmp;
-
-  // tmp != '<'
-  tmp = stack_pop(stack);
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
-  }
-
-  // push E: left items + right items + the op item
-  push_e(stack, subexpr_type, left->subexpr_size + right->subexpr_size + 1);
-}
-
-static void not_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *operand) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop '!'
-  // tmp != '!'
-  if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_NOT)) {
-    syntax_error("Expression wrong format");
-  }
-
-  tmp = stack_pop(stack); // pop '<'
-  // tmp != '<'
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
-  }
-  push_e(stack, subexpr_type, operand->subexpr_size + 1); // operand items + '!'
-}
-
 static void parens_pop_and_push_helper(stack_t *stack) {
   grammar_symbol_t *tmp = stack_pop(stack); // pop
 
@@ -998,27 +914,6 @@ static void parens_pop_and_push_helper(stack_t *stack) {
     } // we cleared "<()>"
     push_e(stack, VAL_UNIT, 1); // one Unit item
   }
-}
-
-static void extra_dot_id_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size) {
-  grammar_symbol_t *tmp = stack_get_top(stack);
-
-  tmp = stack_pop(stack);
-  // E -> 'E' .id check
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
-    syntax_error("Expression wrong format");
-  }
-  grammar_symbol_t *receiver = tmp;
-
-  tmp = stack_pop(stack);
-  // tmp != '<'
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
-  } // we cleared < E .id >
-
-  // receiver items + member's argument items + the member item
-  // (subexpr_size from run_i_parser already counts the member item)
-  push_e(stack, subexpr_type, receiver->subexpr_size + subexpr_size);
 }
 
 // ---- precedence parser ----
@@ -1524,7 +1419,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         grammar_symbol_t *left_not = tmp;
         grammar_symbol_t *right_e = symbol;
 
-        logical_not_reduction_to_output(output, stack, left_not, right_e);
+        logical_not_reduction_to_output(output, left_not, right_e);
 
         tmp = stack_pop(stack);
         if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
