@@ -732,6 +732,12 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
         exit(SEM_ERR_COMP);
       }
     }
+
+    if (left_e->subexpr_type == VAL_UNIT) {
+      fprintf(stderr, "Cant do UNIT op UNIT");
+      exit(SEM_ERR_COMP);
+    }
+
     output->tokens[output->token_cnt].token = op->token;
     output->tokens[output->token_cnt].impl_int_conversion = false;
     output->tokens[output->token_cnt].type = left_e->subexpr_type;
