@@ -4,8 +4,8 @@
  * @brief Header file for symtable
  */
 
-#ifndef _SYMTABLE_H_
-#define _SYMTABLE_H_
+#ifndef SYMTABLE_H
+#define SYMTABLE_H
 
 #include <stdbool.h>
 #include "../hashtable/include/htab_p.h"
@@ -49,26 +49,32 @@ typedef enum
     VAL_STRING,
     VAL_BOOLEAN,
     VAL_UNIT,
-    VAL_UNKNOWN,
-    VAL_ANY
+    VAL_UNKNOWN,    // type not known (yet)
+    VAL_ANY         // parameter type of the built-ins print and toStr only
 } val_type_t;
 
 typedef struct
 {
     val_type_t type;
-    bool is_modifiable;
-    bool is_param;
-    int unique_id;
+    bool is_modifiable;     // var = true, val and parameters = false
+    bool is_param;          // function parameter
+    int unique_id;          // unique number of the variable (for code generation)
 } var_info_t;
 
 typedef struct
 {
+    char* identifier;
+    val_type_t type;
+}parameter_t;
+
+typedef struct
+{
     val_type_t ret_type;
-    bool ret_valid;
-    bool explicit_ret;
+    bool ret_valid;         // ret_type is valid (explicit or already inferred)
+    bool explicit_ret;      // return type was written in the function header
     
     int param_count;
-    parameter_t* parameters;
+    parameter_t* parameters;    // owned by the symtable after insert_function
 
     bool is_main;
     bool is_builtin;
@@ -101,12 +107,6 @@ typedef struct
     bool is_modifiable;
     bool has_type;
 }temp_varval_symbol_t;
-
-typedef struct
-{
-    char* identifier;
-    val_type_t type;
-}parameter_t;
 
 typedef struct
 {
@@ -155,6 +155,15 @@ void destroy_symtable(symtable_t* symtab_ptr);
  */
 symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_t* sym_data_ptr);
 
+/**
+ * @brief Inserts a function to the global scope (not to the one on top)
+ * @note The key is stored as a pointer, function_name must stay allocated
+ * 
+ * @param symtab_ptr Pointer to symtable structure
+ * @param function_name Name of the function
+ * @param sym_data_ptr Pointer to sym_data_t, where data is to be read
+ * @return symtable_t* Pointer to symtable structure or NULL (also if the name already exists)
+ */
 symtable_t* insert_function(symtable_t* symtab_ptr, char* function_name, sym_data_t* sym_data_ptr);
 
 /**
@@ -166,6 +175,13 @@ symtable_t* insert_function(symtable_t* symtab_ptr, char* function_name, sym_dat
  */
 sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key);
 
+/**
+ * @brief Finds if a symbol is in the global scope
+ * 
+ * @param symtab_ptr Pointer to symtable structure
+ * @param key Name of the symbol
+ * @return sym_data_t* Returns the data about the "key" symbol or NULL
+ */
 sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key);
 
 /**
@@ -177,17 +193,61 @@ sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key);
  */
 sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key);
 
+/**
+ * @brief Stores a copy of the identifier to the buffer
+ * 
+ * @param buff Pointer to the buffer
+ * @param identifier Name of the symbol
+ */
 void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier);
 
+/**
+ * @brief Converts a type keyword token to val_type_t
+ * @note Exits with SYNTAX_ERR if the token is not a type keyword
+ * 
+ * @param token Pointer to the token
+ * @return val_type_t Type of the keyword
+ */
 val_type_t keyword_to_type(token_t* token);
 
+/**
+ * @brief Inserts the variable from the buffer to the current scope
+ * @note Checks type compatibility (Int to Double is allowed) and redefinition
+ * 
+ * @param symtable Pointer to symtable structure
+ * @param varval_buffer Buffer with the variable data
+ * @param expr_type Type of the initialization expression
+ */
 void store_varval_buffer(symtable_t* symtable, temp_varval_symbol_t* varval_buffer, val_type_t expr_type);
 
+/**
+ * @brief Gets the global scope
+ * 
+ * @param symtab Pointer to symtable structure
+ * @return htab_t* Pointer to the global scope or NULL
+ */
 htab_t* get_global_scope(symtable_t* symtab);
 
+/**
+ * @brief Finds a function in the global scope
+ * 
+ * @param symtab Pointer to symtable structure
+ * @param function_name Name of the function
+ * @return sym_data_t* Returns the data about the function or NULL
+ */
 sym_data_t* find_function(symtable_t* symtab, char* function_name);
 
+/**
+ * @brief Inserts all built-in functions to the global scope
+ * 
+ * @param symtable Pointer to symtable structure
+ */
 void insert_builtin_functions(symtable_t* symtable);
 
+/**
+ * @brief Returns a new unique id (0, 1, 2, ...)
+ * 
+ * @return int Unique id
+ */
 int get_unique_id();
 #endif
