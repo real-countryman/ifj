@@ -699,6 +699,19 @@ static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, s
 }
 
 static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  bool op_known = true;
+  // assume non UNKNOWN side by borrowing known side's type
+  if (left_e->subexpr_type == UNKNOWN || right_e->subexpr_type == UNKNOWN) {
+    op_known = false;
+    if (left_e->subexpr_type != UNKNOWN) {
+      right_e->subexpr_type = left_e->subexpr_type;
+    } else if (right_e->subexpr_type != UNKNOWN) {
+      left_e->subexpr_type = right_e->subexpr_type;
+    }
+  }
+
+  // TODO: if both are UNKNOWN
+
   // add op if both sides compatible
   if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
     output->tokens[output->token_cnt].token = op->token;
@@ -713,7 +726,11 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     output->tokens[output->token_cnt].impl_int_conversion = false; // never on the operator
 
     bool mixed = types_neq(left_e->subexpr_type, right_e->subexpr_type);
-    output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+    if (op_known) {
+      output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+    } else {
+      output->tokens[output->token_cnt].type = UNKNOWN;
+    }
 
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
     if (left_e->subexpr_type == VAL_STRING) {
@@ -730,7 +747,11 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 
     output->tokens[output->token_cnt].token = op->token;
     output->tokens[output->token_cnt].impl_int_conversion = false;
-    output->tokens[output->token_cnt].type = left_e->subexpr_type;
+    if (op_known) {
+      output->tokens[output->token_cnt].type = left_e->subexpr_type;
+    } else {
+      output->tokens[output->token_cnt].type = UNKNOWN;
+    }
     } else {
     fprintf(stderr, "Not compatible types at reduction\n");
     exit(SEM_ERR_COMP);
