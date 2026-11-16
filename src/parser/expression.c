@@ -248,7 +248,7 @@ static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *su
 }
 
 static bool arg_type_ok(val_type_t param, val_type_t arg) {
-  return param == VAL_ANY || param == arg ||
+  return param == VAL_ANY || param == arg || arg == UNKNOWN ||
          (param == VAL_DOUBLE && arg == VAL_INT); // implicit Int -> Double
 }
 
