@@ -14,6 +14,7 @@
 #include <check.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "allocator.h"
 
@@ -456,6 +457,322 @@ START_TEST(test_remove_all_then_insert_again)
 END_TEST
 
 /* ------------------------------------------------------------------ */
+/* allocator_insert - extra cases                                      */
+/* ------------------------------------------------------------------ */
+
+START_TEST(test_insert_null_list_returns_null)
+{
+    int *p = new_block(1);
+    ck_assert_ptr_null(allocator_insert(p, NULL));
+    free(p);
+}
+END_TEST
+
+START_TEST(test_insert_null_ptr_is_stored_and_freed_safely)
+{
+    node_t *n = allocator_insert(NULL, list);
+    ck_assert_ptr_nonnull(n);
+    ck_assert_ptr_null(n->ptr);
+    ck_assert_uint_eq(list_length(list), 1);
+    /* free(NULL) in allocator_free_all (teardown) must be harmless */
+}
+END_TEST
+
+START_TEST(test_insert_same_ptr_twice_creates_two_nodes)
+{
+    /* Documented behavior is "always insert"; no de-duplication. Caller must
+     * not do this in real code (double free), so remove one node before
+     * teardown to keep the test itself memory-safe. */
+    int *p = new_block(1);
+    ck_assert_ptr_nonnull(allocator_insert(p, list));
+    ck_assert_ptr_nonnull(allocator_insert(p, list));
+    ck_assert_uint_eq(list_length(list), 2);
+    ck_assert_int_eq(allocator_remove_ptr(list, p), EXIT_SUCCESS);
+    ck_assert_uint_eq(list_length(list), 1);
+}
+END_TEST
+
+/* ------------------------------------------------------------------ */
+/* allocator_free_all - extra cases                                    */
+/* ------------------------------------------------------------------ */
+
+START_TEST(test_free_all_large_list)
+{
+    for (int i = 0; i < 10000; i++)
+        ck_assert_ptr_nonnull(allocator_insert(new_block(i), list));
+    ck_assert_uint_eq(list_length(list), 10000);
+    ck_assert_int_eq(allocator_free_all(list), EXIT_SUCCESS);
+    list = NULL;
+}
+END_TEST
+
+/* ------------------------------------------------------------------ */
+/* get_alloc_list                                                      */
+/* ------------------------------------------------------------------ */
+
+START_TEST(test_get_alloc_list_returns_non_null_empty_list)
+{
+    alloc_list_t *g = get_alloc_list();
+    ck_assert_ptr_nonnull(g);
+    ck_assert_ptr_null(g->first);
+}
+END_TEST
+
+START_TEST(test_get_alloc_list_returns_same_pointer_every_time)
+{
+    alloc_list_t *g1 = get_alloc_list();
+    alloc_list_t *g2 = get_alloc_list();
+    ck_assert_ptr_eq(g1, g2);
+}
+END_TEST
+
+START_TEST(test_get_alloc_list_is_distinct_from_allocator_init_lists)
+{
+    ck_assert_ptr_ne(get_alloc_list(), list);
+}
+END_TEST
+
+START_TEST(test_get_alloc_list_shares_state_between_calls)
+{
+    int *p = new_block(5);
+    ck_assert_ptr_nonnull(allocator_insert(p, get_alloc_list()));
+    ck_assert_ptr_eq(get_alloc_list()->first->ptr, p);
+}
+END_TEST
+
+/* Regression: after allocator_free_all(get_alloc_list()) the global pointer
+ * must not dangle; the next get_alloc_list() returns a fresh, usable list. */
+START_TEST(test_get_alloc_list_after_free_all_returns_fresh_list)
+{
+    ck_assert_ptr_nonnull(strdup_safe("x", get_alloc_list()));
+    ck_assert_int_eq(allocator_free_all(get_alloc_list()), EXIT_SUCCESS);
+
+    alloc_list_t *fresh = get_alloc_list();
+    ck_assert_ptr_nonnull(fresh);
+    ck_assert_ptr_null(fresh->first);
+
+    char *s = strdup_safe("po free_all", fresh);
+    ck_assert_ptr_nonnull(s);
+    ck_assert_str_eq(s, "po free_all");
+}
+END_TEST
+
+START_TEST(test_free_all_on_other_list_keeps_global_list_valid)
+{
+    alloc_list_t *g = get_alloc_list();
+    ck_assert_int_eq(allocator_free_all(list), EXIT_SUCCESS);
+    list = NULL;
+    ck_assert_ptr_eq(get_alloc_list(), g);
+    ck_assert_ptr_nonnull(strdup_safe("still ok", g));
+}
+END_TEST
+
+/* ------------------------------------------------------------------ */
+/* strdup_safe                                                         */
+/* ------------------------------------------------------------------ */
+
+START_TEST(test_strdup_copies_content)
+{
+    char *d = strdup_safe("ahoj", list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_str_eq(d, "ahoj");
+}
+END_TEST
+
+START_TEST(test_strdup_returns_new_buffer_not_the_source)
+{
+    char src[] = "scanner";
+    char *d = strdup_safe(src, list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_ptr_ne(d, src);
+    src[0] = 'X'; /* changing source must not affect the copy */
+    ck_assert_str_eq(d, "scanner");
+}
+END_TEST
+
+START_TEST(test_strdup_empty_string)
+{
+    char *d = strdup_safe("", list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_uint_eq(strlen(d), 0);
+    ck_assert_int_eq(d[0], '\0');
+}
+END_TEST
+
+START_TEST(test_strdup_single_char)
+{
+    char *d = strdup_safe("a", list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_str_eq(d, "a");
+    ck_assert_int_eq(d[1], '\0');
+}
+END_TEST
+
+START_TEST(test_strdup_null_string_returns_null_and_list_untouched)
+{
+    ck_assert_ptr_null(strdup_safe(NULL, list));
+    ck_assert_ptr_null(list->first);
+}
+END_TEST
+
+START_TEST(test_strdup_null_list_returns_null)
+{
+    ck_assert_ptr_null(strdup_safe("abc", NULL));
+}
+END_TEST
+
+START_TEST(test_strdup_both_null_returns_null)
+{
+    ck_assert_ptr_null(strdup_safe(NULL, NULL));
+}
+END_TEST
+
+START_TEST(test_strdup_registers_copy_in_list)
+{
+    char *d = strdup_safe("tracked", list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_uint_eq(list_length(list), 1);
+    ck_assert_ptr_eq(list->first->ptr, d);
+}
+END_TEST
+
+START_TEST(test_strdup_multiple_calls_give_distinct_tracked_buffers)
+{
+    char *a = strdup_safe("one", list);
+    char *b = strdup_safe("two", list);
+    char *c = strdup_safe("three", list);
+
+    ck_assert_ptr_ne(a, b);
+    ck_assert_ptr_ne(b, c);
+    ck_assert_ptr_ne(a, c);
+    ck_assert_uint_eq(list_length(list), 3);
+    ck_assert_ptr_eq(list_at(list, 0)->ptr, c);
+    ck_assert_ptr_eq(list_at(list, 1)->ptr, b);
+    ck_assert_ptr_eq(list_at(list, 2)->ptr, a);
+    ck_assert_str_eq(a, "one");
+    ck_assert_str_eq(b, "two");
+    ck_assert_str_eq(c, "three");
+}
+END_TEST
+
+START_TEST(test_strdup_same_source_twice_gives_independent_copies)
+{
+    const char *src = "dup";
+    char *a = strdup_safe(src, list);
+    char *b = strdup_safe(src, list);
+    ck_assert_ptr_ne(a, b);
+    a[0] = 'X';
+    ck_assert_str_eq(b, "dup");
+}
+END_TEST
+
+START_TEST(test_strdup_copy_is_writable_and_has_exact_size)
+{
+    /* ASan flags an off-by-one (missing '\0' byte) on the last write. */
+    char *d = strdup_safe("12345", list);
+    ck_assert_ptr_nonnull(d);
+    d[0] = 'a';
+    d[4] = 'e';
+    ck_assert_str_eq(d, "a234e");
+}
+END_TEST
+
+START_TEST(test_strdup_long_string)
+{
+    enum { LEN = 100000 };
+    char *src = malloc(LEN + 1);
+    ck_assert_ptr_nonnull(src);
+    memset(src, 'x', LEN);
+    src[LEN] = '\0';
+
+    char *d = strdup_safe(src, list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_uint_eq(strlen(d), LEN);
+    ck_assert_int_eq(memcmp(d, src, LEN + 1), 0);
+    free(src);
+}
+END_TEST
+
+START_TEST(test_strdup_stops_at_first_nul)
+{
+    char src[] = {'a', 'b', '\0', 'c', 'd', '\0'};
+    char *d = strdup_safe(src, list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_uint_eq(strlen(d), 2);
+    ck_assert_str_eq(d, "ab");
+}
+END_TEST
+
+START_TEST(test_strdup_preserves_non_ascii_and_escape_bytes)
+{
+    /* UTF-8 (Slovak diacritics) and control characters used in IFJ strings */
+    const char *src = "ľščťžýáíé \n\t\\\"";
+    char *d = strdup_safe(src, list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_str_eq(d, src);
+}
+END_TEST
+
+START_TEST(test_strdup_copy_survives_source_being_freed)
+{
+    char *src = malloc(6);
+    ck_assert_ptr_nonnull(src);
+    strcpy(src, "token");
+    char *d = strdup_safe(src, list);
+    free(src);
+    ck_assert_str_eq(d, "token");
+}
+END_TEST
+
+START_TEST(test_strdup_many_copies_all_freed_by_free_all)
+{
+    char buf[32];
+    for (int i = 0; i < 5000; i++) {
+        snprintf(buf, sizeof buf, "token_%d", i);
+        char *d = strdup_safe(buf, list);
+        ck_assert_ptr_nonnull(d);
+        ck_assert_str_eq(d, buf);
+    }
+    ck_assert_uint_eq(list_length(list), 5000);
+    /* teardown frees everything; leaks are caught by ASan / Valgrind */
+}
+END_TEST
+
+START_TEST(test_strdup_accepts_const_literal_and_global_list)
+{
+    const char *literal = "literal";
+    char *d = strdup_safe(literal, get_alloc_list());
+    ck_assert_ptr_nonnull(d);
+    ck_assert_str_eq(d, "literal");
+    ck_assert_ptr_eq(get_alloc_list()->first->ptr, d);
+}
+END_TEST
+
+START_TEST(test_strdup_copy_can_be_removed_and_freed_manually)
+{
+    char *d = strdup_safe("manual", list);
+    ck_assert_ptr_nonnull(d);
+    ck_assert_int_eq(allocator_remove_ptr(list, d), EXIT_SUCCESS);
+    ck_assert_ptr_null(list->first);
+    ck_assert_str_eq(d, "manual");
+    free(d);
+}
+END_TEST
+
+START_TEST(test_strdup_copy_can_be_updated_after_realloc)
+{
+    char *d = strdup_safe("grow", list);
+    ck_assert_ptr_nonnull(d);
+    void *volatile old = d; /* volatile: silences -Wuse-after-free */
+    char *bigger = realloc(d, 64);
+    ck_assert_ptr_nonnull(bigger);
+    ck_assert_int_eq(allocator_update_ptr(list, old, bigger), EXIT_SUCCESS);
+    ck_assert_str_eq(bigger, "grow");
+    ck_assert_ptr_eq(list->first->ptr, bigger);
+}
+END_TEST
+
+/* ------------------------------------------------------------------ */
 /* Suite                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -512,6 +829,44 @@ static Suite *allocator_suite(void)
     tcase_add_test(tc_rm, test_remove_same_ptr_twice_fails_second_time);
     tcase_add_test(tc_rm, test_remove_all_then_insert_again);
     suite_add_tcase(s, tc_rm);
+
+    TCase *tc_ins2 = make_tcase("allocator_insert_extra");
+    tcase_add_test(tc_ins2, test_insert_null_list_returns_null);
+    tcase_add_test(tc_ins2, test_insert_null_ptr_is_stored_and_freed_safely);
+    tcase_add_test(tc_ins2, test_insert_same_ptr_twice_creates_two_nodes);
+    tcase_add_test(tc_ins2, test_free_all_large_list);
+    suite_add_tcase(s, tc_ins2);
+
+    TCase *tc_glob = make_tcase("get_alloc_list");
+    tcase_add_test(tc_glob, test_get_alloc_list_returns_non_null_empty_list);
+    tcase_add_test(tc_glob, test_get_alloc_list_returns_same_pointer_every_time);
+    tcase_add_test(tc_glob, test_get_alloc_list_is_distinct_from_allocator_init_lists);
+    tcase_add_test(tc_glob, test_get_alloc_list_shares_state_between_calls);
+    tcase_add_test(tc_glob, test_get_alloc_list_after_free_all_returns_fresh_list);
+    tcase_add_test(tc_glob, test_free_all_on_other_list_keeps_global_list_valid);
+    suite_add_tcase(s, tc_glob);
+
+    TCase *tc_sd = make_tcase("strdup_safe");
+    tcase_add_test(tc_sd, test_strdup_copies_content);
+    tcase_add_test(tc_sd, test_strdup_returns_new_buffer_not_the_source);
+    tcase_add_test(tc_sd, test_strdup_empty_string);
+    tcase_add_test(tc_sd, test_strdup_single_char);
+    tcase_add_test(tc_sd, test_strdup_null_string_returns_null_and_list_untouched);
+    tcase_add_test(tc_sd, test_strdup_null_list_returns_null);
+    tcase_add_test(tc_sd, test_strdup_both_null_returns_null);
+    tcase_add_test(tc_sd, test_strdup_registers_copy_in_list);
+    tcase_add_test(tc_sd, test_strdup_multiple_calls_give_distinct_tracked_buffers);
+    tcase_add_test(tc_sd, test_strdup_same_source_twice_gives_independent_copies);
+    tcase_add_test(tc_sd, test_strdup_copy_is_writable_and_has_exact_size);
+    tcase_add_test(tc_sd, test_strdup_long_string);
+    tcase_add_test(tc_sd, test_strdup_stops_at_first_nul);
+    tcase_add_test(tc_sd, test_strdup_preserves_non_ascii_and_escape_bytes);
+    tcase_add_test(tc_sd, test_strdup_copy_survives_source_being_freed);
+    tcase_add_test(tc_sd, test_strdup_many_copies_all_freed_by_free_all);
+    tcase_add_test(tc_sd, test_strdup_accepts_const_literal_and_global_list);
+    tcase_add_test(tc_sd, test_strdup_copy_can_be_removed_and_freed_manually);
+    tcase_add_test(tc_sd, test_strdup_copy_can_be_updated_after_realloc);
+    suite_add_tcase(s, tc_sd);
 
     return s;
 }
