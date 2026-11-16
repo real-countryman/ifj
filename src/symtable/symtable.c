@@ -78,6 +78,32 @@ symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_
     return symtab_ptr;
 }
 
+symtable_t* insert_function(symtable_t* symtab_ptr, char* function_name, sym_data_t* sym_data_ptr)
+{
+    if(!symtab_ptr || !function_name || !sym_data_ptr)
+    {
+        return NULL;
+    }
+
+    htab_t* global_scope = get_global_scope(symtab_ptr);
+
+    htab_pair_t* found_pair = htab_find(global_scope, function_name);
+
+    if(found_pair != NULL)
+    {
+        return NULL;
+    }
+
+    htab_pair_t insert_pair = {.key = function_name, .value = (htab_value_ptr_t)sym_data_ptr};
+
+    if(htab_insert(global_scope, insert_pair, sizeof(sym_data_t)) == false)
+    {
+        return NULL;
+    }
+    return symtab_ptr;
+}
+
+
 sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key)
 {
     if(symtab_ptr == NULL || key == NULL)
@@ -94,6 +120,23 @@ sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key)
 
     return find_pair->value;
 }
+
+sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key)
+{
+    if(symtab_ptr == NULL || key == NULL)
+    {
+        return NULL;
+    }
+
+    htab_pair_t* find_pair = htab_find(symtab_ptr->global_scope, key);
+    if(find_pair == NULL)
+    {
+        return NULL;
+    }
+
+    return find_pair->value;
+}
+
 
 static void restore_stack(stack_t* tmp_stack, stack_t* to_restore)
 {
@@ -237,49 +280,41 @@ sym_data_t* find_function(symtable_t* symtab, char* function_name)
     return found_pair->value;
 }
 
-static void insert_builtin_function(symtable_t* symtable, char* function_name ,int param_count, char** param_names, val_type_t* param_types, val_type_t ret_type)
+static void insert_builtin_function(symtable_t* symtable, char* function_name, int param_count, char** param_names, val_type_t* param_types, val_type_t ret_type)
 {
-
     sym_data_t symbol_data_buffer = {.kind = SYM_FUNC, .details.func.explicit_ret = true, .details.func.is_builtin = true, .details.func.is_defined = true, .details.func.is_main = false, .details.func.ret_valid = true};
 
     symbol_data_buffer.details.func.param_count = param_count;
+    symbol_data_buffer.details.func.ret_type = ret_type;
+    symbol_data_buffer.details.func.parameters = NULL;
 
-    if(param_count != 0){
-    symbol_data_buffer.details.func.param_names = malloc(sizeof(char*) * param_count);
-    if(symbol_data_buffer.details.func.param_names == NULL)
+    if(param_count > 0)
     {
-        exit(INTERN_ERR);
-    }
-    
-    for(int i = 0; i < param_count; i++)
-    {
-        symbol_data_buffer.details.func.param_names[i] = strdup(param_names[i]);
-        if(symbol_data_buffer.details.func.param_names[i] == NULL)
+        symbol_data_buffer.details.func.parameters = malloc(sizeof(parameter_t) * param_count);
+        if(symbol_data_buffer.details.func.parameters == NULL)
         {
             exit(INTERN_ERR);
         }
+
+        for(int i = 0; i < param_count; i++)
+        {
+            symbol_data_buffer.details.func.parameters[i].identifier = strdup(param_names[i]);
+            if(symbol_data_buffer.details.func.parameters[i].identifier == NULL)
+            {
+                exit(INTERN_ERR);
+            }
+            symbol_data_buffer.details.func.parameters[i].type = param_types[i];
+        }
     }
 
-    symbol_data_buffer.details.func.param_types = malloc(sizeof(val_type_t) * param_count);
-    if(symbol_data_buffer.details.func.param_types == NULL)
+    if(insert_symbol(symtable, function_name, &symbol_data_buffer) == NULL)
     {
-        exit(INTERN_ERR);
+        for(int i = 0; i < param_count; i++)
+        {
+            free(symbol_data_buffer.details.func.parameters[i].identifier);
+        }
+        free(symbol_data_buffer.details.func.parameters);
     }
-
-    for(int i = 0; i < param_count; i++)
-    {
-        symbol_data_buffer.details.func.param_types[i] = param_types[i];
-    }
-    }
-    symbol_data_buffer.details.func.ret_type = ret_type;
-
-    if(insert_symbol(symtable, function_name, &symbol_data_buffer)==NULL){
-        for(int i=0; i<param_count; i++)
-            free(symbol_data_buffer.details.func.param_names[i]);
-        free(symbol_data_buffer.details.func.param_names);
-        free(symbol_data_buffer.details.func.param_types);
-    }
-
 }
 
 void insert_builtin_functions(symtable_t* symtable)

@@ -68,8 +68,7 @@ typedef struct
     bool explicit_ret;
     
     int param_count;
-    val_type_t* param_types;
-    char** param_names;
+    parameter_t* parameters;
 
     bool is_main;
     bool is_builtin;
@@ -92,6 +91,7 @@ typedef struct
 typedef struct
 {
     stack_t* stack_ptr;
+    htab_t* global_scope;
 }symtable_t;
 
 typedef struct
@@ -107,6 +107,7 @@ typedef struct
     char* identifier;
     val_type_t type;
 }parameter_t;
+
 typedef struct
 {
     char* identifier;
@@ -154,6 +155,8 @@ void destroy_symtable(symtable_t* symtab_ptr);
  */
 symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_t* sym_data_ptr);
 
+symtable_t* insert_function(symtable_t* symtab_ptr, char* function_name, sym_data_t* sym_data_ptr);
+
 /**
  * @brief Finds if a symbol is in the current local scope
  * 
@@ -162,6 +165,8 @@ symtable_t* insert_symbol(symtable_t* symtab_ptr, htab_key_t key,const sym_data_
  * @return sym_data_t* Returns the data about the "key" symbol or NULL
  */
 sym_data_t* find_local(symtable_t* symtab_ptr, htab_key_t key);
+
+sym_data_t* find_global(symtable_t* symtab_ptr, htab_key_t key);
 
 /**
  * @brief Looks up for a symbol in all scopes
