@@ -744,6 +744,10 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 }
 
 static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus, grammar_symbol_t *right_e) {
+  if (right_e->subexpr_type == VAL_STRING || right_e->subexpr_type == VAL_UNIT || right_e->subexpr_type == VAL_BOOLEAN) {
+    fprintf(stderr, "Expression wrong operator");
+    exit(SEM_ERR_COMP);
+  }
   symtable_token_t *output_write = &output->tokens[output->token_cnt];
   output_write->token = left_uminus->token;
   output_write->identifier_type = LITERAL;
