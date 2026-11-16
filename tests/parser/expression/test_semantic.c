@@ -715,6 +715,279 @@ OK(pl_ext_lists,
    (VAR("x", VAL_INT), I(1), I(10), EXT("between", VAL_BOOLEAN)), VAL_BOOLEAN)
 
 /* ================================================================== */
+/* implicit Int->Double conversion of ARGUMENTS                        */
+/*   The flag goes on the LAST item of every Int argument whose        */
+/*   parameter is Double. An argument may span several postfix items  */
+/*   (1 2 +, y ~twice, s .length), so its position cannot be computed */
+/*   as "one item per argument".                                       */
+/* ================================================================== */
+
+/* --- base: term arguments ----------------------------------------- */
+
+/* f(1, 2) with f(Double, Double)  ->  1^D 2^D f() */
+OK(conv_arg_both_converted, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, N(2), RP),
+   (cv(I(1)), cv(I(2)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1, 2) with f(Double, Int)  ->  1^D 2 f() */
+OK(conv_arg_first_only, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_INT),
+   (ID("f"), LP, N(1), COMMA, N(2), RP),
+   (cv(I(1)), I(2), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1, "a", 2) with f(Double, String, Double)  ->  1^D "a" 2^D f() */
+OK(conv_arg_around_string,
+   F("f", VAL_UNIT, 3, VAL_DOUBLE, VAL_STRING, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, S("a"), COMMA, N(2), RP),
+   (cv(I(1)), ST("a"), cv(I(2)), CALL("f", VAL_UNIT)), VAL_UNIT)
+/* a Double argument for a Double parameter is not touched: f(2.5) */
+OK(conv_arg_double_untouched, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, D(2.5), RP), (DB(2.5), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(d, x) with f(Double, Double), d: Double, x: Int  ->  d x^D f() */
+OK(conv_arg_vars_mixed,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("d", VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("f"), LP, ID("d"), COMMA, ID("x"), RP),
+   (VAR("d", VAL_DOUBLE), cv(VAR("x", VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f((1))  ->  1^D f()   (parentheses produce no item) */
+OK(conv_arg_parenthesized, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, LP, N(1), RP, RP), (cv(I(1)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* the converted call result keeps its own flag: f(1) + 2.5 with
+ * f(Double): Int  ->  1^D f()^D 2.5 + */
+OK(conv_arg_and_result, F("f", VAL_INT, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(1), RP, ADD, D(2.5)),
+   (cv(I(1)), cv(CALL("f", VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* the call item itself is never flagged by its own argument: f(1) + 1 with
+ * f(Double): Int  ->  1^D f() 1 + */
+OK(conv_arg_call_not_flagged, F("f", VAL_INT, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(1), RP, ADD, N(1)),
+   (cv(I(1)), CALL("f", VAL_INT), I(1), OP(PLUS, VAL_INT)), VAL_INT)
+
+/* --- FUNEXP: expression arguments (several items each) ------------ */
+
+/* f(1 + 2, 3) with f(Double, Int)  ->  1 2 +^D 3 f() */
+OK(conv_arg_expr_first, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_INT),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, N(3), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), I(3), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1 + 2, 3) with f(Int, Double)  ->  1 2 + 3^D f() */
+OK(conv_arg_term_after_expr, F("f", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, N(3), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), cv(I(3)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1, 2 + 3) with f(Int, Double)  ->  1 2 3 +^D f() */
+OK(conv_arg_expr_second, F("f", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, N(2), ADD, N(3), RP),
+   (I(1), I(2), I(3), cv(OP(PLUS, VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1 + 2, x * 3) with f(Double, Double)  ->  1 2 +^D x 3 *^D f() */
+OK(conv_arg_expr_both,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, ID("x"), MUL, N(3), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), VAR("x", VAL_INT), I(3),
+    cv(OP(MUL, VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* integer division first, then the conversion: f(5 / 2)  ->  5 2 /^D f() */
+OK(conv_arg_after_int_div, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(5), DIV, N(2), RP),
+   (I(5), I(2), cv(OP(DIV, VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(-x)  ->  x -u^D f() */
+OK(conv_arg_uminus, (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("f"), LP, NEG, ID("x"), RP),
+   (VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(g(1)) with g(Double): Int, f(Double)  ->  1^D g()^D f() */
+OK(conv_arg_nested_both,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), F("g", VAL_INT, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, RP),
+   (cv(I(1)), cv(CALL("g", VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(g(1), 2) with g(Int): Int, f(Double, Double)  ->  1 g()^D 2^D f() */
+OK(conv_arg_call_then_term,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+    F("g", VAL_INT, 1, VAL_INT)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, COMMA, N(2), RP),
+   (I(1), cv(CALL("g", VAL_INT)), cv(I(2)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(g(1) + 2) with g(Int): Int  ->  1 g() 2 +^D f() */
+OK(conv_arg_call_in_expr,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), F("g", VAL_INT, 1, VAL_INT)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, ADD, N(2), RP),
+   (I(1), CALL("g", VAL_INT), I(2), cv(OP(PLUS, VAL_INT)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* a call as an operand of a Double sum: 0.5 + f(1)
+ *   with f(Double): Double  ->  0.5 1^D f() + */
+OK(conv_arg_call_right_operand, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (D(0.5), ADD, ID("f"), LP, N(1), RP),
+   (DB(0.5), cv(I(1)), CALL("f", VAL_DOUBLE), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- VALMEM FUNEXP: member result as an argument ------------------ */
+
+/* f(s.length)  ->  s .length^D f() */
+OK(conv_arg_member,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), V("s", VAL_STRING)),
+   (ID("f"), LP, ID("s"), DOT, ID("length"), RP),
+   (VAR("s", VAL_STRING), cv(MEMBER("length", VAL_INT)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(d.toInt, 1) with f(Double, Double)  ->  d .toInt^D 1^D f() */
+OK(conv_arg_member_then_term,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("d", VAL_DOUBLE)),
+   (ID("f"), LP, ID("d"), DOT, ID("toInt"), COMMA, N(1), RP),
+   (VAR("d", VAL_DOUBLE), cv(MEMBER("toInt", VAL_INT)), cv(I(1)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- EXTKW: arguments of extension methods ------------------------ */
+
+/* x.scale(y)  ->  x y^D ~scale */
+OK(conv_ext_arg_var, EXT_INT, (ID("x"), DOT, ID("scale"), LP, ID("y"), RP),
+   (VAR("x", VAL_INT), cv(VAR("y", VAL_INT)), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(d)  ->  x d ~scale   (Double argument: nothing to convert) */
+OK(conv_ext_arg_double, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("d"), RP),
+   (VAR("x", VAL_INT), VAR("d", VAL_DOUBLE), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(y.twice)  ->  x y ~twice^D ~scale   (two-item argument) */
+OK(conv_ext_arg_ext, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), DOT, ID("twice"), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), cv(EXT("twice", VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.plus(1).scale(2)  ->  x 1 ~plus 2^D ~scale */
+OK(conv_ext_arg_in_chain, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, N(1), RP, DOT, ID("scale"), LP, N(2), RP),
+   (VAR("x", VAL_INT), I(1), EXT("plus", VAL_INT), cv(I(2)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(2) + 1  ->  x 2^D ~scale 1^D + */
+OK(conv_ext_arg_then_arith, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, N(2), RP, ADD, N(1)),
+   (VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE), cv(I(1)),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* 1 + x.scale(2)  ->  1^D x 2^D ~scale + */
+OK(conv_ext_arg_right_operand, EXT_INT,
+   (N(1), ADD, ID("x"), DOT, ID("scale"), LP, N(2), RP),
+   (cv(I(1)), VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* two parameters, only the Double one converted:
+ *   extension (value: Int) def mixd(a: Int, b: Double): Double
+ *   x.mixd(1, 2)  ->  x 1 2^D ~mixd */
+OK(conv_ext_second_arg,
+   (X(VAL_INT, "mixd", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("mixd"), LP, N(1), COMMA, N(2), RP),
+   (VAR("x", VAL_INT), I(1), cv(I(2)), EXT("mixd", VAL_DOUBLE)), VAL_DOUBLE)
+/* both parameters Double: x.both(1, 2)  ->  x 1^D 2^D ~both */
+OK(conv_ext_both_args,
+   (X(VAL_INT, "both", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("both"), LP, N(1), COMMA, N(2), RP),
+   (VAR("x", VAL_INT), cv(I(1)), cv(I(2)), EXT("both", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* Double receiver, Int argument: d.dscale(2)  ->  d 2^D ~dscale */
+OK(conv_ext_double_receiver,
+   (X(VAL_DOUBLE, "dscale", VAL_DOUBLE, 1, VAL_DOUBLE), V("d", VAL_DOUBLE)),
+   (ID("d"), DOT, ID("dscale"), LP, N(2), RP),
+   (VAR("d", VAL_DOUBLE), cv(I(2)), EXT("dscale", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* --- EXTKW FUNEXP ------------------------------------------------- */
+
+/* x.scale(y * 2)  ->  x y 2 *^D ~scale */
+OK(conv_ext_expr_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), MUL, N(2), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), I(2), cv(OP(MUL, VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(y + 0.5)  ->  x y^D 0.5 + ~scale   (the argument is Double) */
+OK(conv_ext_double_expr_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), ADD, D(0.5), RP),
+   (VAR("x", VAL_INT), cv(VAR("y", VAL_INT)), DB(0.5), OP(PLUS, VAL_DOUBLE),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(readInt())  ->  x readInt()^D ~scale */
+OK(conv_ext_call_arg, (BUILTINS, EXT_INT),
+   (ID("x"), DOT, ID("scale"), LP, ID("readInt"), LP, RP, RP),
+   (VAR("x", VAL_INT), cv(CALL("readInt", VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.mixd(1 + 2, 3 + 4)  ->  x 1 2 + 3 4 +^D ~mixd */
+OK(conv_ext_expr_args_second,
+   (X(VAL_INT, "mixd", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("mixd"), LP, N(1), ADD, N(2), COMMA, N(3), ADD, N(4),
+    RP),
+   (VAR("x", VAL_INT), I(1), I(2), OP(PLUS, VAL_INT), I(3), I(4),
+    cv(OP(PLUS, VAL_INT)), EXT("mixd", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(x.scale(2)) with f(Double)  ->  x 2^D ~scale f() */
+OK(conv_ext_inside_call_arg, (EXT_INT, F("f", VAL_DOUBLE, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("x"), DOT, ID("scale"), LP, N(2), RP, RP),
+   (VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- PARAMLISTS --------------------------------------------------- */
+
+/* def g(a: Int)(b: Double): Double;  g(1)(2)  ->  1 2^D g() */
+OK(conv_pl_second_list, FL("g", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+   (ID("g"), LP, N(1), RP, LP, N(2), RP),
+   (I(1), cv(I(2)), CALL("g", VAL_DOUBLE)), VAL_DOUBLE)
+/* def h(a: Double, b: Int)(c: Double): Double;  h(1, 2)(3)
+ *   ->  1^D 2 3^D h() */
+OK(conv_pl_two_args_then_one,
+   FL("h", VAL_DOUBLE, 2, 2, 1, VAL_DOUBLE, VAL_INT, VAL_DOUBLE),
+   (ID("h"), LP, N(1), COMMA, N(2), RP, LP, N(3), RP),
+   (cv(I(1)), I(2), cv(I(3)), CALL("h", VAL_DOUBLE)), VAL_DOUBLE)
+/* def e()(v: Double): Double;  e()(x)  ->  x^D e() */
+OK(conv_pl_after_empty_list,
+   (FL("e", VAL_DOUBLE, 2, 0, 1, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("e"), LP, RP, LP, ID("x"), RP),
+   (cv(VAR("x", VAL_INT)), CALL("e", VAL_DOUBLE)), VAL_DOUBLE)
+/* a parameterless function as a Double argument: f(answer)
+ *   ->  answer()^D f() */
+OK(conv_pl_parameterless_arg,
+   (PL_SYMS, F("f", VAL_DOUBLE, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("answer"), RP),
+   (cv(CALL("answer", VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* --- PARAMLISTS FUNEXP -------------------------------------------- */
+
+/* mix(1 + 2)(x)  ->  1 2 +^D x mix() */
+OK(conv_pl_expr_arg, PL_SYMS,
+   (ID("mix"), LP, N(1), ADD, N(2), RP, LP, ID("x"), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), VAR("x", VAL_INT),
+    CALL("mix", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* g(1 + 2)(3 * 4) with g(Int)(Double)  ->  1 2 + 3 4 *^D g() */
+OK(conv_pl_expr_second_list,
+   FL("g", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+   (ID("g"), LP, N(1), ADD, N(2), RP, LP, N(3), MUL, N(4), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), I(3), I(4), cv(OP(MUL, VAL_INT)),
+    CALL("g", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- PARAMLISTS EXTKW --------------------------------------------- */
+
+/* extension (value: Int) def within(lo: Double)(hi: Double): Boolean
+ *   x.within(1)(2)  ->  x 1^D 2^D ~within */
+OK(conv_pl_ext_lists,
+   (XL(VAL_INT, "within", VAL_BOOLEAN, 2, 1, 1, VAL_DOUBLE, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("within"), LP, N(1), RP, LP, N(2), RP),
+   (VAR("x", VAL_INT), cv(I(1)), cv(I(2)), EXT("within", VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* extension (value: Int) def span(lo: Int)(hi: Double): Double
+ *   x.span(1)(2)  ->  x 1 2^D ~span */
+OK(conv_pl_ext_second_list,
+   (XL(VAL_INT, "span", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("span"), LP, N(1), RP, LP, N(2), RP),
+   (VAR("x", VAL_INT), I(1), cv(I(2)), EXT("span", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* ================================================================== */
 /* where an expression ends; the type goes to the caller              */
 /* ================================================================== */
 
@@ -1225,6 +1498,64 @@ static Suite *semantic_suite(void) {
 
   tc = new_tcase(s, "paramlists_extkw", "PARAMLISTS EXTKW");
   T(pl_ext_lists);
+
+  tc = new_tcase(s, "conv_args", "base");
+  T(conv_arg_both_converted);
+  T(conv_arg_first_only);
+  T(conv_arg_around_string);
+  T(conv_arg_double_untouched);
+  T(conv_arg_vars_mixed);
+  T(conv_arg_parenthesized);
+  T(conv_arg_and_result);
+  T(conv_arg_call_not_flagged);
+
+  tc = new_tcase(s, "conv_args_funexp", "FUNEXP");
+  T(conv_arg_expr_first);
+  T(conv_arg_term_after_expr);
+  T(conv_arg_expr_second);
+  T(conv_arg_expr_both);
+  T(conv_arg_after_int_div);
+  T(conv_arg_uminus);
+  T(conv_arg_nested_both);
+  T(conv_arg_call_then_term);
+  T(conv_arg_call_in_expr);
+  T(conv_arg_call_right_operand);
+
+  tc = new_tcase(s, "conv_args_valmem", "VALMEM FUNEXP");
+  T(conv_arg_member);
+  T(conv_arg_member_then_term);
+
+  tc = new_tcase(s, "conv_args_extkw", "EXTKW");
+  T(conv_ext_arg_var);
+  T(conv_ext_arg_double);
+  T(conv_ext_arg_ext);
+  T(conv_ext_arg_in_chain);
+  T(conv_ext_arg_then_arith);
+  T(conv_ext_arg_right_operand);
+  T(conv_ext_second_arg);
+  T(conv_ext_both_args);
+  T(conv_ext_double_receiver);
+
+  tc = new_tcase(s, "conv_args_extkw_funexp", "EXTKW FUNEXP");
+  T(conv_ext_expr_arg);
+  T(conv_ext_double_expr_arg);
+  T(conv_ext_call_arg);
+  T(conv_ext_expr_args_second);
+  T(conv_ext_inside_call_arg);
+
+  tc = new_tcase(s, "conv_args_paramlists", "PARAMLISTS");
+  T(conv_pl_second_list);
+  T(conv_pl_two_args_then_one);
+  T(conv_pl_after_empty_list);
+  T(conv_pl_parameterless_arg);
+
+  tc = new_tcase(s, "conv_args_paramlists_funexp", "PARAMLISTS FUNEXP");
+  T(conv_pl_expr_arg);
+  T(conv_pl_expr_second_list);
+
+  tc = new_tcase(s, "conv_args_paramlists_extkw", "PARAMLISTS EXTKW");
+  T(conv_pl_ext_lists);
+  T(conv_pl_ext_second_list);
 
   tc = new_tcase(s, "end", "base");
   T(end_then_boolean);

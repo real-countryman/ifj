@@ -107,16 +107,10 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       for (size_t i = 0; i < param_list->braces_cnt; i++) {
         param_node_t *cur_param = cur_brace->parameters;
         for (size_t j = 0; j < cur_brace->param_cnt; j++) {
-          if (!cur_param->param_type == VAL_INT) {
-            continue;
-          } // we have VAL_INT - Possible impl. conversion
-
-          // arg expected DOUBLE -> INT impl. conversion
-          if (sd->details.func.param_types[param_idx] == VAL_DOUBLE) {
-            symtable_token_t *first_param_token = &output->tokens[output->token_cnt - sd->details.func.param_count];
-            symtable_token_t *token_to_change = &first_param_token[param_idx];
-            
-            token_to_change->impl_int_conversion = true;
+          // Int argument for a Double parameter -> convert its last item
+          if (cur_param->param_type == VAL_INT &&
+              sd->details.func.param_types[param_idx] == VAL_DOUBLE) {
+            output->tokens[cur_param->last_item_idx].impl_int_conversion = true;
           }
 
           param_idx++;
@@ -267,7 +261,7 @@ static bool arg_type_ok(val_type_t param, val_type_t arg) {
          (param == VAL_DOUBLE && arg == VAL_INT); // implicit Int -> Double
 }
 
-static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier) {
+static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier, postfix_t *output) {
   size_t expected_braces;
   if (func->parameterless) { // answer
     expected_braces = 0;
@@ -301,6 +295,12 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
         fprintf(stderr, "Wrong type of argument in call of '%s'\n", identifier);
         exit(SEM_ERR_ARGS);
       }
+
+      if (output != NULL) {
+        if (cur_param->param_type == VAL_INT && func->param_types[param_idx] == VAL_DOUBLE) {
+          output->tokens[cur_param->last_item_idx].impl_int_conversion = true;
+        }
+      }
       param_idx++;
       cur_param = cur_param->next;
     }
@@ -326,7 +326,7 @@ static val_type_t function_semantic_check(const char *identifier, parameters_hea
   }
 
   func_info_t *func = &symbol->details.func;
-  check_args(func, param_list, identifier);
+  check_args(func, param_list, identifier, NULL);
 
   return func->ret_type;
 }
@@ -655,7 +655,8 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
       parse_expression(next_token, *lookahead_token, output); // foo(goo(expression)) - recursively
       *lookahead_token = NULL;
 
-      insert_parameter_last_braces(param_list, output->expr_type);
+      // the argument's items were just appended; its last one is at the end
+      insert_parameter_last_braces_idx(param_list, output->expr_type, output->token_cnt - 1);
       continue;
     }
 
@@ -825,7 +826,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
   ext_method_key(key, sizeof key, left_e->subexpr_type, identifier);
   sym_data_t *sd = find_global(symtable, key);
   if (sd != NULL && sd->kind == SYM_EXT_METHOD) {
-    check_args(&sd->details.func, param_list, identifier);
+    check_args(&sd->details.func, param_list, identifier, output);
 
     // write to output
     // arguments are already in output -> recursion of expressions

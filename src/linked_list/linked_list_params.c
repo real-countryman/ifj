@@ -26,6 +26,10 @@ void insert_braces_last(parameters_head_t *param_list) {
 }
 
 void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptype) {
+  insert_parameter_last_braces_idx(param_list, ptype, 0);
+}
+
+void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t ptype, size_t last_item_idx) {
   if (param_list == NULL || param_list->last == NULL) {
     return;
   }
@@ -34,6 +38,7 @@ void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptyp
   param_node_t *param_ptr;
   SAFE_CALLOC(param_ptr, 1, sizeof(param_node_t));
   param_ptr->param_type = ptype;
+  param_ptr->last_item_idx = last_item_idx;
 
   if (braces->parameters == NULL) {
     braces->parameters = param_ptr;

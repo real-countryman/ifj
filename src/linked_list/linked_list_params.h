@@ -10,6 +10,7 @@
 // one parameter (argument type) inside a pair of braces
 typedef struct parameter {
   val_type_t param_type;
+  size_t last_item_idx; // index in output->tokens of the argument's last item
   struct parameter *next;
 } param_node_t;
 
@@ -35,6 +36,10 @@ void insert_braces_last(parameters_head_t *param_list);
 // appends a parameter to the last pair of braces (does nothing if there are no
 // braces yet)
 void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptype);
+
+// same, and remembers where the argument ends in the postfix output
+// (the item that gets impl_int_conversion when the parameter is Double)
+void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t ptype, size_t last_item_idx);
 
 // type of parameter pidx in braces pbraces_idx (both from 0); *exists is set to
 // false and UNKNOWN returned when out of bounds
