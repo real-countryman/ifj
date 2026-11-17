@@ -20,6 +20,10 @@ typedef struct resolver {
   int err;             // first error or 0
 } resolver_t;
 
+static bool is_num(val_type_t t) {
+  return t == VAL_INT || t == VAL_DOUBLE;
+}
+
 static ast_func_t *find_func(resolver_t *rs, const char *name) {
   for (size_t i = 0; i < rs->nfuncs; i++) {
     if (rs->funcs[i]->receiver == NULL &&
@@ -38,6 +42,40 @@ static val_type_t ret_of(resolver_t *rs, ast_func_t *f) {
 
 static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e);
 static void resolve_block(resolver_t *rs, ast_block_t *b);
+
+static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
+  ast_expr_t *l = e->as.binary.lhs, *r = e->as.binary.rhs;
+  val_type_t lt = resolve_expr(rs, l);
+  val_type_t rt = resolve_expr(rs, r);
+  if (rs->err) {
+    return VAL_UNKNOWN;
+  }
+
+  bool mixed = is_num(lt) && is_num(rt) && lt != rt;
+  val_type_t num = mixed ? VAL_DOUBLE : lt;
+
+  switch (e->as.binary.op) {
+    case AST_BIN_ADD:
+      if (lt == VAL_STRING && rt == VAL_STRING) {
+        return VAL_STRING;
+      }
+      // fall through
+    case AST_BIN_SUB:
+    case AST_BIN_MUL:
+    case AST_BIN_DIV:
+      return is_num(lt) && is_num(rt) ? num : VAL_UNKNOWN;
+    case AST_BIN_LT:
+    case AST_BIN_LEQ:
+    case AST_BIN_GT:
+    case AST_BIN_GEQ:
+    case AST_BIN_EQ:
+    case AST_BIN_NEQ:
+    case AST_BIN_AND:
+    case AST_BIN_OR:
+      return VAL_BOOLEAN;
+  }
+  return VAL_UNKNOWN;
+}
 
 // Types of all arguments of a call
 // TODO check params
@@ -79,24 +117,25 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
   }
   val_type_t t = e->type;
   switch (e->kind) {
-  case AST_EXPR_INT:
-  case AST_EXPR_DOUBLE:
-  case AST_EXPR_STRING:
-  case AST_EXPR_BOOL:
-  case AST_EXPR_UNIT: break;
-  case AST_EXPR_VAR: break; // from symtable
-  case AST_EXPR_UNARY: resolve_expr(rs, e->as.unary.operand); break;
-  case AST_EXPR_BINARY:
-    resolve_expr(rs, e->as.binary.lhs);
-    resolve_expr(rs, e->as.binary.rhs);
-    break;
-  case AST_EXPR_CALL: t = resolve_call(rs, e); break;
-  case AST_EXPR_MEMBER: t = resolve_member(rs, e); break;
-  case AST_EXPR_IF:
-    resolve_expr(rs, e->as.if_expr.cond);
-    resolve_block(rs, e->as.if_expr.then_blk);
-    resolve_block(rs, e->as.if_expr.else_blk);
-    break;
+    case AST_EXPR_INT:
+    case AST_EXPR_DOUBLE:
+    case AST_EXPR_STRING:
+    case AST_EXPR_BOOL:
+    case AST_EXPR_UNIT: break;
+    case AST_EXPR_VAR: break; // from symtable
+    case AST_EXPR_UNARY: {
+      val_type_t o = resolve_expr(rs, e->as.unary.operand);
+      t = e->as.unary.op == AST_UN_NOT ? VAL_BOOLEAN : o;
+      break;
+    }
+    case AST_EXPR_BINARY: t = resolve_binary(rs, e); break;
+    case AST_EXPR_CALL: t = resolve_call(rs, e); break;
+    case AST_EXPR_MEMBER: t = resolve_member(rs, e); break;
+    case AST_EXPR_IF:
+      resolve_expr(rs, e->as.if_expr.cond);
+      resolve_block(rs, e->as.if_expr.then_blk);
+      resolve_block(rs, e->as.if_expr.else_blk);
+      break;
   }
   e->type = t;
   return t;
