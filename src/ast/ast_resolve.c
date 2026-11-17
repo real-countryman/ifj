@@ -2,6 +2,10 @@
  * @file src/ast/ast_resolve.c
  * @brief Second pass over the AST
  * @author Michal Holeša <xholesm00>
+ *
+ * Value of a block is its last statement if that is an expression, else ()
+ * A block ending with return never falls out so it is skipped when typing an if-expression
+ * Variable types: table indexed by unique_id (var_id)
 */
 
 #include "ast_resolve.h"
@@ -17,6 +21,8 @@ typedef struct resolver {
   symtable_t *st;
   ast_func_t **funcs; // all functions in source order
   size_t nfuncs;
+  val_type_t *vtypes; // var_id -> type
+  size_t vcap;
   int err;             // first error or 0
 } resolver_t;
 
@@ -28,6 +34,37 @@ static void fail(resolver_t *rs, int code) {
 
 static bool is_num(val_type_t t) {
   return t == VAL_INT || t == VAL_DOUBLE;
+}
+
+// variables
+// Sets the type of the variable with var_id
+static void vt_set(resolver_t *rs, int id, val_type_t t) {
+  if (id < 0) {
+    return;
+  }
+  if ((size_t)id >= rs->vcap) {
+    size_t cap = rs->vcap ? rs->vcap : 64;
+    while (cap <= (size_t)id) {
+      cap *= 2;
+    }
+    val_type_t *p;
+    SAFE_REALLOC(p, rs->vtypes, cap * sizeof(*p));
+    // new slots are not typed yet
+    for (size_t i = rs->vcap; i < cap; i++) {
+      p[i] = VAL_UNKNOWN;
+    }
+    rs->vtypes = p;
+    rs->vcap = cap;
+  }
+  rs->vtypes[id] = t;
+}
+
+// UNKNOWN when the variable has no type yet
+static val_type_t vt_get(resolver_t *rs, int id) {
+  if (id < 0 || (size_t)id >= rs->vcap) {
+    return VAL_UNKNOWN;
+  }
+  return rs->vtypes[id];
 }
 
 static ast_func_t *find_func(resolver_t *rs, const char *name) {
@@ -87,6 +124,51 @@ static bool expr_falls(const ast_expr_t *e) {
   return block_falls(e->as.if_expr.then_blk) || block_falls(e->as.if_expr.else_blk); // missing else falls (())
 }
  
+static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code);
+
+static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want, int code) {
+  // empty block or no else
+  if (b == NULL || b->last == NULL) {
+    if (want != VAL_UNIT && want != VAL_ANY) {
+      fail(rs, code);
+    }
+    return;
+  }
+  switch (b->last->kind) {
+  case AST_STMT_RETURN: return; // never falls out
+  case AST_STMT_EXPR: use_value(rs, b->last->as.expr, want, code); return;
+  default: // val / var / assignment / loop: ()
+    if (want != VAL_UNIT && want != VAL_ANY) {
+      fail(rs, code);
+    }
+    return;
+  }
+}
+
+
+// The value of e is used where 'want' is expected
+// int is accepted for Double
+static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code) {
+  // an if is checked branch by branch
+  if (e->kind == AST_EXPR_IF) {
+    use_block_value(rs, e->as.if_expr.then_blk, want, code);
+    use_block_value(rs, e->as.if_expr.else_blk, want, code);
+    if (want != VAL_ANY) {
+      e->type = want;
+    }
+    return;
+  }
+  // same type or anything is wanted
+  if (want == VAL_ANY || e->type == want) {
+    return;
+  }
+  // Int for Double
+  if (e->type == VAL_INT && want == VAL_DOUBLE) {
+    return;
+  }
+  fail(rs, code);
+}
+
 // Type of the value of a block that falls out
 static val_type_t block_type(const ast_block_t *b) {
   // empty block
@@ -236,7 +318,12 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
     case AST_EXPR_STRING:
     case AST_EXPR_BOOL:
     case AST_EXPR_UNIT: break;
-    case AST_EXPR_VAR: break; // from symtable
+    case AST_EXPR_VAR:
+      // the parser does not know it yet
+      if (t == VAL_UNKNOWN) {
+        t = vt_get(rs, e->as.var.var_id);
+      }
+      break;
     case AST_EXPR_UNARY: {
       val_type_t o = resolve_expr(rs, e->as.unary.operand);
       t = e->as.unary.op == AST_UN_NOT ? VAL_BOOLEAN : o;
@@ -261,8 +348,30 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
 // statements
 static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
   switch (s->kind) {
-  case AST_STMT_DECL: resolve_expr(rs, s->as.decl.init); break;
-  case AST_STMT_ASSIGN: resolve_expr(rs, s->as.assign.value); break;
+  case AST_STMT_DECL: {
+    val_type_t it = resolve_expr(rs, s->as.decl.init);
+    if (rs->err) {
+      return;
+    }
+    if (s->as.decl.type == VAL_UNKNOWN) {
+      // type comes from init
+      if (it == VAL_UNKNOWN || it == VAL_ANY) {
+        fail(rs, SEM_ERR_COMP); 
+        return;
+      }
+      s->as.decl.type = it;
+    } else {
+      // init must fit
+      use_value(rs, s->as.decl.init, s->as.decl.type, SEM_ERR_COMP);
+    }
+    vt_set(rs, s->as.decl.var_id, s->as.decl.type);
+    break;
+  }
+  case AST_STMT_ASSIGN:
+    resolve_expr(rs, s->as.assign.value);
+    // value must fit type
+    use_value(rs, s->as.assign.value, vt_get(rs, s->as.assign.var_id), SEM_ERR_COMP);
+    break;
   case AST_STMT_WHILE:
     if (resolve_expr(rs, s->as.while_loop.cond) != VAL_BOOLEAN) {
       fail(rs, SEM_ERR_COMP);
@@ -276,6 +385,8 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
         fail(rs, SEM_ERR_COMP);
       }
     }
+    // loop variable is Int
+    vt_set(rs, s->as.for_loop.var_id, VAL_INT);
     for (ast_expr_t *g = s->as.for_loop.guards.first; g != NULL; g = g->next) {
       if (resolve_expr(rs, g) != VAL_BOOLEAN) {
         fail(rs, SEM_ERR_COMP);
@@ -303,6 +414,15 @@ static void resolve_block(resolver_t *rs, ast_block_t *b) {
 }
 
 static void resolve_func(resolver_t *rs, ast_func_t *f) {
+  // receiver and parameters are typed from the header
+  if (f->receiver != NULL) {
+    vt_set(rs, f->receiver->var_id, f->receiver->type);
+  }
+  for (ast_paramlist_t *l = f->param_lists; l != NULL; l = l->next) {
+    for (ast_param_t *p = l->first; p != NULL; p = p->next) {
+      vt_set(rs, p->var_id, p->type);
+    }
+  }
 
   resolve_block(rs, f->body);
 }
@@ -330,5 +450,6 @@ int ast_resolve(ast_t *ast, symtable_t *st) {
   }
 
   free(rs.funcs);
+  free(rs.vtypes);
   return rs.err;
 }

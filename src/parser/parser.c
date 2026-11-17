@@ -1040,17 +1040,13 @@ static void parse_var_definition(token_t *next_token) {
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     ast_expr_t *init = parse_ternary_or_expression(next_token);
-    if (varval_buffer.has_type) {
-        if (varval_buffer.type != last_expr_type) {
-            if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
-                exit(SEM_ERR_COMP);
-            }
-        }
-    } else if (last_expr_type == VAL_UNKNOWN) {
-        exit(SEM_ERR_COMP); 
+    // declared type wins
+    // without one the type of the init
+    // UNKNOWN until ast_resolve()
+    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN && varval_buffer.type != last_expr_type && !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+      exit(SEM_ERR_COMP);
     }
-
-    val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
+    val_type_t final_type = varval_buffer.has_type ? varval_buffer.type : last_expr_type;
 
     emit_declaration(true, final_type, init);
     break;
@@ -1076,17 +1072,13 @@ static void parse_val_definition(token_t *next_token) {
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     ast_expr_t *init = parse_ternary_or_expression(next_token);
-    if (varval_buffer.has_type) {
-        if (varval_buffer.type != last_expr_type) {
-            if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
-                exit(SEM_ERR_COMP);
-            }
-        }
-    } else if (last_expr_type == VAL_UNKNOWN) {
-        exit(SEM_ERR_COMP); 
+    // declared type wins
+    // without one the type of the init
+    // UNKNOWN until ast_resolve()
+    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN && varval_buffer.type != last_expr_type && !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+      exit(SEM_ERR_COMP);
     }
-
-    val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
+    val_type_t final_type = varval_buffer.has_type ? varval_buffer.type : last_expr_type;
 
     emit_declaration(false, final_type, init);
     break;
