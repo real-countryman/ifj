@@ -1,6 +1,6 @@
 #include "expression.h"
 #include "../global_utils/safe_alloc_utils.h"
-#include "../stack/include/stack.h"
+#include "../stack_gs/stack_gs.h"
 #include "expression_p.h"
 #include "../linked_list/linked_list_params.h"
 
@@ -155,12 +155,12 @@ static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output) {
   }
 
   size_t needed = output->token_cnt + tokens_postfix->token_cnt;
-  if (needed > output->token_cap) {
+  if (needed >= output->token_cap) {
     size_t new_cap = output->token_cap;
     if (new_cap == 0) {
       new_cap = INIT_POSTFIX_TOKEN_COUNT;
     }
-    while (new_cap < needed) {
+    while (new_cap <= needed) {
       new_cap *= 2;
     }
     symtable_token_t *new_ptr;
@@ -373,14 +373,6 @@ static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type) {
 
 // ---- grammar symbols / stack ----
 
-static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs) {
-  grammar_symbol_t *gs_ptr;
-  SAFE_MALLOC(gs_ptr, sizeof(grammar_symbol_t));
-  *gs_ptr = gs;
-
-  return gs_ptr;
-}
-
 bool is_terminal(grammar_symbol_t grammar_symbol) {
   return grammar_symbol.terminal;
 }
@@ -405,7 +397,7 @@ static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_term
       gs.has_token = false;
     }
 
-    stack_push(stack, allocate_grammar_symbol(gs));
+    gs_stack_push(stack, gs);
 }
 
 static void push_symbol(stack_t *stack, int symbol, bool is_terminal) {
@@ -420,7 +412,7 @@ static void push_e(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size)
   gs.subexpr_type = subexpr_type;
   gs.subexpr_size = subexpr_size;
 
-  stack_push(stack, allocate_grammar_symbol(gs));
+  gs_stack_push(stack, gs);
 }
 
 static bool symbol_eq(grammar_symbol_t *symbol, token_t *token) {
@@ -661,7 +653,7 @@ static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_tok
 static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
                                        val_type_t *subexpr_type, size_t *subexpr_size) {
   size_t start_cnt = output->token_cnt; // output items before this i
-  stack_t *stack = stack_init(STACK_INIT_CAPACITY);
+  stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
   parameters_head_t *param_list = init_parameters_list(); // create list of params in foo(...)...
 
   push_symbol(stack, NT_FUNC_CALL_OR_ID, false);
@@ -669,8 +661,10 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
 
   *subexpr_type = token_to_val_type_remap(next_token->type); // UNKNOWN for ID
 
-  while (stack_stored_cnt(stack) != 0) {
-    grammar_symbol_t *symbol = stack_pop(stack);
+  while (gs_stack_stored_cnt(stack) != 0) {
+    grammar_symbol_t symbol_val;
+    gs_stack_pop(stack, &symbol_val);
+    grammar_symbol_t *symbol = &symbol_val;
 
     if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
       parse_expression(next_token, *lookahead_token, output); // foo(goo(expression)) - recursively
@@ -711,7 +705,7 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
   // output) + 1 for the call / variable / literal item added in E -> i
   *subexpr_size = (output->token_cnt - start_cnt) + 1;
 
-  stack_destroy(stack);
+  gs_stack_destroy(stack);
   return param_list;
 }
 
@@ -722,8 +716,9 @@ static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, s
   output->expr_type = res_type;
   output_increment_cnt_realloc_tokens(output);
 
-  grammar_symbol_t *tmp = stack_pop(stack);
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+  grammar_symbol_t lstop;
+  gs_stack_pop(stack, &lstop);
+  if (!(!lstop.terminal && lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
     syntax_error("Expression wrong format");
   }
   push_e(stack, res_type, left_e->subexpr_size + right_e->subexpr_size + 1);
@@ -1015,18 +1010,20 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
 
 
 static void parens_pop_and_push_helper(stack_t *stack) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop
+  grammar_symbol_t tmp_val;
+  grammar_symbol_t *tmp = &tmp_val; // every pop overwrites tmp_val
+  gs_stack_pop(stack, tmp); // pop
 
   // ( E ) // tmp == E
   if (!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E) {
     val_type_t inner_type = tmp->subexpr_type; // (E) has the type of E
     size_t inner_size = tmp->subexpr_size;     // ... and the size of E (parens are not output)
-    tmp = stack_pop(stack);
+    gs_stack_pop(stack, tmp);
     // tmp != (
     if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
       syntax_error("Expression wrong format");
     }
-    tmp = stack_pop(stack);
+    gs_stack_pop(stack, tmp);
     // tmp != '<'
     if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
       syntax_error("Expression wrong format");
@@ -1036,7 +1033,7 @@ static void parens_pop_and_push_helper(stack_t *stack) {
     // () Unit // tmp == (
   } else if (tmp->terminal &&
              (int)tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
-    tmp = stack_pop(stack);
+    gs_stack_pop(stack, tmp);
     // tmp != '<'
     if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
       syntax_error("Expression wrong format");
@@ -1482,14 +1479,17 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  */
 static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add,
                                parameters_head_t *param_list) {
-  grammar_symbol_t *symbol = stack_pop(stack);
-  grammar_symbol_t *tmp;
+  // each popped symbol gets its own local, the pointers below point to them
+  grammar_symbol_t symbol_val, tmp_val, left_e_val, lstop;
+  gs_stack_pop(stack, &symbol_val);
+  grammar_symbol_t *symbol = &symbol_val;
+  grammar_symbol_t *tmp = &tmp_val;
 
   if (symbol->terminal) {
     switch ((int)symbol->grammar_symbol.token_kw) {
     case EXTRA_I: // E -> i
       // tmp == '<'
-      tmp = stack_pop(stack);
+      gs_stack_pop(stack, tmp);
       if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
       }
@@ -1501,7 +1501,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       add_token_to_output(output, symbol, param_list);
       break;
     case TYPE_RPAREN: // ( E ) | ()
-      tmp = stack_get_top(stack);
+      gs_stack_get_top(stack, tmp);
       parens_pop_and_push_helper(stack);
 
       if (tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN) {
@@ -1510,13 +1510,14 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       break;
     case EXTRA_DOT_ID: { // E -> E .id
       grammar_symbol_t *dot_id = symbol;
-      grammar_symbol_t *left_e = stack_pop(stack);
+      grammar_symbol_t *left_e = &left_e_val;
+      gs_stack_pop(stack, left_e);
 
       if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
         syntax_error("Expression wrong format");
       }
 
-      tmp = stack_pop(stack); // '<' E .id
+      gs_stack_pop(stack, tmp); // '<' E .id
       if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
       }
@@ -1535,7 +1536,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
     if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
       syntax_error("Expression wrong format");
     } else {                      // E on the top
-      tmp = stack_pop(stack); // get op: E 'op' E
+      gs_stack_pop(stack, tmp); // get op: E 'op' E
 
       if (!tmp->terminal) {
         syntax_error("Expression wrong format");
@@ -1550,8 +1551,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
 
         logical_not_reduction_to_output(output, left_not, right_e);
 
-        tmp = stack_pop(stack);
-        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        gs_stack_pop(stack, &lstop);
+        if (!(!lstop.terminal && lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
 
@@ -1560,7 +1561,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       // LOGICAL BINARY
       case TYPE_AND: // E && E
       case TYPE_OR: // E || E
-        grammar_symbol_t *left_e = stack_pop(stack);
+        grammar_symbol_t *left_e = &left_e_val;
+        gs_stack_pop(stack, left_e);
         grammar_symbol_t *op = tmp;
         right_e = symbol;  
 
@@ -1570,8 +1572,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
           syntax_error("Expression wrong format");
         }
 
-        tmp = stack_pop(stack);
-        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        gs_stack_pop(stack, &lstop);
+        if (!(!lstop.terminal && lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
 
@@ -1585,7 +1587,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_GEQ: // E >= E
       case TYPE_EQ: // E == E
       case TYPE_NEQ: // E != E
-        left_e = stack_pop(stack);
+        left_e = &left_e_val;
+        gs_stack_pop(stack, left_e);
         op = tmp;
         right_e = symbol;
 
@@ -1601,7 +1604,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_DIV:
       case TYPE_PLUS:
       case TYPE_MINUS: // E - E
-        left_e = stack_pop(stack);
+        left_e = &left_e_val;
+        gs_stack_pop(stack, left_e);
         op = tmp;
         right_e = symbol;
 
@@ -1620,10 +1624,10 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
           syntax_error("Expression wrong format");
         }
 
-        tmp = stack_pop(stack); // pop <
-        // tmp != <
-        if (!(!tmp->terminal &&
-              tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        gs_stack_pop(stack, &lstop); // pop <
+        // lstop != <
+        if (!(!lstop.terminal &&
+              lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
         uminus_reduction_to_output(output, stack, left_uminus, right_e);
@@ -1637,50 +1641,62 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
 }
 
 static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
-  stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
-
   if (prec_symbol == '=') { // we don't push '<' on stack
     return;
   } else if (prec_symbol == '<') { // push '<' after last terminal
-    grammar_symbol_t *cur_symbol = stack_get_top(stack);
+    stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
+    grammar_symbol_t cur_symbol = {0};
+    gs_stack_get_top(stack, &cur_symbol);
     // push until terminal or $ on top
-    while (stack_stored_cnt(stack) != 0 && !cur_symbol->terminal) {
-      stack_push(tmp_stack, stack_pop(stack));
-      cur_symbol = stack_get_top(stack);
+    while (gs_stack_stored_cnt(stack) != 0 && !cur_symbol.terminal) {
+      grammar_symbol_t tmp;
+      gs_stack_pop(stack, &tmp);
+      gs_stack_push(tmp_stack, tmp);
+      gs_stack_get_top(stack, &cur_symbol);
     }
     push_symbol(stack, EXTRA_LSTOP, false); // push to *stack
-    while (stack_stored_cnt(tmp_stack) != 0) {
-      stack_push(stack, stack_pop(tmp_stack));
+    while (gs_stack_stored_cnt(tmp_stack) != 0) {
+      grammar_symbol_t tmp;
+      gs_stack_pop(tmp_stack, &tmp);
+      gs_stack_push(stack, tmp);
     }
+    gs_stack_destroy(tmp_stack);
   }
 }
 
 static int get_top_terminal_token(stack_t *stack) {
-  stack_t *tmp_stack = stack_init(STACK_INIT_CAPACITY);
+  stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
   int to_return = EXTRA_DOLLAR;
 
-  while (stack_stored_cnt(stack) != 0) {
-    grammar_symbol_t *gs = stack_get_top(stack);
-    if (gs->terminal) {
-      to_return = gs->grammar_symbol.token_kw;
+  while (gs_stack_stored_cnt(stack) != 0) {
+    grammar_symbol_t gs;
+    gs_stack_get_top(stack, &gs);
+    if (gs.terminal) {
+      to_return = gs.grammar_symbol.token_kw;
       break;
     }
-    stack_push(tmp_stack, stack_pop(stack));
+    grammar_symbol_t tmp;
+    gs_stack_pop(stack, &tmp);
+    gs_stack_push(tmp_stack, tmp);
   }
-  while (stack_stored_cnt(tmp_stack) != 0) {
-    stack_push(stack, stack_pop(tmp_stack));
+  while (gs_stack_stored_cnt(tmp_stack) != 0) {
+    grammar_symbol_t tmp;
+    gs_stack_pop(tmp_stack, &tmp);
+    gs_stack_push(stack, tmp);
   }
+  gs_stack_destroy(tmp_stack);
 
   return to_return;
 }
 
 static int parse_check(stack_t *stack) {
-  if (stack_stored_cnt(stack) != 1) {
+  if (gs_stack_stored_cnt(stack) != 1) {
     return EXIT_FAILURE;
   }
 
-  grammar_symbol_t *tmp = stack_pop(stack);
-  if (!(!tmp->terminal && (int)tmp->grammar_symbol.non_terminal == EXTRA_E)) {
+  grammar_symbol_t tmp;
+  gs_stack_pop(stack, &tmp);
+  if (!(!tmp.terminal && (int)tmp.grammar_symbol.non_terminal == EXTRA_E)) {
     return EXIT_FAILURE;
   }
 
@@ -1726,7 +1742,10 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
           syntax_error("Expression wrong format");
         } // it is ID, we can call i_parser normally
         // keep the member name for E -> E .id (the pushed token is the '.')
-        ((grammar_symbol_t *)stack_get_top(stack))->token = *next_token;
+        grammar_symbol_t dot;
+        gs_stack_pop(stack, &dot);
+        dot.token = *next_token;
+        gs_stack_push(stack, dot);
         free_all(param_list); // previous i is already reduced
         param_list = run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add);
 
@@ -1770,7 +1789,7 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
 int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output) {
   init_parse_table();
   init_precedence_table();
-  stack_t *stack = stack_init(STACK_INIT_CAPACITY);
+  stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
 
   postfix_t *tokens_postfix = init_postfix_tokens(INIT_POSTFIX_TOKEN_COUNT);
 
@@ -1778,6 +1797,8 @@ int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *o
 
   add_tokens_to_output(tokens_postfix, output);
 
+  gs_stack_destroy(stack);
+  free(tokens_postfix->tokens);
   free(tokens_postfix);
 
   return rc;
