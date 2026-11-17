@@ -162,9 +162,12 @@ OK_TEST(fn_params_of_all_types, PROLOG,
               PARAM("c", STRING), COMMA, PARAM("d", UNIT)),
         ID("a"), LF)
 /* spec 1.2: trailing comma before ')' (the newline is inside parentheses) */
-OK_TEST(fn_params_trailing_comma, PROLOG,
-        HDR_P("f", INT, PARAM("a", INT), COMMA, PARAM("b", INT), COMMA),
-        ID("a"), LF)
+OK_TEST(fn_params_trailing_comma, PROLOG, KW(DEF), ID("f"), LP,
+        PARAM("a", INT), COMMA, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
+        KW(INT), TY(ASSIGN), ID("a"), LF)
+/* ... but only with a line break before ')' */
+BAD_TEST(fn_params_trailing_comma_one_line, PROLOG,
+         HDR_P("f", INT, PARAM("a", INT), COMMA), ID("a"), LF)
 OK_TEST(fn_underscore_and_digit_names, PROLOG,
         HDR_P("_f1", INT, PARAM("_a", INT), COMMA, PARAM("b2_", INT)),
         ID("_a"), LF)
@@ -572,7 +575,7 @@ MAIN_OK(funexp_spec_example, VAL("result", LIT_INT(2), TY(MUL),
 MAIN_OK(funexp_call_expression_args, ID("g"), LP, ID("a"), TY(PLUS),
         LIT_INT(1), COMMA, ID("b"), TY(MUL), LIT_INT(2), RP, LF)
 MAIN_OK(funexp_call_trailing_comma, ID("g"), LP, LIT_INT(1), COMMA, LIT_INT(2),
-        COMMA, RP, LF)
+        COMMA, RP_NL, LF)
 MAIN_OK(funexp_in_if_condition, KW(IF), CALL0("readInt"), TY(LT), LIT_INT(1),
         KW(THEN), BLK(PRINT(LIT_INT(1)), LF), KW(ELSE),
         BLK(PRINT(LIT_INT(2)), LF))
@@ -966,7 +969,7 @@ OK_TEST(paramlists_several_params_per_list, PROLOG, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, PARAM("c", STRING),
         RP, TY(ASSIGN), ID("a"), LF)
 OK_TEST(paramlists_trailing_comma_in_second_list, PROLOG, KW(DEF), ID("f"), LP,
-        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP, TY(COLON),
+        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
         KW(INT), TY(ASSIGN), ID("b"), LF)
 MAIN_OK(paramlists_call_as_statement, ID("add"), LP, LIT_INT(1), RP, LP,
         LIT_INT(2), RP, LP, LIT_INT(3), RP, LF)
@@ -1253,7 +1256,7 @@ static Suite *parser_suite(void) {
           def_body_then_garbage_same_line, def_one_line_body_then_indent,
           def_body_trailing_operator, def_body_continues_next_line,
           def_body_unclosed_paren, def_body_keyword);
-  ADD_BAD(tc, param_without_type, param_colon_without_type,
+  ADD_BAD(tc, fn_params_trailing_comma_one_line, param_without_type, param_colon_without_type,
           param_without_colon, param_without_name, param_name_is_keyword,
           param_type_not_a_type, param_type_literal, param_with_default_value,
           params_double_comma, params_leading_comma, params_missing_comma,

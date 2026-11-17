@@ -77,6 +77,7 @@ int get_next_token(token_t *token_ptr) {
     fprintf(stderr, "Passed NULL into %s\n", __FUNCTION__);
     return (INTERN_ERR);
   }
+  token_ptr->nl_before = false;
 
   // Initialize hash_table for identifiers
   static htab_t *ht_identifiers = NULL;
@@ -243,6 +244,7 @@ int get_next_token(token_t *token_ptr) {
         position_ptr->col = 0;
         position_ptr->row++;
         if (paren_depth > 0) {
+          token_ptr->nl_before = true;
           current_number_of_spaces = 0;
           invalid_indent = false;
           continue;
@@ -896,6 +898,8 @@ int get_next_token(token_t *token_ptr) {
         position_ptr->row++;
 
         // Line contains only the comment or inside parentheses
+        if (paren_depth > 0)
+          token_ptr->nl_before = true;
         if (at_line_start || paren_depth > 0) {
           at_line_start = true;
           current_number_of_spaces = 0;
@@ -974,6 +978,9 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
+        
+        if (paren_depth > 0)
+          token_ptr->nl_before = true;
         if (at_line_start || paren_depth > 0) {
           at_line_start = true;
           current_number_of_spaces = 0;

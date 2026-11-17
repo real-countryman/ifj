@@ -7,6 +7,7 @@
 #ifndef _SCANNER_H
 #define _SCANNER_H
 #include "dstring.h"
+#include <stdbool.h>
 #include "hashtable/include/htab.h"
 
 #define MAX_INDENTS 100
@@ -130,6 +131,7 @@ typedef union {
 typedef struct {
   TokenTypeKeyword type;
   Attribute att;
+  bool nl_before; // LF inside () was skipped
 } token_t;
 
 typedef struct {

@@ -19,8 +19,14 @@
  * tests/parser (test_expression.c, test_parser.c).
  *
  * Assumptions about the parser.c <-> expression.c boundary:
- *   - parser.c calls parse_expression() with next_token on the first token
- *     of an expression and continues with the token it leaves behind,
+ *   - parser.c calls parse_expression(next_token, lookahead_token) with
+ *     next_token on the first token of an expression and continues with the
+ *     token it leaves behind,
+ *   - lookahead_token is NULL, except for a statement that starts with an
+ *     identifier: parser.c reads the token after the identifier to tell
+ *     `x = ...` (assignment, the expression starts after '=') from an
+ *     expression statement like `print(x)` or `x + 1`, which is handed over
+ *     whole as (identifier, second token),
  *   - `if` used as an expression (CONTROL) is handled by parser.c; the fake
  *     rejects `if` as an operand.
  * The "delegation" test cases (tag "delegation") check this boundary
@@ -177,9 +183,12 @@ OK_TEST(fn_params_of_all_types, PROLOG,
               PARAM("c", STRING), COMMA, PARAM("d", UNIT)),
         ID("a"), LF)
 /* spec 1.2: trailing comma before ')' (the newline is inside parentheses) */
-OK_TEST(fn_params_trailing_comma, PROLOG,
-        HDR_P("f", INT, PARAM("a", INT), COMMA, PARAM("b", INT), COMMA),
-        ID("a"), LF)
+OK_TEST(fn_params_trailing_comma, PROLOG, KW(DEF), ID("f"), LP,
+        PARAM("a", INT), COMMA, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
+        KW(INT), TY(ASSIGN), ID("a"), LF)
+/* ... but only with a line break before ')' */
+BAD_TEST(fn_params_trailing_comma_one_line, PROLOG,
+         HDR_P("f", INT, PARAM("a", INT), COMMA), ID("a"), LF)
 OK_TEST(fn_underscore_and_digit_names, PROLOG,
         HDR_P("_f1", INT, PARAM("_a", INT), COMMA, PARAM("b2_", INT)),
         ID("_a"), LF)
@@ -955,7 +964,7 @@ OK_TEST(paramlists_several_params_per_list, PROLOG, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, PARAM("c", STRING),
         RP, TY(ASSIGN), ID("a"), LF)
 OK_TEST(paramlists_trailing_comma_in_second_list, PROLOG, KW(DEF), ID("f"), LP,
-        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP, TY(COLON),
+        PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
         KW(INT), TY(ASSIGN), ID("b"), LF)
 MAIN_OK(paramlists_call_as_statement, ID("add"), LP, LIT_INT(1), RP, LP,
         LIT_INT(2), RP, LP, LIT_INT(3), RP, LF)
@@ -1174,12 +1183,45 @@ END_TEST
 /* Some parse_expression() call must have started at identifier `id`
  * (i.e. parser.c did not eat part of the expression itself) and ended on a
  * token of type `stop` (parser.c continued from where it stopped). */
-static void expect_delegated(const char *id, TokenType stop) {
+static const fake_expr_call_t *find_delegated(const char *id,
+                                              TokenType stop) {
   const fake_expr_call_t *c = fake_expr_started_at_id(id);
   ck_assert_msg(c != NULL, "no parse_expression() call started at '%s'", id);
   ck_assert_msg(c->stop.type == stop,
                 "expression starting at '%s' ended on token %d, expected %d",
                 id, (int)c->stop.type, (int)stop);
+  return c;
+}
+
+/* ... and parser.c passed lookahead_token = NULL */
+static void expect_delegated(const char *id, TokenType stop) {
+  const fake_expr_call_t *c = find_delegated(id, stop);
+  ck_assert_msg(!c->has_second,
+                "expression starting at '%s' got a second token (%d), "
+                "expected lookahead_token == NULL",
+                id, (int)c->second.type);
+}
+
+/* ... and parser.c passed the token after `id` as lookahead_token */
+static void expect_delegated_2(const char *id, TokenType second,
+                               TokenType stop) {
+  const fake_expr_call_t *c = find_delegated(id, stop);
+  ck_assert_msg(c->has_second,
+                "expression statement starting at '%s' was called with "
+                "lookahead_token == NULL, expected the token after it",
+                id);
+  ck_assert_msg(c->second.type == second,
+                "expression starting at '%s' got second token %d, "
+                "expected %d",
+                id, (int)c->second.type, (int)second);
+}
+
+/* No parse_expression() call started at `id` (e.g. an assignment target). */
+static void expect_not_delegated(const char *id) {
+  ck_assert_msg(fake_expr_started_at_id(id) == NULL,
+                "parse_expression() was called on '%s', which is not the "
+                "start of an expression",
+                id);
 }
 
 #define DELEG_TEST(name, checks, ...)                                          \
@@ -1227,6 +1269,96 @@ DELEG_TEST(deleg_semicolon_separated,
 DELEG_TEST(deleg_last_statement_before_dedent,
            expect_delegated("z", TYPE_DEDENT),
            PROLOG, MAIN_HDR("run"), LF, INDENT, VAL("x", ID("z")), DEDENT)
+
+/* statements starting with an identifier: (identifier, second token) */
+DELEG_TEST(deleg_id_call_statement,
+           expect_delegated_2("print", TYPE_LPAREN, TYPE_LF),
+           IN_MAIN(PRINT(LIT_INT(1)), LF))
+DELEG_TEST(deleg_id_call_no_args, expect_delegated_2("go", TYPE_LPAREN, TYPE_LF),
+           IN_MAIN(CALL0("go"), LF))
+DELEG_TEST(deleg_id_call_before_dedent,
+           expect_delegated_2("last", TYPE_LPAREN, TYPE_DEDENT),
+           PROLOG, MAIN_HDR("run"), LF, INDENT, CALL0("last"), DEDENT)
+DELEG_TEST(deleg_id_binary_statement,
+           expect_delegated_2("bx", TYPE_PLUS, TYPE_LF),
+           PROLOG, HDR_P("f", INT, PARAM("bx", INT)),
+           BLK(ID("bx"), TY(PLUS), LIT_INT(1), LF))
+DELEG_TEST(deleg_id_minus_statement,
+           expect_delegated_2("mx", TYPE_MINUS, TYPE_LF),
+           PROLOG, HDR_P("f", INT, PARAM("mx", INT)),
+           BLK(ID("mx"), TY(MINUS), LIT_INT(1), LF))
+DELEG_TEST(deleg_id_compare_statement,
+           expect_delegated_2("cx", TYPE_LT, TYPE_LF),
+           PROLOG, HDR_P("f", BOOLEAN, PARAM("cx", INT)),
+           BLK(ID("cx"), TY(LT), LIT_INT(3), LF))
+/* a bare identifier: the second token already ends the expression */
+DELEG_TEST(deleg_bare_id_statement,
+           expect_delegated_2("only", TYPE_LF, TYPE_LF),
+           PROLOG, HDR_P("f", INT, PARAM("only", INT)), BLK(ID("only"), LF))
+DELEG_TEST(deleg_bare_id_before_dedent,
+           expect_delegated_2("only", TYPE_DEDENT, TYPE_DEDENT),
+           PROLOG, HDR_P("f", INT, PARAM("only", INT)), LF, INDENT,
+           ID("only"), DEDENT)
+DELEG_TEST(deleg_bare_id_before_semicolon,
+           {
+             expect_delegated_2("p1", TYPE_SEMICOLON, TYPE_SEMICOLON);
+             expect_delegated_2("p2", TYPE_LF, TYPE_LF);
+           },
+           PROLOG, HDR_P("f", INT, PARAM("p1", INT), COMMA, PARAM("p2", INT)),
+           BLK(ID("p1"), SEMI, ID("p2"), LF))
+DELEG_TEST(deleg_id_statements_semicolon,
+           {
+             expect_delegated_2("first", TYPE_LPAREN, TYPE_SEMICOLON);
+             expect_delegated_2("second", TYPE_LPAREN, TYPE_LF);
+           },
+           IN_MAIN(CALL0("first"), SEMI, CALL0("second"), LF))
+/* assignment: the target is not an expression, the right side is a normal
+ * expression without a second token */
+DELEG_TEST(deleg_assignment_target_not_delegated,
+           {
+             expect_not_delegated("tgt");
+             expect_delegated("val", TYPE_LF);
+           },
+           IN_MAIN(VAR("tgt", LIT_INT(0)), LF,
+                   SET("tgt", ID("val"), TY(MUL), LIT_INT(2)), LF))
+DELEG_TEST(deleg_assignment_then_call,
+           {
+             expect_not_delegated("a1");
+             expect_delegated("rhs", TYPE_LF);
+             expect_delegated_2("print", TYPE_LPAREN, TYPE_LF);
+           },
+           IN_MAIN(VAR("a1", LIT_INT(0)), LF, SET("a1", ID("rhs")), LF,
+                   PRINT(ID("a1")), LF))
+/* parser.c continues with the token after the expression statement */
+DELEG_TEST(deleg_id_statement_then_val,
+           {
+             expect_delegated_2("print", TYPE_LPAREN, TYPE_LF);
+             expect_delegated("after", TYPE_LF);
+           },
+           IN_MAIN(PRINT(LIT_INT(1)), LF, VAL("v", ID("after")), LF))
+
+/* the fake stops before `5`; parser.c must reject what is left */
+MAIN_BAD(stmt_id_then_literal, ID("x"), LIT_INT(5), LF)
+MAIN_BAD(stmt_id_then_id, ID("x"), ID("y"), LF)
+MAIN_BAD(stmt_call_then_id, CALL0("f"), ID("y"), LF)
+MAIN_BAD(stmt_id_then_colon, ID("x"), TY(COLON), KW(INT), LF)
+
+/* scanner error on the token after the identifier: parser.c reads it */
+START_TEST(stmt_lex_error_after_identifier) {
+  PUSH(PROLOG, MAIN_HDR("run"), LF, INDENT, ID("x"), TY(PLUS), LIT_INT(1),
+       LF, DEDENT);
+  /* PROLOG = 5 tokens, MAIN_HDR = 9, LF INDENT = 2, ID("x") = 1:
+   * call 17 reads the token after `x` */
+  mock_fail_at(17);
+  parse();
+}
+END_TEST
+
+/* EXTKW: method call statement */
+DELEG_TEST(deleg_id_method_statement,
+           expect_delegated_2("obj", TYPE_DOT, TYPE_LF),
+           IN_MAIN(VAL("obj", LIT_INT(1)), LF, ID("obj"), DOT_("foo"), LP, RP,
+                   LF))
 
 /* BOOLTHEN */
 DELEG_TEST(deleg_if_without_else_condition,
@@ -1346,7 +1478,7 @@ static Suite *parser_suite(void) {
           def_missing_assign, def_eq_instead_of_assign, def_missing_body,
           def_missing_body_at_eof, def_empty_block, def_block_not_indented,
           def_body_then_garbage_same_line, def_one_line_body_then_indent, def_body_keyword);
-  ADD_BAD(tc, param_without_type, param_colon_without_type,
+  ADD_BAD(tc, fn_params_trailing_comma_one_line, param_without_type, param_colon_without_type,
           param_without_colon, param_without_name, param_name_is_keyword,
           param_type_not_a_type, param_type_literal, param_with_default_value,
           params_double_comma, params_leading_comma, params_missing_comma,
@@ -1531,6 +1663,23 @@ static Suite *parser_suite(void) {
           deleg_one_line_body, deleg_one_line_body_at_eof,
           deleg_semicolon_separated, deleg_last_statement_before_dedent,
           deleg_parser_continues_after_expression);
+
+  tc = new_tcase(s, "delegation_id_statement", "delegation");
+  ADD_ALL(tc, deleg_id_call_statement, deleg_id_call_no_args,
+          deleg_id_call_before_dedent, deleg_id_binary_statement,
+          deleg_id_minus_statement, deleg_id_compare_statement,
+          deleg_bare_id_statement, deleg_bare_id_before_dedent,
+          deleg_bare_id_before_semicolon, deleg_id_statements_semicolon,
+          deleg_assignment_target_not_delegated, deleg_assignment_then_call,
+          deleg_id_statement_then_val);
+
+  tc = new_tcase(s, "id_statement_errors", "base");
+  ADD_BAD(tc, stmt_id_then_literal, stmt_id_then_id, stmt_call_then_id,
+          stmt_id_then_colon);
+  tcase_add_exit_test(tc, stmt_lex_error_after_identifier, SCANNER_ERR);
+
+  tc = new_tcase(s, "delegation_extkw", "delegation EXTKW");
+  ADD_ALL(tc, deleg_id_method_statement);
 
   tc = new_tcase(s, "delegation_boolthen", "delegation BOOLTHEN");
   ADD_ALL(tc, deleg_if_without_else_condition);

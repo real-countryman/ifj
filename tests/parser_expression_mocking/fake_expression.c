@@ -9,9 +9,10 @@
 
 #include "expression.h" /* the prototypes parser.c links against */
 
-/* the caller's lookahead token, set on entry to parse_expression(_after_id) */
+/* the caller's lookahead token, set on entry to parse_expression() */
 static token_t *tok;
-
+/* the second token handed in by the caller, NULL once it was used */
+static token_t *pending;
 
 #define FAKE_MAX_CALLS 4096
 
@@ -42,7 +43,14 @@ const fake_expr_call_t *fake_expr_started_at_id(const char *name) {
 
 /* ---------------- tiny permissive expression reader ---------------- */
 
+/* move to the next token: the handed-in second token first, then the
+ * scanner */
 static void adv(void) {
+  if (pending != NULL) {
+    *tok = *pending;
+    pending = NULL;
+    return;
+  }
   int rc = get_next_token(tok);
   if (rc != EXIT_SUCCESS)
     exit(rc);
@@ -147,34 +155,20 @@ static void expr(void) {
   }
 }
 
-int parse_expression(token_t *next_token) {
+int parse_expression(token_t *next_token, token_t *lookahead_token,
+                     postfix_t *output) {
+  (void)output; /* the fake does not build a postfix */
   tok = next_token;
-  size_t idx = call_count++;
-  if (idx < FAKE_MAX_CALLS)
-    call_log[idx].first = *tok;
-  expr();
-  if (idx < FAKE_MAX_CALLS)
-    call_log[idx].stop = *tok;
-  return EXIT_SUCCESS;
-}
+  pending = lookahead_token;
 
-int parse_expression_after_id(token_t *next_token) {
-  tok = next_token;
   size_t idx = call_count++;
-  if (idx < FAKE_MAX_CALLS)
+  if (idx < FAKE_MAX_CALLS) {
     call_log[idx].first = *tok;
-  while (is(TYPE_LPAREN))
-    args();
-  while (is(TYPE_DOT)) {
-    adv();
-    expect(TYPE_IDENTIFIER);
-    while (is(TYPE_LPAREN))
-      args();
+    call_log[idx].has_second = lookahead_token != NULL;
+    if (lookahead_token != NULL)
+      call_log[idx].second = *lookahead_token;
   }
-  while (is_binary_op()) {
-    adv();
-    operand();
-  }
+  expr();
   if (idx < FAKE_MAX_CALLS)
     call_log[idx].stop = *tok;
   return EXIT_SUCCESS;

@@ -14,7 +14,7 @@ typedef void *stack_val_ptr_t;
  * automatically when full.
  *
  * @param max_capacity Initial maximum capacity. Cannot be zero.
- * @return stack_t* Returns a stack pointer. Returns NULL fi max_capacity is
+ * @return stack_t* Returns a stack pointer. Returns NULL if max_capacity is
  * zero
  */
 stack_t *stack_init(size_t max_capacity);

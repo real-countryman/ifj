@@ -25,7 +25,7 @@ SRC_DIR := ../../src
 BUILD   := build
 
 CFLAGS  := -std=c11 -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -40,16 +40,20 @@ SUPPORT_SRCS ?= $(SRC_DIR)/stack/src/stack.c \
                 $(SRC_DIR)/global_utils/allocator/allocator.c
 EXPR_SRCS    ?= $(SRC_DIR)/parser/expression.c $(SUPPORT_SRCS)
 PARSER_SRCS  ?= $(SRC_DIR)/parser/parser.c $(EXPR_SRCS)
+# permissive symtable (accepts every identifier), shared with tests/integration
+SYMTAB_STUB  := ../integration/syntax_only_symtable.c
 
 obj = $(addprefix $(BUILD)/,$(notdir $(1:.c=.o)))
-vpath %.c $(sort $(dir $(PARSER_SRCS) $(EXPR_SRCS)))
+vpath %.c $(sort $(dir $(PARSER_SRCS) $(EXPR_SRCS) $(SYMTAB_STUB)))
 
 EXPR_BIN   := $(BUILD)/test_expression
 PARSER_BIN := $(BUILD)/test_parser
+# expression.c calls syntax_error(), which lives in parser.c; the expression
+# binary does not link parser.c, so it gets the stub from expression/
 EXPR_OBJS   := $(BUILD)/test_expression.o $(BUILD)/mock_scanner.o \
-               $(call obj,$(EXPR_SRCS))
+               $(BUILD)/syntax_error_stub.o $(call obj,$(EXPR_SRCS) $(SYMTAB_STUB))
 PARSER_OBJS := $(BUILD)/test_parser.o $(BUILD)/mock_scanner.o \
-               $(call obj,$(PARSER_SRCS))
+               $(call obj,$(PARSER_SRCS) $(SYMTAB_STUB))
 
 RUN_ENV := CK_FORK=yes
 ifneq ($(strip $(EXCLUDE)),)
@@ -74,6 +78,9 @@ $(BUILD)/test_%.o: test_%.c | $(BUILD)
 > $(CC) $(CFLAGS) $(CHECK_CFLAGS) -c $< -o $@
 
 $(BUILD)/mock_scanner.o: mock_scanner.c | $(BUILD)
+> $(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/syntax_error_stub.o: expression/syntax_error_stub.c | $(BUILD)
 > $(CC) $(CFLAGS) -c $< -o $@
 
 # project sources (found through vpath)
