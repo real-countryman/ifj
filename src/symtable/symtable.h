@@ -246,7 +246,7 @@ sym_data_t* find_symbol(symtable_t* symtab_ptr, htab_key_t key);
  * @param buff Pointer to the buffer
  * @param identifier Name of the symbol
  */
-void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier);
+void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier);
 
 /**
  * @brief Converts a type keyword token to val_type_t

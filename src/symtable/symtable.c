@@ -277,7 +277,7 @@ sym_data_t* find_function(symtable_t* symtab, char* function_name)
     return found_pair->value;
 }
 
-void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier)
+void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier)
 {
     if(buff == NULL || identifier == NULL)
     {
