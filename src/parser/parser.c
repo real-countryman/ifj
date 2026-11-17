@@ -164,7 +164,7 @@ static val_type_t last_expr_type = VAL_UNKNOWN;
 
 static val_type_t parse_expr(token_t *next, token_t *look) {
   postfix_t out = {.expr_type = VAL_UNKNOWN};
-  int rc = parse_expression(next, look, &out); // <- tady byl parse_expr
+  int rc = parse_expression(next, look, &out);
   if (rc != EXIT_SUCCESS) {
     exit(rc);
   }
@@ -567,7 +567,7 @@ static void parse_for_rest(token_t *next_token) {
     
     parse_expr(next_token, NULL);
     if (last_expr_type != VAL_INT) {
-        exit(SEM_ERR_COMP); // Chyba 6: zacatek rozsahu musi byt Int[cite: 11]
+        exit(SEM_ERR_COMP);
     }
 
     if (next_token->type == TYPE_IDENTIFIER &&
@@ -579,14 +579,14 @@ static void parse_for_rest(token_t *next_token) {
     
     parse_expr(next_token, NULL);
     if (last_expr_type != VAL_INT) {
-        exit(SEM_ERR_COMP); // Chyba 6: konec rozsahu musi byt Int[cite: 11]
+        exit(SEM_ERR_COMP);
     }
 
     if (next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
       parse_expr(next_token, NULL);
       if (last_expr_type != VAL_INT) {
-          exit(SEM_ERR_COMP); // Chyba 6: krok musi byt Int[cite: 11]
+          exit(SEM_ERR_COMP);
       }
     }
     
@@ -599,7 +599,7 @@ static void parse_for_rest(token_t *next_token) {
       TERMINAL(KEYWORD_IF);
       parse_expr(next_token, NULL);
       if (last_expr_type != VAL_BOOLEAN) {
-          exit(SEM_ERR_COMP); // Chyba 6: straz musi byt Boolean[cite: 11]
+          exit(SEM_ERR_COMP); 
       }
       TERMINAL(TYPE_LF);
     }
@@ -628,7 +628,7 @@ static void parse_for_rest(token_t *next_token) {
     
     parse_expr(next_token, NULL);
     if (last_expr_type != VAL_INT) {
-        exit(SEM_ERR_COMP); // Chyba 6: zacatek rozsahu musi byt Int[cite: 11]
+        exit(SEM_ERR_COMP); 
     }
 
     if (next_token->type == TYPE_IDENTIFIER &&
@@ -640,14 +640,14 @@ static void parse_for_rest(token_t *next_token) {
     
     parse_expr(next_token, NULL);
     if (last_expr_type != VAL_INT) {
-        exit(SEM_ERR_COMP); // Chyba 6: konec rozsahu musi byt Int[cite: 11]
+        exit(SEM_ERR_COMP);
     }
 
     if (next_token->type != KEYWORD_DO && next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
       parse_expr(next_token, NULL);
       if (last_expr_type != VAL_INT) {
-          exit(SEM_ERR_COMP); // Chyba 6: krok musi byt Int[cite: 11]
+          exit(SEM_ERR_COMP); 
       }
     }
 
@@ -845,18 +845,15 @@ static void parse_var_definition(token_t *next_token) {
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
     if (varval_buffer.has_type) {
-        // Kontrola shody typů, povolena je konverze z Int na Double
         if (varval_buffer.type != last_expr_type) {
             if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
-                exit(SEM_ERR_COMP); // Sémantická chyba 6: nekompatibilní typy
+                exit(SEM_ERR_COMP);
             }
         }
     } else if (last_expr_type == VAL_UNKNOWN) {
-        // Typ nebyl uveden a nelze ho odvodit z výrazu
         exit(SEM_ERR_COMP); 
     }
 
-    // Pokud je proměnná Double a výraz Int, musíme si typ upravit na Double (implicitní konverze)
     val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
 
     store_varval_buffer(symtable, &varval_buffer, final_type);
@@ -882,18 +879,15 @@ static void parse_val_definition(token_t *next_token) {
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
     if (varval_buffer.has_type) {
-        // Kontrola shody typů, povolena je konverze z Int na Double
         if (varval_buffer.type != last_expr_type) {
             if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
-                exit(SEM_ERR_COMP); // Sémantická chyba 6: nekompatibilní typy
+                exit(SEM_ERR_COMP);
             }
         }
     } else if (last_expr_type == VAL_UNKNOWN) {
-        // Typ nebyl uveden a nelze ho odvodit z výrazu
         exit(SEM_ERR_COMP); 
     }
 
-    // Pokud je proměnná Double a výraz Int, musíme si typ upravit na Double (implicitní konverze)
     val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
 
     store_varval_buffer(symtable, &varval_buffer, final_type);
