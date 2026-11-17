@@ -44,6 +44,9 @@ UUT_SRCS := $(SRC_DIR)/parser/parser.c \
             $(SRC_DIR)/hashtable/src/htab.c \
             $(SRC_DIR)/hashtable/src/htab_utils.c \
             $(SRC_DIR)/stack/src/stack.c \
+            $(SRC_DIR)/linked_list/linked_list_params.c \
+            $(SRC_DIR)/ast/ast.c \
+            $(SRC_DIR)/ast/ast_postfix.c \
             $(SRC_DIR)/global_utils/allocator/allocator.c
 # The integration tests judge syntax only. By default a permissive symtable is
 # linked (every name exists), so expression.c does not exit with SEM_ERR_UNDEF
