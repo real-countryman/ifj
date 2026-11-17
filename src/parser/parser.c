@@ -149,6 +149,7 @@
 #include "../symtable/symtable.h"
 #include "../ast/ast.h"
 #include "../ast/ast_postfix.h"
+#include "../ast/ast_resolve.h"
 #include "../global_utils/safe_alloc_utils.h"
 #include "expression.h"
 #include "parser_p.h"
@@ -1240,6 +1241,11 @@ int parse() {
 
   parse_prolog(&next_token);
   MAINCNTAFTERPARSE(); // Checks if 1 main function
+
+  // forward calls
+  int resolve_rc = ast_resolve(parser_get_ast(), symtable);
+  if (resolve_rc != 0)
+    exit(resolve_rc);
   destroy_symtable(symtable);
   free_ast_builder();
   return EXIT_SUCCESS;

@@ -2,6 +2,7 @@
  * @file tests/parser_expression_mocking/fake_expression.c
  * @brief Permissive fake of parse_expression(), see fake_expression.h.
  */
+#include "ast/ast_resolve.h"
 #include "fake_expression.h"
 #include "error.h"
 #include <stdlib.h>
@@ -212,6 +213,14 @@ static void fake_postfix(postfix_t *output) {
   output->tokens = item;
   output->token_cnt = 1;
   output->token_cap = 1;
+}
+
+/* The fake expressions are Unit literals, so the second pass over the AST
+   (types of the whole program) would reject them; syntax only here. */
+int ast_resolve(ast_t *ast, symtable_t *st) {
+  (void)ast;
+  (void)st;
+  return 0;
 }
 
 void postfix_destroy(postfix_t *pf) {

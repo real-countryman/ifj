@@ -149,6 +149,7 @@ PARSER_SRCS = $(SRC)/parser/parser.c \
               $(SRC)/linked_list/linked_list_params.c \
               $(SRC)/ast/ast.c \
               $(SRC)/ast/ast_postfix.c \
+              $(SRC)/ast/ast_resolve.c \
               $(SRC)/global_utils/allocator/allocator.c \
               $(SRC)/symtable/symtable.c
 PARSER_OBJS  = $(addprefix $(PARSER_BUILD)/,$(notdir $(PARSER_SRCS:.c=.o)))
