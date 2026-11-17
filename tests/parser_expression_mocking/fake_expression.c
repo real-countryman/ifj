@@ -86,6 +86,29 @@ static bool is_binary_op(void) {
 
 static void expr(void);
 
+/* Type guess for the semantic checks in parser.c (while / if need Boolean,
+   for ranges Int, ...). Only the top level of the expression counts. */
+static int depth;
+static bool guess_bool;
+static bool have_first;
+static TokenType first_type;
+
+static val_type_t guessed_type(void) {
+  if (guess_bool)
+    return VAL_BOOLEAN;
+  switch (first_type) {
+  case TYPE_STRING:
+    return VAL_STRING;
+  case TYPE_DOUBLE:
+    return VAL_DOUBLE;
+  case KEYWORD_TRUE:
+  case KEYWORD_FALSE:
+    return VAL_BOOLEAN;
+  default:
+    return VAL_INT;
+  }
+}
+
 static void args(void) {
   expect(TYPE_LPAREN);
   if (is(TYPE_RPAREN)) {
@@ -103,8 +126,15 @@ static void args(void) {
 }
 
 static void operand(void) {
-  while (is(TYPE_MINUS) || is(TYPE_NOT))
+  while (is(TYPE_MINUS) || is(TYPE_NOT)) {
+    if (depth == 1 && !have_first && is(TYPE_NOT))
+      guess_bool = true;
     adv();
+  }
+  if (depth == 1 && !have_first) {
+    have_first = true;
+    first_type = tok->type;
+  }
 
   switch (tok->type) {
   case TYPE_INT:
@@ -148,17 +178,50 @@ static void operand(void) {
 }
 
 static void expr(void) {
+  depth++;
   operand();
   while (is_binary_op()) {
+    if (depth == 1 && !is(TYPE_PLUS) && !is(TYPE_MINUS) && !is(TYPE_MUL) &&
+        !is(TYPE_DIV))
+      guess_bool = true; /* comparison or && / || */
     adv();
     operand();
   }
+  depth--;
+}
+
+/* The parser builds an AST from the postfix, so the fake hands back the
+   smallest valid one: a single Unit literal (expr_type is the guess). */
+static void fake_postfix(postfix_t *output) {
+  if (output == NULL)
+    return;
+  symtable_token_t *item = calloc(1, sizeof(*item));
+  if (item == NULL)
+    exit(INTERN_ERR);
+  item->token.type = TYPE_UNIT;
+  item->identifier_type = LITERAL;
+  item->type = VAL_UNIT;
+  free(output->tokens);
+  output->tokens = item;
+  output->token_cnt = 1;
+  output->token_cap = 1;
+}
+
+void postfix_destroy(postfix_t *pf) {
+  if (pf == NULL)
+    return;
+  free(pf->tokens);
+  pf->tokens = NULL;
+  pf->token_cnt = 0;
+  pf->token_cap = 0;
 }
 
 int parse_expression(token_t *next_token, token_t *lookahead_token,
                      postfix_t *output) {
-  (void)output; /* the fake does not build a postfix */
   tok = next_token;
+  depth = 0;
+  guess_bool = false;
+  have_first = false;
   pending = lookahead_token;
 
   size_t idx = call_count++;
@@ -171,5 +234,8 @@ int parse_expression(token_t *next_token, token_t *lookahead_token,
   expr();
   if (idx < FAKE_MAX_CALLS)
     call_log[idx].stop = *tok;
+  fake_postfix(output);
+  if (output != NULL)
+    output->expr_type = guessed_type();
   return EXIT_SUCCESS;
 }
