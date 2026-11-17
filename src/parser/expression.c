@@ -864,6 +864,23 @@ static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t 
 static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
+  if (
+    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == VAL_BOOLEAN) ||
+    (left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == UNKNOWN) ||
+    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == UNKNOWN)
+  ) {
+    output_token->identifier_type = LITERAL;
+    output_token->impl_int_conversion = false;
+    output_token->token = op->token;
+    output_token->type = VAL_BOOLEAN;
+    output_token->uminus = false;
+
+    output->expr_type = VAL_BOOLEAN;
+    output_increment_cnt_realloc_tokens(output);
+
+    return;
+  }
+
   if (!(left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == VAL_BOOLEAN)) {
     fprintf(stderr, "Subexpression not boolean with use of logical AND/OR\n");
     exit(SEM_ERR_COMP);
