@@ -374,7 +374,7 @@ static void parse_def_non_main(token_t *next_token) {
   bool is_main = next_def_is_main;
   next_def_is_main = false;
   TERMINAL(KEYWORD_DEF);
-  func_buffer.identifier = strdup(next_token->att.string);
+  func_buffer.identifier = strdup_safe(next_token->att.string);
   if (func_buffer.identifier == NULL) {
     exit(INTERN_ERR);
   }
@@ -477,7 +477,7 @@ static void parse_block_or_oneline(token_t *next_token) {
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_IDENTIFIER: {
-    char *name = strdup(next_token->att.string);
+    char *name = strdup_safe(next_token->att.string);
     if (name == NULL) {
       exit(INTERN_ERR);
     }
@@ -508,7 +508,7 @@ static void parse_parameters(token_t *next_token) {
     if (func_buffer.parameters == NULL) {
       exit(INTERN_ERR);
     }
-    func_buffer.parameters[func_buffer.param_count].identifier = strdup(name);
+    func_buffer.parameters[func_buffer.param_count].identifier = strdup_safe(name);
     func_buffer.parameters[func_buffer.param_count].type = param_type;
     if (func_buffer.parameters[func_buffer.param_count].identifier == NULL) {
       exit(INTERN_ERR);
@@ -558,7 +558,7 @@ static void parse_for_rest(token_t *next_token) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
 
-    char *loop_var_name_lf = strdup(next_token->att.string);
+    char *loop_var_name_lf = strdup_safe(next_token->att.string);
     if (loop_var_name_lf == NULL) {
       exit(INTERN_ERR);
     }
@@ -619,7 +619,7 @@ static void parse_for_rest(token_t *next_token) {
     break;
 
   case TYPE_IDENTIFIER: { // CONDITIONS IN SAME LINE AS FOR KEYWORD
-    char *loop_var_name_id = strdup(next_token->att.string);
+    char *loop_var_name_id = strdup_safe(next_token->att.string);
     if (loop_var_name_id == NULL) {
       exit(INTERN_ERR);
     }

@@ -4,8 +4,6 @@
  * @brief Implementation of symtable
  */
 
-#define _POSIX_C_SOURCE 200809L // strdup under -std=c11
-
 #include "symtable.h"
 
 /**
@@ -289,7 +287,7 @@ void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier)
         free(buff->identifier);
     }
 
-    buff->identifier = strdup(identifier);
+    buff->identifier = strdup_safe(identifier);
 
     if(buff->identifier == NULL)
     {
@@ -382,7 +380,7 @@ static void insert_builtin_function(symtable_t* symtable, char* function_name, i
 
         for(int i = 0; i < param_count; i++)
         {
-            params[i].identifier = strdup(param_names[i]);
+            params[i].identifier = strdup_safe(param_names[i]);
             if(params[i].identifier == NULL)
             {
                 exit(INTERN_ERR);
