@@ -1212,6 +1212,46 @@ ERR(fwd_err_plus_bool, NOSYMS, (ID("foo"), LP, RP, ADD, TRUE_))
 ERR(fwd_err_bool_mul, NOSYMS, (TRUE_, MUL, ID("foo"), LP, RP))
 ERR(fwd_err_lt_bool, NOSYMS, (ID("foo"), LP, RP, LT, TRUE_))
 
+/* --- review additions ---------------------------------------------- */
+
+/* Strings are ordered (spec 3: lexicographic), so foo() may be a String:
+ * s < foo()  ->  Boolean */
+OK(fwd_string_lt_unknown, V("s", VAL_STRING), (ID("s"), LT, ID("foo"), LP, RP),
+   (VAR("s", VAL_STRING), CALL("foo", UNKNOWN), OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+OK(fwd_unknown_ge_string, V("s", VAL_STRING), (ID("foo"), LP, RP, GE, ID("s")),
+   (CALL("foo", UNKNOWN), VAR("s", VAL_STRING), OP(GEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() == s  ->  Boolean */
+OK(fwd_unknown_eq_string, V("s", VAL_STRING), (ID("foo"), LP, RP, EQ, ID("s")),
+   (CALL("foo", UNKNOWN), VAR("s", VAL_STRING), OP(EQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* a built-in member name on an UNKNOWN receiver: foo().length */
+OK(fwd_receiver_length, NOSYMS, (ID("foo"), LP, RP, DOT, ID("length")),
+   (CALL("foo", UNKNOWN), EXT("length", UNKNOWN)), UNKNOWN)
+/* foo().toString.length  ->  the toString result is known again */
+OK(fwd_receiver_tostring_length, NOSYMS,
+   (ID("foo"), LP, RP, DOT, ID("toString"), DOT, ID("length")),
+   (CALL("foo", UNKNOWN), MEMBER("toString", VAL_STRING),
+    MEMBER("length", VAL_INT)),
+   VAL_INT)
+/* !foo() && foo()  ->  Boolean */
+OK(fwd_not_and_unknown, NOSYMS,
+   (NOT, ID("foo"), LP, RP, AND, ID("bar"), LP, RP),
+   (CALL("foo", UNKNOWN), OP(NOT, VAL_BOOLEAN), CALL("bar", UNKNOWN),
+    OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* 6: !foo() is a Boolean whatever foo returns -> no arithmetic with it */
+ERR(fwd_err_not_unknown_plus, NOSYMS, (NOT, ID("foo"), LP, RP, ADD, N(1)))
+ERR(fwd_err_not_unknown_lt, NOSYMS, (NOT, ID("foo"), LP, RP, LT, N(1)))
+/* 6: a comparison result is Boolean even with UNKNOWN operands */
+ERR(fwd_err_lt_result_plus, NOSYMS,
+    (LP, ID("foo"), LP, RP, LT, N(1), RP, ADD, N(1)))
+/* 6: no type of foo() makes String - / * valid */
+ERR(fwd_err_string_mul, V("s", VAL_STRING), (ID("s"), MUL, ID("foo"), LP, RP))
+ERR(fwd_err_unknown_sub_string, V("s", VAL_STRING),
+    (ID("foo"), LP, RP, SUB, ID("s")))
+
 /* ================================================================== */
 /* errors: 5 arguments                                                 */
 /* ================================================================== */
@@ -1699,6 +1739,66 @@ START_TEST(grow_left_operand_conversion) {
 }
 END_TEST
 
+/* An argument is parsed into its own buffer and then copied into the
+ * caller's one, which grows only to the needed size. When the copy fills
+ * the caller's buffer exactly (token_cnt == token_cap), the next item must
+ * not be written past the end:
+ *   x.scale(1 + ... + 1), 50 ones  ->  x + 99 argument items = 100 items,
+ *   then ~scale at index 100 (run with ASan to see an overflow) */
+START_TEST(grow_exact_cap_ext) {
+  enum { ONES = 50 };
+  mock_sym_ext(VAL_INT, "scale", VAL_DOUBLE, 1, VAL_DOUBLE);
+  mock_sym_var("x", VAL_INT);
+  mock_push(ID("x"));
+  mock_push(DOT);
+  mock_push(ID("scale"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 1);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, EXTKW);
+  const size_t flagged[] = {2 * ONES - 1};
+  check_flags_only(flagged, 1);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* the same for a call and the operator after it:
+ *   1 + f(1 + ... + 1), 50 ones, f(Int): Int
+ *   ->  1, 99 argument items, f() at 100, + at 101; no flags, no uminus */
+START_TEST(grow_exact_cap_call) {
+  enum { ONES = 50 };
+  mock_sym_func("f", VAL_INT, 1, VAL_INT);
+  mock_push(N(1));
+  mock_push(ADD);
+  mock_push(ID("f"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 2);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, FUNC);
+  ck_assert_int_eq(out.tokens[2 * ONES + 1].identifier_type, LITERAL);
+  ck_assert(!out.tokens[2 * ONES].uminus);
+  ck_assert(!out.tokens[2 * ONES + 1].uminus);
+  check_flags_only(NULL, 0);
+  check_type(VAL_INT);
+}
+END_TEST
+
 /* ================================================================== */
 /* calling conventions of parse_expression                             */
 /* ================================================================== */
@@ -2156,6 +2256,21 @@ static Suite *semantic_suite(void) {
   T_EXIT(fwd_err_plus_bool, SEM_ERR_COMP);
   T_EXIT(fwd_err_bool_mul, SEM_ERR_COMP);
   T_EXIT(fwd_err_lt_bool, SEM_ERR_COMP);
+  T_EXIT(fwd_err_not_unknown_plus, SEM_ERR_COMP);
+  T_EXIT(fwd_err_not_unknown_lt, SEM_ERR_COMP);
+  T_EXIT(fwd_err_lt_result_plus, SEM_ERR_COMP);
+  T(fwd_not_and_unknown);
+
+  tc = new_tcase(s, "forward_review", "FUNEXP");
+  T(fwd_string_lt_unknown);
+  T(fwd_unknown_ge_string);
+  T(fwd_unknown_eq_string);
+  T_EXIT(fwd_err_string_mul, SEM_ERR_COMP);
+  T_EXIT(fwd_err_unknown_sub_string, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "forward_review_valmem", "VALMEM EXTKW FUNEXP");
+  T(fwd_receiver_length);
+  T(fwd_receiver_tostring_length);
 
   tc = new_tcase(s, "err_undefined", "base");
   T_EXIT(undef_call_of_var, SEM_ERR_UNDEF);
@@ -2326,6 +2441,7 @@ static Suite *semantic_suite(void) {
   T(grow_uminus);
   T(grow_call_arg_conversion);
   T(grow_left_operand_conversion);
+  T(grow_exact_cap_call);
 
   tc = new_tcase(s, "impl_grow_valmem", "VALMEM");
   T(grow_members);
@@ -2336,6 +2452,7 @@ static Suite *semantic_suite(void) {
 
   tc = new_tcase(s, "impl_grow_extkw", "EXTKW");
   T(grow_ext_arg_conversion);
+  T(grow_exact_cap_ext);
 
   tc = new_tcase(s, "contract", "base");
   T(lookahead_entry);

@@ -228,10 +228,13 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
     (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
 
     (e1_type == VAL_INT && e2_type == UNKNOWN) ||
-    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
-
     (e1_type == UNKNOWN && e2_type == VAL_INT) ||
-    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE)
+
+    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+
+    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_STRING)
   ) {
     return true;
   }
@@ -769,7 +772,7 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     }
 
     if (left_e->subexpr_type == VAL_UNIT || left_e->subexpr_type == VAL_BOOLEAN) {
-      fprintf(stderr, "Cant do UNIT op UNIT");
+      fprintf(stderr, "Cant do UNIT op UNIT\n");
       exit(SEM_ERR_COMP);
     }
 
@@ -1552,7 +1555,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
           syntax_error("Expression wrong format");
         }
 
-        push_e(stack, symbol->subexpr_type, symbol->subexpr_size + 1);
+        push_e(stack, VAL_BOOLEAN, symbol->subexpr_size + 1);
         break;
       // LOGICAL BINARY
       case TYPE_AND: // E && E
