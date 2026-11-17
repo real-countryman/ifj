@@ -37,7 +37,6 @@
 #ifndef _AST_H
 #define _AST_H
 
-#include "../global_utils/allocator/allocator.h"
 #include "../symtable/symtable.h" // val_type_t
 
 #include <stdbool.h>
@@ -74,21 +73,18 @@ typedef enum {
 
 // Tree struct
 typedef struct ast_tree{
-  alloc_list_t *allocs;   // Everything the tree owns, NULL after destroy
   struct ast_func *first_func; // Functions and extension methods in source order
   struct ast_func *last_func;
 } ast_t;
  
 // Creates an empty tree
-// Exits with INTERN_ERR on failure
 void ast_init(ast_t *ast);
 
-// Frees all nodes and strings
-// call ast_init() before reusing the tree
+// Frees all functions and everything they own, the tree stays empty
 void ast_destroy(ast_t *ast);
 
 // Copies a string
-// The tree owns the copy
+// The node that stores the copy owns it
 char *ast_strdup(ast_t *ast, const char *s);
 
 // Expressions
@@ -342,5 +338,18 @@ void ast_paramlists_append(ast_paramlist_t **head, ast_paramlist_t *list);
 ast_func_t *ast_func_new(ast_t *ast, const char *name);
  
 // Adds a function to the end of the tree function list
+// The tree owns it from now on
 void ast_add_func(ast_t *ast, ast_func_t *func);
+
+// Freeing of nodes that are not in the tree
+// expr / stmt / param / func: one node with its children
+// block: the block with all its statements
+// arglist / paramlist: the whole chain from this list on
+void ast_expr_free(ast_expr_t *expr);
+void ast_stmt_free(ast_stmt_t *stmt);
+void ast_block_free(ast_block_t *block);
+void ast_arglist_free(ast_arglist_t *list);
+void ast_param_free(ast_param_t *param);
+void ast_paramlist_free(ast_paramlist_t *list);
+void ast_func_free(ast_func_t *func);
 #endif

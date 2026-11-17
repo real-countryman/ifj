@@ -15,7 +15,7 @@
 // Initial capacity of the stack of finished subtrees
 #define NODE_STACK_INIT 16
 
-// The stack holds ast_expr_t *
+// stack holds ast_expr_t * 
 static ast_expr_t *node_pop(stack_t *s) {
   return (ast_expr_t *)stack_pop(s);
 }
@@ -80,29 +80,17 @@ static bool pop_arglists(ast_t *ast, stack_t *s, const symtable_token_t *it, ast
   return true;
 }
 
-// Leaf 
+// Leaf
 // literal or variable
 static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it, symtable_t *st) {
   ast_expr_t *e = NULL;
   switch (it->token.type) {
-  case TYPE_INT:
-    e = ast_int_lit(ast, it->token.att.integer); 
-    break;
-  case TYPE_DOUBLE:
-    e = ast_double_lit(ast, it->token.att.decimal); 
-    break;
-  case TYPE_STRING:
-    e = ast_string_lit(ast, it->token.att.string); 
-    break;
-  case KEYWORD_TRUE:
-    e = ast_bool_lit(ast, true); 
-    break;
-  case KEYWORD_FALSE:
-    e = ast_bool_lit(ast, false); 
-    break;
-  case TYPE_UNIT:
-    e = ast_unit_lit(ast);
-    break;
+  case TYPE_INT: e = ast_int_lit(ast, it->token.att.integer); break;
+  case TYPE_DOUBLE: e = ast_double_lit(ast, it->token.att.decimal); break;
+  case TYPE_STRING: e = ast_string_lit(ast, it->token.att.string); break;
+  case KEYWORD_TRUE: e = ast_bool_lit(ast, true); break;
+  case KEYWORD_FALSE: e = ast_bool_lit(ast, false); break;
+  case TYPE_UNIT: e = ast_unit_lit(ast); break;
   case TYPE_IDENTIFIER: {
     sym_data_t *sd = find_symbol(st, it->token.att.string);
     if (sd == NULL || sd->kind != SYM_VAR) {
@@ -115,10 +103,10 @@ static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it, symtable
   }
   default: return NULL;
   }
-  return e;
+  return e; // literals already have their type
 }
 
-// Function call 
+// Function call
 // foo, foo(), foo(a, b), foo(a)(b)
 static ast_expr_t *convert_call(ast_t *ast, stack_t *s, const symtable_token_t *it) {
   ast_arglist_t *args;
@@ -130,17 +118,18 @@ static ast_expr_t *convert_call(ast_t *ast, stack_t *s, const symtable_token_t *
   return e;
 }
 
-// Member
-// x.length (VALMEM), x.twice, x.plus(1) (EXTKW)
+// Member: 
+// x.length (VALMEM)
+// x.twice, x.plus(1) (EXTKW)
 static ast_expr_t *convert_member(ast_t *ast, stack_t *s, const symtable_token_t *it) {
   ast_arglist_t *args = NULL;
   if (it->identifier_type == EXTKW && !pop_arglists(ast, s, it, &args)) {
     return NULL;
   }
 
-  // receiver is below the arguments
-  ast_expr_t *recv = node_pop(s); 
+  ast_expr_t *recv = node_pop(s); // receiver is below the arguments
   if (recv == NULL) {
+    ast_arglist_free(args);
     return NULL;
   }
   ast_expr_t *e = ast_member(ast, recv, it->token.att.string, args);
@@ -148,8 +137,7 @@ static ast_expr_t *convert_member(ast_t *ast, stack_t *s, const symtable_token_t
   return e;
 }
 
-// Op
-// !x, -x, a op b
+// Operator: !x, -x, a op b
 static ast_expr_t *convert_op(ast_t *ast, stack_t *s, const symtable_token_t *it) {
   ast_binop_t bop;
   ast_expr_t *e;
@@ -166,6 +154,8 @@ static ast_expr_t *convert_op(ast_t *ast, stack_t *s, const symtable_token_t *it
     ast_expr_t *rhs = node_pop(s);
     ast_expr_t *lhs = node_pop(s);
     if (lhs == NULL || rhs == NULL) {
+      ast_expr_free(lhs);
+      ast_expr_free(rhs);
       return NULL;
     }
     e = ast_binary(ast, bop, lhs, rhs);
@@ -174,6 +164,14 @@ static ast_expr_t *convert_op(ast_t *ast, stack_t *s, const symtable_token_t *it
   }
   e->type = it->type;
   return e;
+}
+
+// Broken postfix
+static void free_stack_nodes(stack_t *s) {
+  ast_expr_t *e;
+  while ((e = node_pop(s)) != NULL) {
+    ast_expr_free(e);
+  }
 }
 
 static bool is_leaf_token(TokenTypeKeyword t) {
@@ -185,13 +183,9 @@ static bool is_leaf_token(TokenTypeKeyword t) {
 static ast_expr_t *convert_item(ast_t *ast, stack_t *s, const symtable_token_t *it, symtable_t *st) {
   ast_expr_t *e;
   switch (it->identifier_type) {
-  case FUNC: 
-    e = convert_call(ast, s, it); 
-    break;
+  case FUNC: e = convert_call(ast, s, it); break;
   case VALMEM:
-  case EXTKW: 
-    e = convert_member(ast, s, it); 
-    break;
+  case EXTKW: e = convert_member(ast, s, it); break;
   case LITERAL:
   default:
     e = is_leaf_token(it->token.type) ? convert_leaf(ast, it, st) : convert_op(ast, s, it);
@@ -217,6 +211,7 @@ ast_expr_t *ast_from_postfix(ast_t *ast, const postfix_t *pf, symtable_t *st) {
   for (size_t i = 0; i < pf->token_cnt; i++) {
     ast_expr_t *e = convert_item(ast, s, &pf->tokens[i], st);
     if (e == NULL) {
+      free_stack_nodes(s);
       stack_destroy(s);
       return NULL;
     }
@@ -224,6 +219,7 @@ ast_expr_t *ast_from_postfix(ast_t *ast, const postfix_t *pf, symtable_t *st) {
   }
 
   ast_expr_t *root = stack_stored_cnt(s) == 1 ? node_pop(s) : NULL;
+  free_stack_nodes(s); // more than one subtree left
   stack_destroy(s);
   return root;
 }
