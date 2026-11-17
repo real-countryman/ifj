@@ -1,0 +1,147 @@
+/**
+ * @file src/ast/ast_resolve.c
+ * @brief Second pass over the AST
+ * @author Michal Holeša <xholesm00>
+*/
+
+#include "ast_resolve.h"
+
+#include "../error.h"
+#include "../global_utils/safe_alloc_utils.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct resolver {
+  ast_t *ast;
+  symtable_t *st;
+  ast_func_t **funcs; // all functions in source order
+  size_t nfuncs;
+  int err;             // first error or 0
+} resolver_t;
+
+static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e);
+static void resolve_block(resolver_t *rs, ast_block_t *b);
+
+// Types of all arguments of a call
+// TODO check params
+static void resolve_args(resolver_t *rs, ast_arglist_t *al) {
+  while (al != NULL){
+    al = al->next;
+    for (ast_expr_t *a = al->args.first; a != NULL; a = a->next) {
+      resolve_expr(rs, a);
+    }
+  }
+}
+
+static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
+  resolve_args(rs, e->as.call.arglists);
+  return e->type;
+}
+
+static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
+  resolve_expr(rs, e->as.member.receiver);
+  resolve_args(rs, e->as.member.arglists);
+  return e->type;
+}
+
+// Sets and returns the type of e
+static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
+  if (rs->err) {
+    return VAL_UNKNOWN;
+  }
+  val_type_t t = e->type;
+  switch (e->kind) {
+  case AST_EXPR_INT:
+  case AST_EXPR_DOUBLE:
+  case AST_EXPR_STRING:
+  case AST_EXPR_BOOL:
+  case AST_EXPR_UNIT: break;
+  case AST_EXPR_VAR: break; // from symtable
+  case AST_EXPR_UNARY: resolve_expr(rs, e->as.unary.operand); break;
+  case AST_EXPR_BINARY:
+    resolve_expr(rs, e->as.binary.lhs);
+    resolve_expr(rs, e->as.binary.rhs);
+    break;
+  case AST_EXPR_CALL: t = resolve_call(rs, e); break;
+  case AST_EXPR_MEMBER: t = resolve_member(rs, e); break;
+  case AST_EXPR_IF:
+    resolve_expr(rs, e->as.if_expr.cond);
+    resolve_block(rs, e->as.if_expr.then_blk);
+    resolve_block(rs, e->as.if_expr.else_blk);
+    break;
+  }
+  e->type = t;
+  return t;
+}
+
+// statements
+static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
+  switch (s->kind) {
+  case AST_STMT_DECL: resolve_expr(rs, s->as.decl.init); break;
+  case AST_STMT_ASSIGN: resolve_expr(rs, s->as.assign.value); break;
+  case AST_STMT_WHILE:
+    resolve_expr(rs, s->as.while_loop.cond);
+    resolve_block(rs, s->as.while_loop.body);
+    break;
+  case AST_STMT_FOR: {
+    ast_expr_t *range[3] = {s->as.for_loop.from, s->as.for_loop.to, s->as.for_loop.step};
+    for (int i = 0; i < 3; i++) {
+      if (range[i] != NULL) {
+        resolve_expr(rs, range[i]);
+      }
+    }
+    for (ast_expr_t *g = s->as.for_loop.guards.first; g != NULL; g = g->next) {
+      resolve_expr(rs, g);
+    }
+    resolve_block(rs, s->as.for_loop.body);
+    break;
+  }
+  case AST_STMT_RETURN:
+    if (s->as.expr != NULL) {
+      resolve_expr(rs, s->as.expr);
+    }
+    break;
+  case AST_STMT_EXPR: resolve_expr(rs, s->as.expr); break;
+  }
+}
+
+static void resolve_block(resolver_t *rs, ast_block_t *b) {
+  if (b == NULL) {
+    return;
+  }
+  for (ast_stmt_t *s = b->first; s != NULL && rs->err == 0; s = s->next) {
+    resolve_stmt(rs, s);
+  }
+}
+
+static void resolve_func(resolver_t *rs, ast_func_t *f) {
+
+  resolve_block(rs, f->body);
+}
+
+int ast_resolve(ast_t *ast, symtable_t *st) {
+  if (ast == NULL || st == NULL) {
+    return INTERN_ERR;
+  }
+  resolver_t rs = {0};
+  rs.ast = ast;
+  rs.st = st;
+
+  for (ast_func_t *f = ast->first_func; f != NULL; f = f->next) {
+    rs.nfuncs++;
+  }
+  size_t n = rs.nfuncs ? rs.nfuncs : 1;
+  SAFE_MALLOC(rs.funcs, n * sizeof(*rs.funcs));
+  size_t i = 0;
+  for (ast_func_t *f = ast->first_func; f != NULL; f = f->next) {
+    rs.funcs[i++] = f;
+  }
+
+  for (i = 0; i < rs.nfuncs && rs.err == 0; i++) {
+    resolve_func(&rs, rs.funcs[i]);
+  }
+
+  free(rs.funcs);
+  return rs.err;
+}
