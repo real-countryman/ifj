@@ -1,5 +1,5 @@
 /**
- * @file tests/parser_ast/test_parser_ast.c
+ * @file tests/ast/test_parser_ast.c
  * @brief The AST built by parse(): real scanner, parser, expression parser and
  *        symtable, nothing mocked.
  *

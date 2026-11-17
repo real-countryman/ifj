@@ -1,5 +1,5 @@
 /**
- * @file tests/ast_postfix/test_ast_postfix.c
+ * @file tests/ast/test_ast_postfix.c
  * @brief Unit tests of ast_from_postfix() (src/ast/ast_postfix.c)
  *
  * Postfixes are written by hand in the shape parse_expression() produces
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "ast/ast.h"
-#include "../../src/ast/ast_postfix.h"
+#include "ast/ast_postfix.h"
 
 // ---- fixture ----
 

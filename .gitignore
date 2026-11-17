@@ -8,5 +8,4 @@
 /tests/integration/build
 /tests/symtable/build
 tests/ast/build
-tests/parser_ast/build
 /.vscode
