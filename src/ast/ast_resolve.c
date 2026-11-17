@@ -20,6 +20,22 @@ typedef struct resolver {
   int err;             // first error or 0
 } resolver_t;
 
+static ast_func_t *find_func(resolver_t *rs, const char *name) {
+  for (size_t i = 0; i < rs->nfuncs; i++) {
+    if (rs->funcs[i]->receiver == NULL &&
+        strcmp(rs->funcs[i]->name, name) == 0) {
+      return rs->funcs[i];
+    }
+  }
+  return NULL;
+}
+
+// Return type
+static val_type_t ret_of(resolver_t *rs, ast_func_t *f) {
+  (void)rs;
+  return f->ret_type;
+}
+
 static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e);
 static void resolve_block(resolver_t *rs, ast_block_t *b);
 
@@ -27,16 +43,27 @@ static void resolve_block(resolver_t *rs, ast_block_t *b);
 // TODO check params
 static void resolve_args(resolver_t *rs, ast_arglist_t *al) {
   while (al != NULL){
-    al = al->next;
     for (ast_expr_t *a = al->args.first; a != NULL; a = a->next) {
       resolve_expr(rs, a);
     }
+    al = al->next;
   }
 }
 
 static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
+  ast_func_t *f = find_func(rs, e->as.call.name);
+  if (f != NULL) {
+    resolve_args(rs, e->as.call.arglists);
+    return ret_of(rs, f);
+  }
+
+  // built-in function
+  sym_data_t *sd = find_function(rs->st, (char *)e->as.call.name);
+  if (sd == NULL || !sd->details.func.is_builtin) {
+    return VAL_UNKNOWN;
+  }
   resolve_args(rs, e->as.call.arglists);
-  return e->type;
+  return sd->details.func.ret_type;
 }
 
 static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {

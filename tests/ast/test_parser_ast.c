@@ -190,7 +190,7 @@ START_TEST(fn_forward_call) {
   ast_expr_t *later = arg(print->as.call.arglists, 0);
   ck_assert_int_eq(later->kind, AST_EXPR_CALL);
   ck_assert_str_eq(later->as.call.name, "later");
-  ck_assert_int_eq(later->type, UNKNOWN); // not in the symtable yet
+  ck_assert_int_eq(later->type, VAL_INT); // completed by ast_resolve()
   ck_assert_uint_eq(later->as.call.arglists->args.cnt, 1);
 }
 END_TEST
