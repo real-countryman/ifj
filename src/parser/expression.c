@@ -917,22 +917,46 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
         valmem_type = VAL_STRING;
       } else if (strcmp(identifier, "toInt") == 0) {
         if (left_e->subexpr_type != VAL_DOUBLE) {
-          fprintf(stderr, "Expression wrong format\n");
-          exit(SEM_ERR_COMP);
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
         }
         output_token->type = VAL_INT;
         valmem_type = VAL_INT;
       } else if (strcmp(identifier, "floor") == 0) {
         if (left_e->subexpr_type != VAL_DOUBLE) {
-          fprintf(stderr, "Expression wrong format\n");
-          exit(SEM_ERR_COMP);
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
         }
         output_token->type = VAL_DOUBLE;
         valmem_type = VAL_DOUBLE;
       } else { // .length
         if (left_e->subexpr_type != VAL_STRING) {
-          fprintf(stderr, "Expression wrong format\n");
-          exit(SEM_ERR_COMP);
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
         }
 
         output_token->type = VAL_INT;
