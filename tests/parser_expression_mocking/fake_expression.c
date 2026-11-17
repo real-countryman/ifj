@@ -171,6 +171,13 @@ static void operand(void) {
 
   while (is(TYPE_DOT)) {
     adv();
+    if (depth == 1 && is(TYPE_IDENTIFIER) && tok->att.string) {
+      /* a member changes the type of the first operand */
+      const char *m = tok->att.string;
+      first_type = strcmp(m, "toString") == 0 ? TYPE_STRING
+                   : strcmp(m, "floor") == 0  ? TYPE_DOUBLE
+                                              : TYPE_INT;
+    }
     expect(TYPE_IDENTIFIER);
     while (is(TYPE_LPAREN))
       args();

@@ -1078,7 +1078,7 @@ OK_TEST(regress_double_dedent_then_def, PROLOG, MAIN_HDR("run"),
             BLK(SET("i", ID("i"), TY(MINUS), LIT_INT(1)), LF)),
         HDR("g", INT), LIT_INT(1), LF)
 OK_TEST(regress_triple_dedent_at_eof, PROLOG, MAIN_HDR("run"), LF, INDENT,
-        KW(WHILE), GT_("i", 0), KW(DO), LF, INDENT, KW(WHILE), GT_("j", 0),
+        VAR("j", LIT_INT(1)), LF, KW(WHILE), GT_("i", 0), KW(DO), LF, INDENT, KW(WHILE), GT_("j", 0),
         KW(DO), LF, INDENT, SET("j", LIT_INT(0)), LF, DEDENT, DEDENT, DEDENT)
 /* the parser must not quit after the first function */
 BAD_TEST(regress_garbage_after_block_function, PROLOG, HDR("f", INT),
@@ -1151,7 +1151,7 @@ END_TEST
 
 START_TEST(regress_deeply_nested_blocks) {
   enum { DEPTH = 40 };
-  PUSH(PROLOG, MAIN_HDR("run"), LF, INDENT);
+  PUSH(PROLOG, MAIN_HDR("run"), LF, INDENT, VAR("i", LIT_INT(1)), LF);
   for (int i = 0; i < DEPTH; i++)
     PUSH(KW(WHILE), GT_("i", 0), KW(DO), LF, INDENT);
   PUSH(SET("i", LIT_INT(0)), LF);
