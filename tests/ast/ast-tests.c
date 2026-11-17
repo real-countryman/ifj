@@ -76,22 +76,150 @@ MAYBE_UNUSED static char ctx_buf[128];
 
 /* ------------------------------------------------------------ helpers --- */
 
-/* --- stage 1: allocator bookkeeping (NULL-safe, so an empty ast_init fails
- *     the test instead of crashing it) */
-static const node_t *
-alloc_head (const ast_t *a)
+/* --- allocation tracking (test side only)
+ *
+ * The binary is linked with -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,
+ * --wrap=free, so every allocation of ast.c and of the tests goes through the
+ * functions below. They keep the set of live pointers:
+ *   - live_allocs()   how many are live now, so a test can check that a
+ *                     constructor allocates exactly n blocks and that
+ *                     ast_destroy() / ast_*_free() give all of them back
+ *   - track_sweep()   after every group frees what the group left behind
+ *                     (nodes a test never attached to a tree), so valgrind
+ *                     stays clean without freeing by hand in every test
+ * The ownership tests (stage 9) check live_allocs() BEFORE any sweep, so the
+ * sweep cannot hide a leak of ast_destroy(). */
+void *__real_malloc (size_t n);
+void *__real_calloc (size_t n, size_t size);
+void *__real_realloc (void *p, size_t n);
+void __real_free (void *p);
+
+#define TRACK_TOMB ((void *)1)
+static void **track_tab;
+static size_t track_cap, track_used, track_live;
+
+static size_t
+track_slot (const void *p)
 {
-  return a->allocs != NULL ? a->allocs->first : NULL;
+  return (size_t)(((uintptr_t)p >> 4) * 11400714819323198485ull) & (track_cap - 1);
 }
 
-/* number of allocations the tree currently owns */
+static void track_add (void *p);
+
+static void
+track_grow (void)
+{
+  void **old = track_tab;
+  size_t old_cap = track_cap;
+  track_cap = old_cap ? old_cap * 2 : 1024;
+  track_tab = __real_calloc (track_cap, sizeof *track_tab);
+  if (track_tab == NULL)
+    abort ();
+  track_used = track_live = 0;
+  for (size_t i = 0; i < old_cap; i++)
+    if (old[i] != NULL && old[i] != TRACK_TOMB)
+      track_add (old[i]);
+  __real_free (old);
+}
+
+static void
+track_add (void *p)
+{
+  if (p == NULL)
+    return;
+  if ((track_used + 1) * 2 > track_cap)
+    track_grow ();
+  size_t i = track_slot (p);
+  while (track_tab[i] != NULL && track_tab[i] != TRACK_TOMB)
+    i = (i + 1) & (track_cap - 1);
+  if (track_tab[i] == NULL)
+    track_used++;
+  track_tab[i] = p;
+  track_live++;
+}
+
+/* false: not allocated through the wrappers (libc-internal) */
+static int
+track_remove (void *p)
+{
+  if (p == NULL || track_cap == 0)
+    return 0;
+  size_t i = track_slot (p);
+  while (track_tab[i] != NULL)
+    {
+      if (track_tab[i] == p)
+        {
+          track_tab[i] = TRACK_TOMB;
+          track_live--;
+          return 1;
+        }
+      i = (i + 1) & (track_cap - 1);
+    }
+  return 0;
+}
+
+void *
+__wrap_malloc (size_t n)
+{
+  void *p = __real_malloc (n);
+  track_add (p);
+  return p;
+}
+
+void *
+__wrap_calloc (size_t n, size_t size)
+{
+  void *p = __real_calloc (n, size);
+  track_add (p);
+  return p;
+}
+
+void *
+__wrap_realloc (void *old, size_t n)
+{
+  void *p = __real_realloc (old, n);
+  if (p != NULL || n == 0)
+    {
+      track_remove (old);
+      track_add (p);
+    }
+  return p;
+}
+
+void
+__wrap_free (void *p)
+{
+  track_remove (p);
+  __real_free (p);
+}
+
+MAYBE_UNUSED static size_t
+live_allocs (void)
+{
+  return track_live;
+}
+
+/* frees everything still live (called between groups) */
+MAYBE_UNUSED static void
+track_sweep (void)
+{
+  for (size_t i = 0; i < track_cap; i++)
+    if (track_tab[i] != NULL && track_tab[i] != TRACK_TOMB)
+      {
+        __real_free (track_tab[i]);
+        track_tab[i] = NULL;
+      }
+  if (track_tab != NULL)
+    memset (track_tab, 0, track_cap * sizeof *track_tab);
+  track_used = track_live = 0;
+}
+
+/* number of live allocations (the tree argument is kept for readability) */
 static size_t
 n_allocs (const ast_t *a)
 {
-  size_t n = 0;
-  for (const node_t *c = alloc_head (a); c != NULL; c = c->next_ptr)
-    n++;
-  return n;
+  (void)a;
+  return live_allocs ();
 }
 
 /* ast_t ast must be in scope; expr is evaluated once, n is the expected
@@ -237,33 +365,33 @@ test_s1_init_destroy (void)
 {
   ast_t ast;
 
-  t_begin ("init creates an empty allocator list");
+  t_begin ("init creates an empty tree");
   memset (&ast, 0xFF, sizeof ast);
+  size_t live0 = live_allocs ();
   ast_init (&ast);
-  CHECK (ast.allocs != NULL);
-  EXPECT (ast.allocs->first == NULL);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
+
+  t_begin ("init allocates nothing");
+  EXPECT_INT (live_allocs () - live0, 0);
 
   t_begin ("destroy of an empty ast");
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
+  EXPECT_INT (live_allocs (), live0);
 
   t_begin ("destroy twice in a row");
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
+  EXPECT (ast.first_func == NULL);
 
   t_begin ("usable again after destroy + init");
   ast_init (&ast);
   char *s = ast_strdup (&ast, "again");
   CHECK (s != NULL);
   EXPECT_STR (s, "again");
-
-  t_begin ("destroy of a tree that owns something");
+  free (s); /* a string that is in no node belongs to the caller */
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
 
   t_begin ("two asts are independent");
   ast_t a, b;
@@ -272,36 +400,50 @@ test_s1_init_destroy (void)
   char *sa = ast_strdup (&a, "one");
   char *sb = ast_strdup (&b, "two");
   CHECK (sa != NULL && sb != NULL);
-  EXPECT (a.allocs != b.allocs);
   ast_destroy (&a);
   EXPECT_STR (sb, "two");
   ast_destroy (&b);
+  free (sa);
+  free (sb);
 }
 
 static void
 test_s1_ownership_tracking (void)
 {
   SETUP;
-
-  t_begin ("a fresh tree owns nothing");
-  EXPECT_INT (n_allocs (&ast), 0);
+  size_t live0 = live_allocs ();
 
   t_begin ("strdup is exactly one allocation");
-  CHECK (ast_strdup (&ast, "abc") != NULL);
-  EXPECT_INT (n_allocs (&ast), 1);
+  char *one = ast_strdup (&ast, "abc");
+  CHECK (one != NULL);
+  EXPECT_INT (live_allocs () - live0, 1);
 
   t_begin ("every further strdup adds exactly one");
+  char *more[10];
   for (int i = 0; i < 10; i++)
-    CHECK (ast_strdup (&ast, "x") != NULL);
-  EXPECT_INT (n_allocs (&ast), 11);
+    {
+      more[i] = ast_strdup (&ast, "x");
+      CHECK (more[i] != NULL);
+    }
+  EXPECT_INT (live_allocs () - live0, 11);
 
-  t_begin ("every allocation is a distinct pointer");
+  t_begin ("every copy is a distinct pointer");
   int ok = 1;
-  for (const node_t *a = alloc_head (&ast); a != NULL; a = a->next_ptr)
-    for (const node_t *b = a->next_ptr; b != NULL; b = b->next_ptr)
-      if (a->ptr == b->ptr)
+  for (int i = 0; i < 10; i++)
+    {
+      if (more[i] == one)
         ok = 0;
+      for (int j = i + 1; j < 10; j++)
+        if (more[i] == more[j])
+          ok = 0;
+    }
   EXPECT (ok);
+
+  t_begin ("the copy is freed with plain free()");
+  free (one);
+  for (int i = 0; i < 10; i++)
+    free (more[i]);
+  EXPECT_INT (live_allocs (), live0);
   TEARDOWN;
 }
 
@@ -1580,12 +1722,13 @@ test_s7_destroy_with_functions (void)
 {
   SETUP;
   t_begin ("destroy releases a tree and clears the function list");
+  size_t live0 = live_allocs ();
   ast_func_t *f = mkfunc (&ast, "f");
   CHECK (f != NULL);
   EXPECT (ast.first_func == f);
   EXPECT (ast.last_func == f);
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
+  EXPECT_INT (live_allocs (), live0);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
 }
@@ -2222,6 +2365,7 @@ run_isolated (const char *name, void (*fn) (void))
   if (getenv ("AST_TEST_NOFORK") != NULL || pipe (fd) != 0)
     {
       t_run_group (name, fn);
+      track_sweep ();
       return;
     }
   fflush (stdout);
@@ -2231,6 +2375,7 @@ run_isolated (const char *name, void (*fn) (void))
       close (fd[0]);
       close (fd[1]);
       t_run_group (name, fn);
+      track_sweep ();
       return;
     }
   if (pid == 0)

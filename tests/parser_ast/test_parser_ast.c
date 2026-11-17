@@ -10,8 +10,6 @@
  * checked as exit codes.
  *
  * Fork mode is required (the scanner keeps static state).
- *
- * AI-ASSISTED (Claude). Prompt: "Tak mi priprav aj zmeny v parseri"
  */
 
 #include "ast/ast.h"

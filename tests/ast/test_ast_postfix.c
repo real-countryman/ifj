@@ -6,9 +6,6 @@
  * (including braces_cnt / brace_sizes of call items), the symtable is the
  * real one (src/symtable) and holds only variables. Check framework, fork
  * mode.
- *
- * AI-ASSISTED (Claude). Prompt: "Použi Symtable z ifj-symtable a navrhni mi
- *                       postfix -> AST nech sa môže ísť na codegen"
  */
 
 #include <check.h>
@@ -16,21 +13,39 @@
 #include <string.h>
 
 #include "ast/ast.h"
-#include "ast/ast_postfix.h"
+#include "../../src/ast/ast_postfix.h"
 
 // ---- fixture ----
 
 static ast_t ast;
 static symtable_t *st;
 
+// trees of the test, they are not in a function of the tree -> freed here
+#define MAX_KEPT 64
+static ast_expr_t *kept[MAX_KEPT];
+static size_t kept_cnt;
+
+static ast_expr_t *keep(ast_expr_t *e) {
+  if (e != NULL) {
+    ck_assert_uint_lt(kept_cnt, MAX_KEPT);
+    kept[kept_cnt++] = e;
+  }
+  return e;
+}
+
 static void setup(void) {
   ast_init(&ast);
+  kept_cnt = 0;
   st = symtable_init();
   ck_assert_ptr_nonnull(st);
 }
 
 static void teardown(void) {
   destroy_symtable(st);
+  for (size_t i = 0; i < kept_cnt; i++) {
+    ast_expr_free(kept[i]);
+  }
+  kept_cnt = 0;
   ast_destroy(&ast);
 }
 
@@ -110,13 +125,14 @@ static symtable_token_t CONV(symtable_token_t it) {
 #define SIZES(...) ((size_t[]){__VA_ARGS__})
 
 #define PF(...)                                                                \
-  ast_from_postfix(&ast,                                                       \
-                   &(postfix_t){.expr_type = VAL_UNKNOWN,                      \
-                                .tokens = (symtable_token_t[]){__VA_ARGS__},   \
-                                .token_cnt = sizeof((symtable_token_t[]){       \
-                                                 __VA_ARGS__}) /               \
-                                             sizeof(symtable_token_t)},        \
-                   st)
+  keep(ast_from_postfix(&ast,                                                  \
+                        &(postfix_t){.expr_type = VAL_UNKNOWN,                 \
+                                     .tokens =                                 \
+                                         (symtable_token_t[]){__VA_ARGS__},    \
+                                     .token_cnt = sizeof((symtable_token_t[]){  \
+                                                      __VA_ARGS__}) /          \
+                                                  sizeof(symtable_token_t)},   \
+                        st))
 
 // ---- helpers ----
 

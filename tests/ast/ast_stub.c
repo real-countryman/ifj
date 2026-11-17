@@ -19,7 +19,6 @@
 
 #if AST_STAGE >= 1
 void ast_init(ast_t *ast) {
-  ast->allocs = NULL;
   ast->first_func = NULL;
   ast->last_func = NULL;
 }
