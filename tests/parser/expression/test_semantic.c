@@ -1252,6 +1252,66 @@ ERR(fwd_err_string_mul, V("s", VAL_STRING), (ID("s"), MUL, ID("foo"), LP, RP))
 ERR(fwd_err_unknown_sub_string, V("s", VAL_STRING),
     (ID("foo"), LP, RP, SUB, ID("s")))
 
+/* --- spec review ---------------------------------------------------- */
+
+/* spec 1.1: to / until / by are NOT keywords (the keyword list is def do
+ * Double else if import Int return String then Unit val var while + the
+ * extension ones). Outside a for header they are ordinary identifiers.
+ * NOTE: expression.c ends every expression at them (TODO at
+ * remap_next_token), so these need the caller to say whether the
+ * expression is a range bound - see the end_range_* tests for the other
+ * side of the same rule. */
+OK(spec_id_named_by, (V("x", VAL_INT), V("by", VAL_INT)),
+   (ID("x"), ADD, ID("by")),
+   (VAR("x", VAL_INT), VAR("by", VAL_INT), OP(PLUS, VAL_INT)), VAL_INT)
+OK(spec_id_named_to, V("to", VAL_INT), (ID("to")), (VAR("to", VAL_INT)),
+   VAL_INT)
+OK(spec_id_named_until_arg, (F("f", VAL_INT, 1, VAL_INT), V("until", VAL_INT)),
+   (ID("f"), LP, ID("until"), RP),
+   (VAR("until", VAL_INT), CALL("f", VAL_INT)), VAL_INT)
+
+/* spec 3: "<, <=, >, >=" and "==, !=" are each without associativity ->
+ * two operators of the same group in a row are a syntax error */
+ERR(spec_syntax_ne_eq_chain, NOSYMS, (N(1), NE, N(2), EQ, N(3)))
+ERR(spec_syntax_eq_ne_chain, NOSYMS, (N(1), EQ, N(2), NE, N(3)))
+ERR(spec_syntax_ge_le_chain, NOSYMS, (N(1), GE, N(2), LE, N(3)))
+
+/* spec 5.4: toString works on "libovolná hodnota" - Boolean and Unit too */
+OK(spec_member_tostring_bool, NOSYMS, (TRUE_, DOT, ID("toString")),
+   (E_TRUE, MEMBER("toString", VAL_STRING)), VAL_STRING)
+OK(spec_member_tostring_unit, NOSYMS, (LP, RP, DOT, ID("toString")),
+   (E_UNIT, MEMBER("toString", VAL_STRING)), VAL_STRING)
+/* spec 5.4 chaining on a literal: 2.5.floor.toInt */
+OK(spec_member_chain_literal, NOSYMS,
+   (D(2.5), DOT, ID("floor"), DOT, ID("toInt")),
+   (DB(2.5), MEMBER("floor", VAL_DOUBLE), MEMBER("toInt", VAL_INT)), VAL_INT)
+
+/* spec 6: a type error INSIDE an argument expression is a type error (6),
+ * not an argument error (5) - the argument has no type at all */
+ERR(spec_err_arg_expr_type, F("f", VAL_STRING, 1, VAL_STRING),
+    (ID("f"), LP, N(1), ADD, S("a"), RP))
+/* ... also when the called function is not known yet */
+ERR(spec_err_fwd_arg_expr_type, NOSYMS,
+    (ID("foo"), LP, N(1), ADD, S("a"), RP))
+/* ... and in an extension method argument */
+ERR(spec_err_ext_arg_expr_type, EXT_INT,
+    (ID("x"), DOT, ID("plus"), LP, TRUE_, ADD, N(1), RP))
+
+/* spec 3: unary minus keeps the type, so its result is the left operand
+ * that gets converted: -x + 2.5  ->  x -u^D 2.5 + */
+OK(spec_conv_uminus_var, V("x", VAL_INT), (NEG, ID("x"), ADD, D(2.5)),
+   (VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* ... and as the right operand: 2.5 * -x  ->  2.5 x -u^D * */
+OK(spec_conv_uminus_right, V("x", VAL_INT), (D(2.5), MUL, NEG, ID("x")),
+   (DB(2.5), VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* spec 5.10: a parameterless function is a term even without FUNEXP and
+ * gets converted like a variable: answer / 2.0  ->  answer^D 2.0 / */
+OK(spec_conv_parameterless_func, F0("answer", VAL_INT),
+   (ID("answer"), DIV, D(2.0)),
+   (cv(CALL("answer", VAL_INT)), DB(2.0), OP(DIV, VAL_DOUBLE)), VAL_DOUBLE)
+
 /* ================================================================== */
 /* errors: 5 arguments                                                 */
 /* ================================================================== */
@@ -2267,6 +2327,37 @@ static Suite *semantic_suite(void) {
   T(fwd_unknown_eq_string);
   T_EXIT(fwd_err_string_mul, SEM_ERR_COMP);
   T_EXIT(fwd_err_unknown_sub_string, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "spec_contextual_ids", "base");
+  T(spec_id_named_by);
+  T(spec_id_named_to);
+  T(spec_id_named_until_arg);
+
+  tc = new_tcase(s, "spec_syntax", "base");
+  T_EXIT(spec_syntax_ne_eq_chain, SYNTAX_ERR);
+  T_EXIT(spec_syntax_eq_ne_chain, SYNTAX_ERR);
+  T_EXIT(spec_syntax_ge_le_chain, SYNTAX_ERR);
+
+  tc = new_tcase(s, "spec_conv", "base");
+  T(spec_conv_uminus_var);
+  T(spec_conv_uminus_right);
+
+  tc = new_tcase(s, "spec_conv_paramlists", "PARAMLISTS");
+  T(spec_conv_parameterless_func);
+
+  tc = new_tcase(s, "spec_valmem", "VALMEM");
+  T(spec_member_tostring_unit);
+  T(spec_member_chain_literal);
+
+  tc = new_tcase(s, "spec_valmem_boolthen", "VALMEM BOOLTHEN");
+  T(spec_member_tostring_bool);
+
+  tc = new_tcase(s, "spec_err_args", "FUNEXP");
+  T_EXIT(spec_err_arg_expr_type, SEM_ERR_COMP);
+  T_EXIT(spec_err_fwd_arg_expr_type, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "spec_err_args_extkw", "EXTKW BOOLTHEN");
+  T_EXIT(spec_err_ext_arg_expr_type, SEM_ERR_COMP);
 
   tc = new_tcase(s, "forward_review_valmem", "VALMEM EXTKW FUNEXP");
   T(fwd_receiver_length);
