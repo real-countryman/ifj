@@ -26,9 +26,18 @@ static bool is_num(val_type_t t) {
 
 static ast_func_t *find_func(resolver_t *rs, const char *name) {
   for (size_t i = 0; i < rs->nfuncs; i++) {
-    if (rs->funcs[i]->receiver == NULL &&
-        strcmp(rs->funcs[i]->name, name) == 0) {
+    if (rs->funcs[i]->receiver == NULL && strcmp(rs->funcs[i]->name, name) == 0) {
       return rs->funcs[i];
+    }
+  }
+  return NULL;
+}
+
+static ast_func_t *find_ext(resolver_t *rs, val_type_t recv, const char *name) {
+  for (size_t i = 0; i < rs->nfuncs; i++) {
+    ast_func_t *f = rs->funcs[i];
+    if (f->receiver != NULL && f->receiver->type == recv && strcmp(f->name, name) == 0) {
+      return f;
     }
   }
   return NULL;
@@ -105,9 +114,38 @@ static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
 }
 
 static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
-  resolve_expr(rs, e->as.member.receiver);
-  resolve_args(rs, e->as.member.arglists);
-  return e->type;
+  val_type_t rt = resolve_expr(rs, e->as.member.receiver);
+  if (rs->err) {
+    return VAL_UNKNOWN;
+  }
+  if (rt == VAL_UNKNOWN) {
+    return VAL_UNKNOWN;
+  }
+  const char *name = e->as.member.name;
+
+  // extension method wins over a built-in member
+  ast_func_t *f = find_ext(rs, rt, name);
+  if (f != NULL) {
+    resolve_args(rs, e->as.member.arglists);
+    return ret_of(rs, f);
+  }
+
+  // same receiver types as the expression parser accepts
+  if (e->as.member.arglists == NULL) {
+    if (strcmp(name, "toString") == 0) {
+      return VAL_STRING;
+    }
+    if (strcmp(name, "toInt") == 0 && rt == VAL_DOUBLE) {
+      return VAL_INT;
+    }
+    if (strcmp(name, "floor") == 0 && rt == VAL_DOUBLE) {
+      return VAL_DOUBLE;
+    }
+    if (strcmp(name, "length") == 0 && rt == VAL_STRING) {
+      return VAL_INT;
+    }
+  }
+  return VAL_UNKNOWN;
 }
 
 // Sets and returns the type of e
