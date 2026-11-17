@@ -502,6 +502,141 @@ PF(pf_end_guard, V("i", VAL_INT), (ID("i"), NE, N(3)),
 /* suite                                                               */
 /* ================================================================== */
 
+/* ================================================================== */
+/* argument lists of calls (braces_cnt, brace_sizes)                   */
+/* ================================================================== */
+
+/* FUNC / EXTKW item `name` has `cnt` argument lists of the given sizes */
+static void check_braces(const char *name, size_t cnt, ...) {
+  const symtable_token_t *it = NULL;
+  for (size_t i = 0; i < out.token_cnt; i++) {
+    const symtable_token_t *t = &out.tokens[i];
+    if ((t->identifier_type == FUNC || t->identifier_type == EXTKW) &&
+        t->token.att.string != NULL && strcmp(t->token.att.string, name) == 0) {
+      it = t;
+    }
+  }
+  ck_assert_msg(it != NULL, "no call item '%s' in the postfix", name);
+  ck_assert_msg(it->braces_cnt == cnt, "'%s': braces_cnt %zu, expected %zu",
+                name, it->braces_cnt, cnt);
+  if (cnt == 0) {
+    ck_assert_ptr_null(it->brace_sizes);
+    return;
+  }
+  ck_assert_ptr_nonnull(it->brace_sizes);
+  va_list ap;
+  va_start(ap, cnt);
+  for (size_t i = 0; i < cnt; i++) {
+    size_t want = (size_t)va_arg(ap, int);
+    ck_assert_msg(it->brace_sizes[i] == want,
+                  "'%s': list %zu has %zu arguments, expected %zu", name, i,
+                  it->brace_sizes[i], want);
+  }
+  va_end(ap);
+}
+
+/* variables and literals never carry argument lists */
+START_TEST(pf_braces_none_on_terms) {
+  mock_sym_var("x", VAL_INT);
+  PUSH(ID("x"), ADD, N(1), LF, SENTINEL);
+  parse_ok_until(LF);
+  for (size_t i = 0; i < out.token_cnt; i++) {
+    ck_assert_uint_eq(out.tokens[i].braces_cnt, 0);
+    ck_assert_ptr_null(out.tokens[i].brace_sizes);
+  }
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* f(1, 2 + 3) -> one list of 2 arguments (not 4 items) */
+START_TEST(pf_braces_call) {
+  mock_sym_func("f", VAL_INT, 2, VAL_INT, VAL_INT);
+  PUSH(ID("f"), LP, N(1), COMMA, N(2), ADD, N(3), RP, LF, SENTINEL);
+  parse_ok_until(LF);
+  check_braces("f", 1, 2);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* f() -> one empty list */
+START_TEST(pf_braces_empty_call) {
+  mock_sym_func("f", VAL_INT, 0);
+  PUSH(ID("f"), LP, RP, LF, SENTINEL);
+  parse_ok_until(LF);
+  check_braces("f", 1, 0);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* f(g(1, 2), 3) -> g: {2}, f: {2} */
+START_TEST(pf_braces_nested) {
+  mock_sym_func("g", VAL_INT, 2, VAL_INT, VAL_INT);
+  mock_sym_func("f", VAL_INT, 2, VAL_INT, VAL_INT);
+  PUSH(ID("f"), LP, ID("g"), LP, N(1), COMMA, N(2), RP, COMMA, N(3), RP, LF,
+       SENTINEL);
+  parse_ok_until(LF);
+  check_braces("g", 1, 2);
+  check_braces("f", 1, 2);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* later(1, 2) of a function defined later in the file (not in the symtable) */
+START_TEST(pf_braces_unknown_function) {
+  PUSH(ID("later"), LP, N(1), COMMA, N(2), RP, LF, SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_int_eq(out.tokens[out.token_cnt - 1].type, UNKNOWN);
+  check_braces("later", 1, 2);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* answer -> no parentheses, 0 lists */
+START_TEST(pf_braces_noparens) {
+  mock_sym_func_noparens("answer", VAL_INT);
+  PUSH(ID("answer"), ADD, N(1), LF, SENTINEL);
+  parse_ok_until(LF);
+  check_braces("answer", 0);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* add(1)(2)() -> {1, 1, 0} */
+START_TEST(pf_braces_paramlists) {
+  mock_sym_func_lists("add", VAL_INT, 3, 1, 1, 0, VAL_INT, VAL_INT);
+  PUSH(ID("add"), LP, N(1), RP, LP, N(2), RP, LP, RP, LF, SENTINEL);
+  parse_ok_until(LF);
+  check_braces("add", 3, 1, 1, 0);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* x.plus(1), x.twice */
+START_TEST(pf_braces_extkw) {
+  mock_sym_var("x", VAL_INT);
+  mock_sym_ext(VAL_INT, "plus", VAL_INT, 1, VAL_INT);
+  mock_sym_ext_noparens(VAL_INT, "twice", VAL_INT);
+  PUSH(ID("x"), DOT, ID("plus"), LP, N(1), RP, ADD, ID("x"), DOT, ID("twice"),
+       LF, SENTINEL);
+  parse_ok_until(LF);
+  check_braces("plus", 1, 1);
+  check_braces("twice", 0);
+  postfix_destroy(&out);
+}
+END_TEST
+
+/* x.later(1)(2, 3): extension method not known yet */
+START_TEST(pf_braces_unknown_member) {
+  mock_sym_var("x", VAL_INT);
+  PUSH(ID("x"), DOT, ID("later"), LP, N(1), RP, LP, N(2), COMMA, N(3), RP, LF,
+       SENTINEL);
+  parse_ok_until(LF);
+  check_braces("later", 2, 1, 2);
+  postfix_destroy(&out);
+}
+END_TEST
+
+
 static Suite *postfix_suite(void) {
   Suite *s = suite_create("postfix order");
   TCase *tc;
@@ -673,6 +808,21 @@ static Suite *postfix_suite(void) {
   T(pf_end_by);
   T(pf_end_negative_step_do);
   T(pf_end_guard);
+
+  tc = new_tcase(s, "pf_braces_funexp", "FUNEXP");
+  T(pf_braces_none_on_terms);
+  T(pf_braces_call);
+  T(pf_braces_empty_call);
+  T(pf_braces_nested);
+  T(pf_braces_unknown_function);
+
+  tc = new_tcase(s, "pf_braces_paramlists", "PARAMLISTS");
+  T(pf_braces_noparens);
+  T(pf_braces_paramlists);
+
+  tc = new_tcase(s, "pf_braces_extkw", "EXTKW");
+  T(pf_braces_extkw);
+  T(pf_braces_unknown_member);
 
   return s;
 }
