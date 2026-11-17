@@ -835,13 +835,23 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
 }
 
 static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
   // semantic check
   if (right_e->subexpr_type != VAL_BOOLEAN) {
+    if (right_e->subexpr_type == UNKNOWN) {
+      output_token->identifier_type = LITERAL;
+      output_token->impl_int_conversion = false;
+      output_token->token = left_not->token;
+      output_token->type = VAL_BOOLEAN;
+      output_token->uminus = false;
+
+      output->expr_type = VAL_BOOLEAN;
+      output_increment_cnt_realloc_tokens(output);
+      return;
+    }
     fprintf(stderr, "Expression wrong format\n");
     exit(SEM_ERR_COMP);
   }
-
-  symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
   // set !
   output_token->identifier_type = LITERAL;
