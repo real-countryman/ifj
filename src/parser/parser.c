@@ -147,6 +147,8 @@
 #include "../error.h"
 #include "../scanner.h"
 #include "../symtable/symtable.h"
+#include "../ast/ast.h"
+#include "../ast/ast_postfix.h"
 #include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
@@ -162,14 +164,29 @@ symtable_t *symtable;
 
 static val_type_t last_expr_type = VAL_UNKNOWN;
 
-static val_type_t parse_expr(token_t *next, token_t *look) {
+// AST of the whole program
+ast_t *parser_get_ast(void) {
+  static ast_t ast;
+  return &ast;
+}
+
+// Parses one expression
+// type -> last_expr_type
+// tree -> return value
+// variables get unique_id from the symtable
+static ast_expr_t *parse_expr(token_t *next, token_t *look) {
   postfix_t out = {.expr_type = VAL_UNKNOWN};
   int rc = parse_expression(next, look, &out);
   if (rc != EXIT_SUCCESS) {
     exit(rc);
   }
   last_expr_type = out.expr_type;
-  return last_expr_type;
+
+  ast_expr_t *expr = ast_from_postfix(parser_get_ast(), &out, symtable);
+  postfix_destroy(&out);
+  if (expr == NULL)
+    exit(INTERN_ERR);
+  return expr;
 }
 
 static void syntax_error(const char *msg) {
@@ -1029,6 +1046,7 @@ int parse() {
     
   symtable = symtable_init();
   insert_builtin_functions(symtable);
+  ast_init(parser_get_ast()); // freed by the caller with ast_destroy()
   token_t next_token;
   int rc = get_next_token(&next_token);
   if (rc != EXIT_SUCCESS) {
