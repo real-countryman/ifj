@@ -945,8 +945,18 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
   }
 
   // neither an extension method nor a built-in member
-  fprintf(stderr, "Unknown member '%s'\n", identifier);
-  exit(SEM_ERR_UNDEF);
+  output_token->token = dot_id->token;
+  output_token->identifier_type = EXTKW;
+  output_token->type = UNKNOWN;
+  output_token->impl_int_conversion = false;
+  output_token->uminus = false;
+
+  output->expr_type = UNKNOWN;
+  valmem_type = UNKNOWN;
+
+  output_increment_cnt_realloc_tokens(output);
+  
+  return UNKNOWN;
 }
 
 
