@@ -260,6 +260,13 @@ static ast_expr_t *parse_expr(token_t *next, token_t *look) {
   return expr;
 }
 
+// Type check of the last expression
+// UNKNOWN (call of a function defined later) is checked by ast_resolve()
+static void expect_type(val_type_t want) {
+  if (last_expr_type != VAL_UNKNOWN && last_expr_type != want)
+    exit(SEM_ERR_COMP);
+}
+
 void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
   fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
@@ -773,9 +780,7 @@ static void parse_for_rest(token_t *next_token) {
   TERMINAL(TYPE_ARROW);
 
   ast_expr_t *from = parse_expr(next_token, NULL);
-  if (last_expr_type != VAL_INT) {
-    exit(SEM_ERR_COMP); // range start must be Int
-  }
+  expect_type(VAL_INT); // range start must be Int
 
   bool inclusive = next_token->type == TYPE_IDENTIFIER && strcmp(next_token->att.string, "to") == 0;
   if (inclusive) {
@@ -785,17 +790,13 @@ static void parse_for_rest(token_t *next_token) {
   }
 
   ast_expr_t *to = parse_expr(next_token, NULL);
-  if (last_expr_type != VAL_INT) {
-    exit(SEM_ERR_COMP); // range end must be Int
-  }
+  expect_type(VAL_INT); // range end must be Int
 
   ast_expr_t *step = NULL;
   if (next_token->type != TYPE_LF && next_token->type != KEYWORD_DO) {
     TERMINAL_IDENTIFIER("by");
     step = parse_expr(next_token, NULL);
-    if (last_expr_type != VAL_INT) {
-      exit(SEM_ERR_COMP); // step must be Int
-    }
+    expect_type(VAL_INT); // step must be Int
   }
 
   ast_expr_list_t guards = {NULL, NULL, 0};
@@ -807,9 +808,7 @@ static void parse_for_rest(token_t *next_token) {
     while (next_token->type == KEYWORD_IF) {
       TERMINAL(KEYWORD_IF);
       ast_expr_t *guard = parse_expr(next_token, NULL);
-      if (last_expr_type != VAL_BOOLEAN) {
-        exit(SEM_ERR_COMP); // guard must be Boolean
-      }
+      expect_type(VAL_BOOLEAN); // guard must be Boolean
       ast_expr_list_append(&guards, guard);
       TERMINAL(TYPE_LF);
     }
@@ -984,9 +983,7 @@ static ast_expr_t *parse_if_statement(token_t *next_token) {
   }
   TERMINAL(KEYWORD_IF);
   ast_expr_t *cond = parse_expr(next_token, NULL);
-  if (last_expr_type != VAL_BOOLEAN) {
-    exit(SEM_ERR_COMP);
-  }
+  expect_type(VAL_BOOLEAN);
   TERMINAL(KEYWORD_THEN);
   ast_block_t *then_blk = parse_if_body(next_token);
   ast_block_t *else_blk = NULL; // else is optional
@@ -1124,9 +1121,7 @@ static void parse_while_loop(token_t *next_token) {
   }
   TERMINAL(KEYWORD_WHILE);
   ast_expr_t *cond = parse_expr(next_token, NULL);
-  if (last_expr_type != VAL_BOOLEAN) {
-    exit(SEM_ERR_COMP);
-  }
+  expect_type(VAL_BOOLEAN);
 
   TERMINAL(KEYWORD_DO);
   TERMINAL(TYPE_LF);

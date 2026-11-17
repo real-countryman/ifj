@@ -20,6 +20,12 @@ typedef struct resolver {
   int err;             // first error or 0
 } resolver_t;
 
+static void fail(resolver_t *rs, int code) {
+  if (rs->err == 0) {
+    rs->err = code;
+  }
+}
+
 static bool is_num(val_type_t t) {
   return t == VAL_INT || t == VAL_DOUBLE;
 }
@@ -240,7 +246,9 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
     case AST_EXPR_CALL: t = resolve_call(rs, e); break;
     case AST_EXPR_MEMBER: t = resolve_member(rs, e); break;
     case AST_EXPR_IF:
-      resolve_expr(rs, e->as.if_expr.cond);
+      if (resolve_expr(rs, e->as.if_expr.cond) != VAL_BOOLEAN) {
+        fail(rs, SEM_ERR_COMP);
+      }
       resolve_block(rs, e->as.if_expr.then_blk);
       resolve_block(rs, e->as.if_expr.else_blk);
       t = rs->err ? VAL_UNKNOWN : if_type(rs, e);
@@ -256,18 +264,22 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
   case AST_STMT_DECL: resolve_expr(rs, s->as.decl.init); break;
   case AST_STMT_ASSIGN: resolve_expr(rs, s->as.assign.value); break;
   case AST_STMT_WHILE:
-    resolve_expr(rs, s->as.while_loop.cond);
+    if (resolve_expr(rs, s->as.while_loop.cond) != VAL_BOOLEAN) {
+      fail(rs, SEM_ERR_COMP);
+    }
     resolve_block(rs, s->as.while_loop.body);
     break;
   case AST_STMT_FOR: {
     ast_expr_t *range[3] = {s->as.for_loop.from, s->as.for_loop.to, s->as.for_loop.step};
     for (int i = 0; i < 3; i++) {
-      if (range[i] != NULL) {
-        resolve_expr(rs, range[i]);
+      if (range[i] != NULL && resolve_expr(rs, range[i]) != VAL_INT) {
+        fail(rs, SEM_ERR_COMP);
       }
     }
     for (ast_expr_t *g = s->as.for_loop.guards.first; g != NULL; g = g->next) {
-      resolve_expr(rs, g);
+      if (resolve_expr(rs, g) != VAL_BOOLEAN) {
+        fail(rs, SEM_ERR_COMP);
+      }
     }
     resolve_block(rs, s->as.for_loop.body);
     break;
