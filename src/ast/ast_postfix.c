@@ -57,7 +57,8 @@ static bool pop_arglists(ast_t *ast, stack_t *s, const symtable_token_t *it, ast
     return false;
   }
 
-  // last argument is on top: pop into arg[] backwards to keep source order
+  // last argument is on top
+  // pop backwards to keep source order
   ast_expr_t **arg = NULL;
   if (total > 0) {
     SAFE_MALLOC(arg, total * sizeof(*arg));
@@ -119,8 +120,7 @@ static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it, symtable
 
 // Function call 
 // foo, foo(), foo(a, b), foo(a)(b)
-static ast_expr_t *convert_call(ast_t *ast, stack_t *s,
-                                const symtable_token_t *it) {
+static ast_expr_t *convert_call(ast_t *ast, stack_t *s, const symtable_token_t *it) {
   ast_arglist_t *args;
   if (!pop_arglists(ast, s, it, &args)) {
     return NULL;
