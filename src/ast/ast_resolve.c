@@ -52,6 +52,76 @@ static val_type_t ret_of(resolver_t *rs, ast_func_t *f) {
 static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e);
 static void resolve_block(resolver_t *rs, ast_block_t *b);
 
+static bool expr_falls(const ast_expr_t *e);
+ 
+static bool block_falls(const ast_block_t *b) {
+  // empty block or no else
+  if (b == NULL || b->last == NULL) {
+    return true;
+  }
+  // return as the last statement
+  if (b->last->kind == AST_STMT_RETURN) {
+    return false;
+  }
+  // last statement is an expression
+  // it can be an if with returns inside
+  if (b->last->kind == AST_STMT_EXPR) {
+    return expr_falls(b->last->as.expr);
+  }
+  // decl, assign, while, fors
+  return true;
+}
+ 
+static bool expr_falls(const ast_expr_t *e) {
+  // only an if can contain a return
+  if (e->kind != AST_EXPR_IF) {
+    return true;
+  }
+  // an if falls when at least one branch falls
+  return block_falls(e->as.if_expr.then_blk) || block_falls(e->as.if_expr.else_blk); // missing else falls (())
+}
+ 
+// Type of the value of a block that falls out
+static val_type_t block_type(const ast_block_t *b) {
+  // empty block
+  if (b == NULL || b->last == NULL || b->last->kind != AST_STMT_EXPR) {
+    return VAL_UNIT;
+  }
+  // the type of the last expression
+  return b->last->as.expr->type;
+}
+ 
+// Type of an if-expression from its branches
+static val_type_t if_type(resolver_t *rs, ast_expr_t *e) {
+  (void)rs;
+  ast_block_t *th = e->as.if_expr.then_blk;
+  ast_block_t *el = e->as.if_expr.else_blk;
+  bool tf = block_falls(th), ef = block_falls(el); // then / else reaches its end
+  val_type_t tt = block_type(th), et = block_type(el);
+ 
+  // both branches return
+  if (!tf && !ef) {
+    return VAL_UNIT; // the value is never used
+  }
+  // then returns only else gives the value
+  if (!tf) {
+    return et;
+  }
+  // else returns only then gives the value
+  if (!ef) {
+    return tt;
+  }
+  // same types
+  if (tt == et) {
+    return tt;
+  }
+  // Int and Double mix to Double
+  if (is_num(tt) && is_num(et)) {
+    return VAL_DOUBLE;
+  }
+  return VAL_UNKNOWN; // incompatible
+}
+
 static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
   ast_expr_t *l = e->as.binary.lhs, *r = e->as.binary.rhs;
   val_type_t lt = resolve_expr(rs, l);
@@ -173,6 +243,7 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
       resolve_expr(rs, e->as.if_expr.cond);
       resolve_block(rs, e->as.if_expr.then_blk);
       resolve_block(rs, e->as.if_expr.else_blk);
+      t = rs->err ? VAL_UNKNOWN : if_type(rs, e);
       break;
   }
   e->type = t;
