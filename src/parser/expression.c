@@ -22,6 +22,20 @@ static postfix_t *init_postfix_tokens(int init_token_cnt) {
   return postfix_tokens;
 }
 
+static void output_increment_cnt_realloc_tokens(postfix_t *output) {
+  output->token_cnt++;
+
+  if (output->token_cnt == output->token_cap) {
+    symtable_token_t *realloc_ptr;
+    SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
+    memset(realloc_ptr + output->token_cap, 0, output->token_cap * sizeof(symtable_token_t)); // zero the new memory
+
+    output->tokens = realloc_ptr;
+
+    output->token_cap *= 2;
+  }
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -40,35 +54,35 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
     output->tokens[output->token_cnt].type = VAL_INT;
     output->tokens[output->token_cnt].impl_int_conversion = false;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_DOUBLE:
     output->expr_type = VAL_DOUBLE;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_DOUBLE;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_STRING:
     output->expr_type = VAL_STRING;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_STRING;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case KEYWORD_TRUE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case KEYWORD_FALSE:
     output->expr_type = VAL_BOOLEAN;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
     output->tokens[output->token_cnt].type = VAL_BOOLEAN;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_RPAREN:
     output->expr_type = VAL_UNIT;
@@ -76,13 +90,18 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
     output->tokens[output->token_cnt].type = VAL_UNIT;
     output->tokens[output->token_cnt].token.type = TYPE_UNIT;
 
-    output->token_cnt++;
+    output_increment_cnt_realloc_tokens(output);
     break;
   case TYPE_IDENTIFIER:
     sym_data_t *sd = find_global(symtable, gs->token.att.string);
     if (sd == NULL) {
-      fprintf(stderr, "Variable not found\n");
-      exit(SEM_ERR_UNDEF);
+      symtable_token_t *output_token = &output->tokens[output->token_cnt];
+      output_token->type = UNKNOWN;
+      output_token->identifier_type = FUNC;
+      output->expr_type = UNKNOWN;
+
+      output_increment_cnt_realloc_tokens(output);
+      break;
     }
 
     switch (sd->kind)
@@ -93,7 +112,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       output->tokens[output->token_cnt].identifier_type = LITERAL;
       output->tokens[output->token_cnt].type = var_ret_type;
 
-      output->token_cnt++;
+      output_increment_cnt_realloc_tokens(output);
       break;
     case SYM_FUNC:
       val_type_t func_ret_type = sd->details.func.ret_type;
@@ -107,16 +126,10 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       for (size_t i = 0; i < param_list->braces_cnt; i++) {
         param_node_t *cur_param = cur_brace->parameters;
         for (size_t j = 0; j < cur_brace->param_cnt; j++) {
-          if (!cur_param->param_type == VAL_INT) {
-            continue;
-          } // we have VAL_INT - Possible impl. conversion
-
-          // arg expected DOUBLE -> INT impl. conversion
-          if (sd->details.func.param_types[param_idx] == VAL_DOUBLE) {
-            symtable_token_t *first_param_token = &output->tokens[output->token_cnt - sd->details.func.param_count];
-            symtable_token_t *token_to_change = &first_param_token[param_idx];
-            
-            token_to_change->impl_int_conversion = true;
+          // Int argument for a Double parameter -> convert its last item
+          if (cur_param->param_type == VAL_INT &&
+              sd->details.func.param_types[param_idx] == VAL_DOUBLE) {
+            output->tokens[cur_param->last_item_idx].impl_int_conversion = true;
           }
 
           param_idx++;
@@ -125,7 +138,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
         cur_brace = cur_brace->next;
       }
 
-      output->token_cnt++;
+      output_increment_cnt_realloc_tokens(output);
       break;
     default:
       break;
@@ -161,40 +174,12 @@ static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output) {
     output->tokens[output->token_cnt++] = tokens_postfix->tokens[i];
   }
 
-  if (tokens_postfix->expr_type != UNKNOWN) {
-    output->expr_type = tokens_postfix->expr_type;
-  }
+  output->expr_type = tokens_postfix->expr_type;
 }
 
 // ---- types / semantic checks ----
 
 // TODO: add_postfix_token() with realloc if no more space
-
-static val_type_t get_type_from_previous_term(postfix_t *output) {
-  for (int i = output->token_cnt - 1; i >= 0; i--) {
-    if (output->expr_type != UNKNOWN) {
-      return output->expr_type;
-    }
-  }
-  return UNKNOWN;
-}
-
-// TODO: This is wrong
-static void check_implicit_conversion(postfix_t *output) {
-  // E 'E' +
-  symtable_token_t *first_term = &output->tokens[output->token_cnt - 3];
-  symtable_token_t *second_term = &output->tokens[output->token_cnt - 2];
-
-  if (first_term->type == VAL_INT && second_term->type == VAL_DOUBLE) {
-    first_term->impl_int_conversion = true;
-  } else if (first_term->type == VAL_DOUBLE && second_term->type == VAL_INT) {
-    second_term->impl_int_conversion = true;
-
-    // E E 'op'
-    symtable_token_t *postfix_op = &output->tokens[output->token_cnt - 1];
-    postfix_op->type = VAL_DOUBLE;
-  }
-}
 
 static bool int_or_double(val_type_t type) {
   return (type == VAL_INT || type == VAL_DOUBLE);
@@ -214,6 +199,7 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
+  case UNKNOWN:
     break;
   
   default:
@@ -226,6 +212,7 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
+  case UNKNOWN:
     break;
   
   default:
@@ -238,7 +225,16 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
     return true;
   } else if ( // int double mix
     (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+
+    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+
+    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+
+    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_STRING)
   ) {
     return true;
   }
@@ -253,8 +249,28 @@ static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *su
   if (e1_type == e2_type) {
     return true;
   } else if (
+    // ipl. int conversion
     (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT)
+    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+
+    // comparisons with UNKNOWN
+    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+
+    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+
+    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_STRING) ||
+
+    (e1_type == VAL_BOOLEAN && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_BOOLEAN) ||
+
+    (e1_type == VAL_UNIT && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == VAL_UNIT) ||
+
+    (e1_type == UNKNOWN && e2_type == UNKNOWN) ||
+    (e1_type == UNKNOWN && e2_type == UNKNOWN)
   ) {
     return true;
   }
@@ -263,28 +279,11 @@ static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *su
 }
 
 static bool arg_type_ok(val_type_t param, val_type_t arg) {
-  return param == VAL_ANY || param == arg ||
+  return param == VAL_ANY || param == arg || arg == UNKNOWN ||
          (param == VAL_DOUBLE && arg == VAL_INT); // implicit Int -> Double
 }
 
-// comments generated by AI
-
-static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list) {
-  sym_data_t *symbol = find_global(symtable, identifier);
-  if (symbol == NULL) {
-    fprintf(stderr, "Undefined symbol '%s'\n", identifier);
-    exit(SEM_ERR_UNDEF);
-  }
-
-  if (symbol->kind == SYM_VAR) {
-    if (param_list->braces_cnt != 0) { // x(1)
-      fprintf(stderr, "'%s' is not a function\n", identifier);
-      exit(SEM_ERR_UNDEF);
-    }
-    return symbol->details.var.type;
-  }
-
-  func_info_t *func = &symbol->details.func;
+static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier, postfix_t *output) {
   size_t expected_braces;
   if (func->parameterless) { // answer
     expected_braces = 0;
@@ -318,11 +317,37 @@ static val_type_t function_semantic_check(const char *identifier, parameters_hea
         fprintf(stderr, "Wrong type of argument in call of '%s'\n", identifier);
         exit(SEM_ERR_ARGS);
       }
+
+      if (output != NULL) {
+        if (cur_param->param_type == VAL_INT && func->param_types[param_idx] == VAL_DOUBLE) {
+          output->tokens[cur_param->last_item_idx].impl_int_conversion = true;
+        }
+      }
       param_idx++;
       cur_param = cur_param->next;
     }
     cur_brace = cur_brace->next;
   }
+}
+
+// comments generated by AI
+
+static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list) {
+  sym_data_t *symbol = find_global(symtable, identifier);
+  if (symbol == NULL) {
+    return UNKNOWN;
+  }
+
+  if (symbol->kind == SYM_VAR) {
+    if (param_list->braces_cnt != 0) { // x(1)
+      fprintf(stderr, "'%s' is not a function\n", identifier);
+      exit(SEM_ERR_UNDEF);
+    }
+    return symbol->details.var.type;
+  }
+
+  func_info_t *func = &symbol->details.func;
+  check_args(func, param_list, identifier, NULL);
 
   return func->ret_type;
 }
@@ -651,7 +676,8 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
       parse_expression(next_token, *lookahead_token, output); // foo(goo(expression)) - recursively
       *lookahead_token = NULL;
 
-      insert_parameter_last_braces(param_list, output->expr_type);
+      // the argument's items were just appended; its last one is at the end
+      insert_parameter_last_braces_idx(param_list, output->expr_type, output->token_cnt - 1);
       continue;
     }
 
@@ -694,7 +720,7 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
 static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *right_e) {
   val_type_t res_type = output->tokens[output->token_cnt].type;
   output->expr_type = res_type;
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
 
   grammar_symbol_t *tmp = stack_pop(stack);
   if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
@@ -704,6 +730,19 @@ static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, s
 }
 
 static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  bool op_known = true;
+  // assume non UNKNOWN side by borrowing known side's type
+  if (left_e->subexpr_type == UNKNOWN || right_e->subexpr_type == UNKNOWN) {
+    op_known = false;
+    if (left_e->subexpr_type != UNKNOWN) {
+      right_e->subexpr_type = left_e->subexpr_type;
+    } else if (right_e->subexpr_type != UNKNOWN) {
+      left_e->subexpr_type = right_e->subexpr_type;
+    }
+  }
+
+  // TODO: if both are UNKNOWN
+
   // add op if both sides compatible
   if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
     output->tokens[output->token_cnt].token = op->token;
@@ -718,12 +757,32 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     output->tokens[output->token_cnt].impl_int_conversion = false; // never on the operator
 
     bool mixed = types_neq(left_e->subexpr_type, right_e->subexpr_type);
-    output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+    if (op_known) {
+      output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+    } else {
+      output->tokens[output->token_cnt].type = UNKNOWN;
+    }
 
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
+    if (left_e->subexpr_type == VAL_STRING) {
+      if (op->grammar_symbol.token_kw == TYPE_MINUS || op->grammar_symbol.token_kw == TYPE_DIV || op->grammar_symbol.token_kw == TYPE_MUL) {
+        fprintf(stderr, "Expression wrong operator");
+        exit(SEM_ERR_COMP);
+      }
+    }
+
+    if (left_e->subexpr_type == VAL_UNIT || left_e->subexpr_type == VAL_BOOLEAN) {
+      fprintf(stderr, "Cant do UNIT op UNIT\n");
+      exit(SEM_ERR_COMP);
+    }
+
     output->tokens[output->token_cnt].token = op->token;
     output->tokens[output->token_cnt].impl_int_conversion = false;
-    output->tokens[output->token_cnt].type = left_e->subexpr_type;
+    if (op_known) {
+      output->tokens[output->token_cnt].type = left_e->subexpr_type;
+    } else {
+      output->tokens[output->token_cnt].type = UNKNOWN;
+    }
     } else {
     fprintf(stderr, "Not compatible types at reduction\n");
     exit(SEM_ERR_COMP);
@@ -733,13 +792,17 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
 }
 
 static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus, grammar_symbol_t *right_e) {
+  if (right_e->subexpr_type == VAL_STRING || right_e->subexpr_type == VAL_UNIT || right_e->subexpr_type == VAL_BOOLEAN) {
+    fprintf(stderr, "Expression wrong operator");
+    exit(SEM_ERR_COMP);
+  }
   symtable_token_t *output_write = &output->tokens[output->token_cnt];
   output_write->token = left_uminus->token;
   output_write->identifier_type = LITERAL;
   output_write->type = right_e->subexpr_type;
   output_write->uminus = true;
 
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
   push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
 }
 
@@ -774,74 +837,182 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
   reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
 }
 
-static void logical_not_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
+  // semantic check
+  if (right_e->subexpr_type != VAL_BOOLEAN) {
+    if (right_e->subexpr_type == UNKNOWN) {
+      output_token->identifier_type = LITERAL;
+      output_token->impl_int_conversion = false;
+      output_token->token = left_not->token;
+      output_token->type = VAL_BOOLEAN;
+      output_token->uminus = false;
+
+      output->expr_type = VAL_BOOLEAN;
+      output_increment_cnt_realloc_tokens(output);
+      return;
+    }
+    fprintf(stderr, "Expression wrong format\n");
+    exit(SEM_ERR_COMP);
+  }
 
   // set !
   output_token->identifier_type = LITERAL;
   output_token->token = left_not->token;
   output_token->type = VAL_BOOLEAN;
 
-  output->token_cnt++;
+  output_increment_cnt_realloc_tokens(output);
 }
 
-// todo: refactor, don't pop in advance, cleaner
-static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop op -> E op E
-  if (!tmp->terminal) {
-    syntax_error("Expression wrong format");
-  } // we have a terminal
-  switch (tmp->grammar_symbol.token_kw) {
-  case TYPE_AND:
-  case TYPE_OR:
-  case TYPE_LT:
-  case TYPE_GT:
-  case TYPE_LEQ:
-  case TYPE_GEQ:
-  case TYPE_EQ:
-  case TYPE_NEQ:
+static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
-  case TYPE_MUL:
-  case TYPE_DIV:
-  case TYPE_PLUS:
-  case TYPE_MINUS:
-    // terminal okay
-    break;
-  default:
-    syntax_error("Expression wrong format");
+  if (
+    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == VAL_BOOLEAN) ||
+    (left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == UNKNOWN) ||
+    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == UNKNOWN)
+  ) {
+    output_token->identifier_type = LITERAL;
+    output_token->impl_int_conversion = false;
+    output_token->token = op->token;
+    output_token->type = VAL_BOOLEAN;
+    output_token->uminus = false;
+
+    output->expr_type = VAL_BOOLEAN;
+    output_increment_cnt_realloc_tokens(output);
+
+    return;
   }
 
-  // tmp != E
-  tmp = stack_pop(stack); // pop E
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
-    syntax_error("Expression wrong format");
-  }
-  grammar_symbol_t *left = tmp;
-
-  // tmp != '<'
-  tmp = stack_pop(stack);
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
+  if (!(left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == VAL_BOOLEAN)) {
+    fprintf(stderr, "Subexpression not boolean with use of logical AND/OR\n");
+    exit(SEM_ERR_COMP);
   }
 
-  // push E: left items + right items + the op item
-  push_e(stack, subexpr_type, left->subexpr_size + right->subexpr_size + 1);
+  // set output token
+  output_token->identifier_type = LITERAL;
+  output_token->token = op->token;
+  output_token->type = VAL_BOOLEAN;
+
+  output_increment_cnt_realloc_tokens(output);
 }
 
-static void not_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *operand) {
-  grammar_symbol_t *tmp = stack_pop(stack); // pop '!'
-  // tmp != '!'
-  if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_NOT)) {
-    syntax_error("Expression wrong format");
+static bool valmem_member(const char* identifier) {
+  if (
+    strcmp(identifier, "toString") == 0 ||
+    strcmp(identifier, "toInt") == 0 ||
+    strcmp(identifier, "floor") == 0 ||
+    strcmp(identifier, "length") == 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *dot_id, const char *identifier, parameters_head_t *param_list) {
+  symtable_token_t *output_token = &output->tokens[output->token_cnt];
+
+  /// compute extkw key -> possible clash with func name
+  char key[128];
+  ext_method_key(key, sizeof key, left_e->subexpr_type, identifier);
+  sym_data_t *sd = find_global(symtable, key);
+  if (sd != NULL && sd->kind == SYM_EXT_METHOD) {
+    check_args(&sd->details.func, param_list, identifier, output);
+
+    // write to output
+    // arguments are already in output -> recursion of expressions
+    val_type_t ext_type = sd->details.func.ret_type;
+
+    output_token->token = dot_id->token;          // member name, e.g. "twice"
+    output_token->identifier_type = EXTKW;
+    output_token->type = ext_type;
+    output_token->impl_int_conversion = false;    // an outer reduction may set it
+    output_token->uminus = false;
+
+    output_increment_cnt_realloc_tokens(output);
+    output->expr_type = ext_type;
+
+    return ext_type;
   }
 
-  tmp = stack_pop(stack); // pop '<'
-  // tmp != '<'
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
+  val_type_t valmem_type;
+  if (valmem_member(identifier)) {
+    if (param_list->braces_cnt == 0) { // in fact a valmem, no braces after
+      output_token->identifier_type = VALMEM;
+      output_token->token = dot_id->token;
+      
+      // set output val_type
+      if (strcmp(identifier, "toString") == 0) {
+        output_token->type = VAL_STRING;
+        valmem_type = VAL_STRING;
+      } else if (strcmp(identifier, "toInt") == 0) {
+        if (left_e->subexpr_type != VAL_DOUBLE) {
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
+        }
+        output_token->type = VAL_INT;
+        valmem_type = VAL_INT;
+      } else if (strcmp(identifier, "floor") == 0) {
+        if (left_e->subexpr_type != VAL_DOUBLE) {
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
+        }
+        output_token->type = VAL_DOUBLE;
+        valmem_type = VAL_DOUBLE;
+      } else { // .length
+        if (left_e->subexpr_type != VAL_STRING) {
+          output_token->identifier_type = EXTKW;
+          output_token->impl_int_conversion = false;
+          output_token->token = dot_id->token;
+          output_token->type = UNKNOWN;
+          output_token->uminus = false;
+
+          output->expr_type = UNKNOWN;
+          output_increment_cnt_realloc_tokens(output);
+
+          return UNKNOWN;
+        }
+
+        output_token->type = VAL_INT;
+        valmem_type = VAL_INT;
+      }
+      output_increment_cnt_realloc_tokens(output);
+      output->expr_type = valmem_type;
+      return valmem_type;
+    }
   }
-  push_e(stack, subexpr_type, operand->subexpr_size + 1); // operand items + '!'
+
+  // neither an extension method nor a built-in member
+  output_token->token = dot_id->token;
+  output_token->identifier_type = EXTKW;
+  output_token->type = UNKNOWN;
+  output_token->impl_int_conversion = false;
+  output_token->uminus = false;
+
+  output->expr_type = UNKNOWN;
+  valmem_type = UNKNOWN;
+
+  output_increment_cnt_realloc_tokens(output);
+  
+  return UNKNOWN;
 }
+
 
 static void parens_pop_and_push_helper(stack_t *stack) {
   grammar_symbol_t *tmp = stack_pop(stack); // pop
@@ -872,27 +1043,6 @@ static void parens_pop_and_push_helper(stack_t *stack) {
     } // we cleared "<()>"
     push_e(stack, VAL_UNIT, 1); // one Unit item
   }
-}
-
-static void extra_dot_id_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size) {
-  grammar_symbol_t *tmp = stack_get_top(stack);
-
-  tmp = stack_pop(stack);
-  // E -> 'E' .id check
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E)) {
-    syntax_error("Expression wrong format");
-  }
-  grammar_symbol_t *receiver = tmp;
-
-  tmp = stack_pop(stack);
-  // tmp != '<'
-  if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
-    syntax_error("Expression wrong format");
-  } // we cleared < E .id >
-
-  // receiver items + member's argument items + the member item
-  // (subexpr_size from run_i_parser already counts the member item)
-  push_e(stack, subexpr_type, receiver->subexpr_size + subexpr_size);
 }
 
 // ---- precedence parser ----
@@ -1358,11 +1508,24 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         add_token_to_output(output, symbol, param_list);
       }
       break;
-    case EXTRA_DOT_ID: // E -> E .id
-      // symbol->token is the member identifier (set in run_precedence_parser)
-      subexpr_type = function_semantic_check(symbol->token.att.string, param_list);
-      extra_dot_id_pop_and_push_helper(stack, subexpr_type, subexpr_size_add);
+    case EXTRA_DOT_ID: { // E -> E .id
+      grammar_symbol_t *dot_id = symbol;
+      grammar_symbol_t *left_e = stack_pop(stack);
+
+      if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+        syntax_error("Expression wrong format");
+      }
+
+      tmp = stack_pop(stack); // '<' E .id
+      if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        syntax_error("Expression wrong format");
+      }
+
+      val_type_t valmem_type = dot_id_reduction_to_output(output, left_e, dot_id, dot_id->token.att.string, param_list);
+
+      push_e(stack, valmem_type, left_e->subexpr_size + subexpr_size_add);
       break;
+    }
     default:
       syntax_error("Expression wrong format");
     }
@@ -1385,21 +1548,34 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         grammar_symbol_t *left_not = tmp;
         grammar_symbol_t *right_e = symbol;
 
-        logical_not_reduction_to_output(output, stack, left_not, right_e);
+        logical_not_reduction_to_output(output, left_not, right_e);
 
         tmp = stack_pop(stack);
         if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
 
-        push_e(stack, symbol->subexpr_type, symbol->subexpr_size + 1);
+        push_e(stack, VAL_BOOLEAN, symbol->subexpr_size + 1);
         break;
       // LOGICAL BINARY
       case TYPE_AND: // E && E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
-        break;
       case TYPE_OR: // E || E
-        pop_all_and_push_e_helper(stack, subexpr_type, symbol);
+        grammar_symbol_t *left_e = stack_pop(stack);
+        grammar_symbol_t *op = tmp;
+        right_e = symbol;  
+
+        logical_binary_reduction_to_output(output, left_e, op, right_e);
+
+        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+          syntax_error("Expression wrong format");
+        }
+
+        tmp = stack_pop(stack);
+        if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
+          syntax_error("Expression wrong format");
+        }
+
+        push_e(stack, VAL_BOOLEAN, left_e->subexpr_size + right_e->subexpr_size + 1);
         break;
 
       // ARITHMETIC LOGICAL
@@ -1409,8 +1585,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       case TYPE_GEQ: // E >= E
       case TYPE_EQ: // E == E
       case TYPE_NEQ: // E != E
-        grammar_symbol_t *left_e = stack_pop(stack);
-        grammar_symbol_t *op = tmp;
+        left_e = stack_pop(stack);
+        op = tmp;
         right_e = symbol;
 
         if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {

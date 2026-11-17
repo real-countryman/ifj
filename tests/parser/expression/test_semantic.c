@@ -38,7 +38,7 @@
  *     (PARAMLISTS), receiver_type (EXTKW), VAL_ANY parameters (print, toStr)
  *
  * Error codes (Specifikace, section 6 / error.h):
- *   3 SEM_ERR_UNDEF  undefined variable, function or method
+ *   3 SEM_ERR_UNDEF  calling a variable (undefined names: see below)
  *   5 SEM_ERR_ARGS   wrong number / type of arguments, wrong number of
  *                    argument lists (PARAMLISTS)
  *   6 SEM_ERR_COMP   type mismatch of operands
@@ -48,13 +48,31 @@
  *   - an Int argument for a Double parameter is widened (Int->Double is the
  *     only implicit conversion and applies wherever Double is expected);
  *     a VAL_ANY parameter takes any type without conversion
- *   - a built-in member on a wrong receiver type ("abc".toInt) is error 6,
- *     a member name that is neither built-in nor an extension is error 3
  *   - calling a variable (x(1)) is error 3: there is no such function
  *   - a function with a parameter list used without one (readInt) and a
  *     parameterless function / method called with one (answer(), x.twice())
  *     are error 5, like a wrong number of argument lists in PARAMLISTS
- *   - member receivers are not converted: Int.floor is error 6
+ *   - member receivers are not converted
+ *
+ * Forward references (spec 2.3, 5.9, 5.10): a failed lookup is NOT an
+ * error here. Functions may be called before their definition, extension
+ * methods are visible regardless of order, and a parameterless function
+ * is called by its bare name. So:
+ *   - an undefined name (with or without argument lists) is a FUNC item of
+ *     type UNKNOWN; its arguments are emitted but not checked/converted
+ *   - an undefined member - also a built-in member name on a receiver type
+ *     without it ("abc".toInt, x.floor on Int) or with an argument list
+ *     (s.length()) - is an EXTKW item of type UNKNOWN
+ *   - the parser reports error 3 at the end for names that stay undefined
+ * UNKNOWN in operators (ASSUMED, permissive):
+ *   - + - * / and unary minus give UNKNOWN; < <= > >= == != && || ! give
+ *     Boolean; no conversion flag is set next to an UNKNOWN operand
+ *   - still error 6: arithmetic / ordering with a Boolean or Unit operand,
+ *     && / || with a known non-Boolean operand
+ *   - a known function / method accepts an UNKNOWN argument (the count and
+ *     the other arguments are still checked)
+ *   - toString of an UNKNOWN receiver is VALMEM String, any other member
+ *     of it is EXTKW UNKNOWN
  *
  * Not covered: ALGEBDT, LISTS, INTERPOLATEDS, LAMBDAS (not implemented).
  * CONTROL needs no new expression syntax: the tests check that expressions
@@ -715,6 +733,279 @@ OK(pl_ext_lists,
    (VAR("x", VAL_INT), I(1), I(10), EXT("between", VAL_BOOLEAN)), VAL_BOOLEAN)
 
 /* ================================================================== */
+/* implicit Int->Double conversion of ARGUMENTS                        */
+/*   The flag goes on the LAST item of every Int argument whose        */
+/*   parameter is Double. An argument may span several postfix items  */
+/*   (1 2 +, y ~twice, s .length), so its position cannot be computed */
+/*   as "one item per argument".                                       */
+/* ================================================================== */
+
+/* --- base: term arguments ----------------------------------------- */
+
+/* f(1, 2) with f(Double, Double)  ->  1^D 2^D f() */
+OK(conv_arg_both_converted, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, N(2), RP),
+   (cv(I(1)), cv(I(2)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1, 2) with f(Double, Int)  ->  1^D 2 f() */
+OK(conv_arg_first_only, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_INT),
+   (ID("f"), LP, N(1), COMMA, N(2), RP),
+   (cv(I(1)), I(2), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(1, "a", 2) with f(Double, String, Double)  ->  1^D "a" 2^D f() */
+OK(conv_arg_around_string,
+   F("f", VAL_UNIT, 3, VAL_DOUBLE, VAL_STRING, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, S("a"), COMMA, N(2), RP),
+   (cv(I(1)), ST("a"), cv(I(2)), CALL("f", VAL_UNIT)), VAL_UNIT)
+/* a Double argument for a Double parameter is not touched: f(2.5) */
+OK(conv_arg_double_untouched, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, D(2.5), RP), (DB(2.5), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(d, x) with f(Double, Double), d: Double, x: Int  ->  d x^D f() */
+OK(conv_arg_vars_mixed,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("d", VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("f"), LP, ID("d"), COMMA, ID("x"), RP),
+   (VAR("d", VAL_DOUBLE), cv(VAR("x", VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f((1))  ->  1^D f()   (parentheses produce no item) */
+OK(conv_arg_parenthesized, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, LP, N(1), RP, RP), (cv(I(1)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* the converted call result keeps its own flag: f(1) + 2.5 with
+ * f(Double): Int  ->  1^D f()^D 2.5 + */
+OK(conv_arg_and_result, F("f", VAL_INT, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(1), RP, ADD, D(2.5)),
+   (cv(I(1)), cv(CALL("f", VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* the call item itself is never flagged by its own argument: f(1) + 1 with
+ * f(Double): Int  ->  1^D f() 1 + */
+OK(conv_arg_call_not_flagged, F("f", VAL_INT, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(1), RP, ADD, N(1)),
+   (cv(I(1)), CALL("f", VAL_INT), I(1), OP(PLUS, VAL_INT)), VAL_INT)
+
+/* --- FUNEXP: expression arguments (several items each) ------------ */
+
+/* f(1 + 2, 3) with f(Double, Int)  ->  1 2 +^D 3 f() */
+OK(conv_arg_expr_first, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_INT),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, N(3), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), I(3), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1 + 2, 3) with f(Int, Double)  ->  1 2 + 3^D f() */
+OK(conv_arg_term_after_expr, F("f", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, N(3), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), cv(I(3)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1, 2 + 3) with f(Int, Double)  ->  1 2 3 +^D f() */
+OK(conv_arg_expr_second, F("f", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE),
+   (ID("f"), LP, N(1), COMMA, N(2), ADD, N(3), RP),
+   (I(1), I(2), I(3), cv(OP(PLUS, VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(1 + 2, x * 3) with f(Double, Double)  ->  1 2 +^D x 3 *^D f() */
+OK(conv_arg_expr_both,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("f"), LP, N(1), ADD, N(2), COMMA, ID("x"), MUL, N(3), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), VAR("x", VAL_INT), I(3),
+    cv(OP(MUL, VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* integer division first, then the conversion: f(5 / 2)  ->  5 2 /^D f() */
+OK(conv_arg_after_int_div, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, N(5), DIV, N(2), RP),
+   (I(5), I(2), cv(OP(DIV, VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(-x)  ->  x -u^D f() */
+OK(conv_arg_uminus, (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("f"), LP, NEG, ID("x"), RP),
+   (VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(g(1)) with g(Double): Int, f(Double)  ->  1^D g()^D f() */
+OK(conv_arg_nested_both,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), F("g", VAL_INT, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, RP),
+   (cv(I(1)), cv(CALL("g", VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* f(g(1), 2) with g(Int): Int, f(Double, Double)  ->  1 g()^D 2^D f() */
+OK(conv_arg_call_then_term,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+    F("g", VAL_INT, 1, VAL_INT)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, COMMA, N(2), RP),
+   (I(1), cv(CALL("g", VAL_INT)), cv(I(2)), CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(g(1) + 2) with g(Int): Int  ->  1 g() 2 +^D f() */
+OK(conv_arg_call_in_expr,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), F("g", VAL_INT, 1, VAL_INT)),
+   (ID("f"), LP, ID("g"), LP, N(1), RP, ADD, N(2), RP),
+   (I(1), CALL("g", VAL_INT), I(2), cv(OP(PLUS, VAL_INT)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* a call as an operand of a Double sum: 0.5 + f(1)
+ *   with f(Double): Double  ->  0.5 1^D f() + */
+OK(conv_arg_call_right_operand, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (D(0.5), ADD, ID("f"), LP, N(1), RP),
+   (DB(0.5), cv(I(1)), CALL("f", VAL_DOUBLE), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- VALMEM FUNEXP: member result as an argument ------------------ */
+
+/* f(s.length)  ->  s .length^D f() */
+OK(conv_arg_member,
+   (F("f", VAL_DOUBLE, 1, VAL_DOUBLE), V("s", VAL_STRING)),
+   (ID("f"), LP, ID("s"), DOT, ID("length"), RP),
+   (VAR("s", VAL_STRING), cv(MEMBER("length", VAL_INT)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(d.toInt, 1) with f(Double, Double)  ->  d .toInt^D 1^D f() */
+OK(conv_arg_member_then_term,
+   (F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE), V("d", VAL_DOUBLE)),
+   (ID("f"), LP, ID("d"), DOT, ID("toInt"), COMMA, N(1), RP),
+   (VAR("d", VAL_DOUBLE), cv(MEMBER("toInt", VAL_INT)), cv(I(1)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- EXTKW: arguments of extension methods ------------------------ */
+
+/* x.scale(y)  ->  x y^D ~scale */
+OK(conv_ext_arg_var, EXT_INT, (ID("x"), DOT, ID("scale"), LP, ID("y"), RP),
+   (VAR("x", VAL_INT), cv(VAR("y", VAL_INT)), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(d)  ->  x d ~scale   (Double argument: nothing to convert) */
+OK(conv_ext_arg_double, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("d"), RP),
+   (VAR("x", VAL_INT), VAR("d", VAL_DOUBLE), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(y.twice)  ->  x y ~twice^D ~scale   (two-item argument) */
+OK(conv_ext_arg_ext, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), DOT, ID("twice"), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), cv(EXT("twice", VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.plus(1).scale(2)  ->  x 1 ~plus 2^D ~scale */
+OK(conv_ext_arg_in_chain, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, N(1), RP, DOT, ID("scale"), LP, N(2), RP),
+   (VAR("x", VAL_INT), I(1), EXT("plus", VAL_INT), cv(I(2)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(2) + 1  ->  x 2^D ~scale 1^D + */
+OK(conv_ext_arg_then_arith, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, N(2), RP, ADD, N(1)),
+   (VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE), cv(I(1)),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* 1 + x.scale(2)  ->  1^D x 2^D ~scale + */
+OK(conv_ext_arg_right_operand, EXT_INT,
+   (N(1), ADD, ID("x"), DOT, ID("scale"), LP, N(2), RP),
+   (cv(I(1)), VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* two parameters, only the Double one converted:
+ *   extension (value: Int) def mixd(a: Int, b: Double): Double
+ *   x.mixd(1, 2)  ->  x 1 2^D ~mixd */
+OK(conv_ext_second_arg,
+   (X(VAL_INT, "mixd", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("mixd"), LP, N(1), COMMA, N(2), RP),
+   (VAR("x", VAL_INT), I(1), cv(I(2)), EXT("mixd", VAL_DOUBLE)), VAL_DOUBLE)
+/* both parameters Double: x.both(1, 2)  ->  x 1^D 2^D ~both */
+OK(conv_ext_both_args,
+   (X(VAL_INT, "both", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("both"), LP, N(1), COMMA, N(2), RP),
+   (VAR("x", VAL_INT), cv(I(1)), cv(I(2)), EXT("both", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* Double receiver, Int argument: d.dscale(2)  ->  d 2^D ~dscale */
+OK(conv_ext_double_receiver,
+   (X(VAL_DOUBLE, "dscale", VAL_DOUBLE, 1, VAL_DOUBLE), V("d", VAL_DOUBLE)),
+   (ID("d"), DOT, ID("dscale"), LP, N(2), RP),
+   (VAR("d", VAL_DOUBLE), cv(I(2)), EXT("dscale", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* --- EXTKW FUNEXP ------------------------------------------------- */
+
+/* x.scale(y * 2)  ->  x y 2 *^D ~scale */
+OK(conv_ext_expr_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), MUL, N(2), RP),
+   (VAR("x", VAL_INT), VAR("y", VAL_INT), I(2), cv(OP(MUL, VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(y + 0.5)  ->  x y^D 0.5 + ~scale   (the argument is Double) */
+OK(conv_ext_double_expr_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("y"), ADD, D(0.5), RP),
+   (VAR("x", VAL_INT), cv(VAR("y", VAL_INT)), DB(0.5), OP(PLUS, VAL_DOUBLE),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.scale(readInt())  ->  x readInt()^D ~scale */
+OK(conv_ext_call_arg, (BUILTINS, EXT_INT),
+   (ID("x"), DOT, ID("scale"), LP, ID("readInt"), LP, RP, RP),
+   (VAR("x", VAL_INT), cv(CALL("readInt", VAL_INT)),
+    EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.mixd(1 + 2, 3 + 4)  ->  x 1 2 + 3 4 +^D ~mixd */
+OK(conv_ext_expr_args_second,
+   (X(VAL_INT, "mixd", VAL_DOUBLE, 2, VAL_INT, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("mixd"), LP, N(1), ADD, N(2), COMMA, N(3), ADD, N(4),
+    RP),
+   (VAR("x", VAL_INT), I(1), I(2), OP(PLUS, VAL_INT), I(3), I(4),
+    cv(OP(PLUS, VAL_INT)), EXT("mixd", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* f(x.scale(2)) with f(Double)  ->  x 2^D ~scale f() */
+OK(conv_ext_inside_call_arg, (EXT_INT, F("f", VAL_DOUBLE, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("x"), DOT, ID("scale"), LP, N(2), RP, RP),
+   (VAR("x", VAL_INT), cv(I(2)), EXT("scale", VAL_DOUBLE),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- PARAMLISTS --------------------------------------------------- */
+
+/* def g(a: Int)(b: Double): Double;  g(1)(2)  ->  1 2^D g() */
+OK(conv_pl_second_list, FL("g", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+   (ID("g"), LP, N(1), RP, LP, N(2), RP),
+   (I(1), cv(I(2)), CALL("g", VAL_DOUBLE)), VAL_DOUBLE)
+/* def h(a: Double, b: Int)(c: Double): Double;  h(1, 2)(3)
+ *   ->  1^D 2 3^D h() */
+OK(conv_pl_two_args_then_one,
+   FL("h", VAL_DOUBLE, 2, 2, 1, VAL_DOUBLE, VAL_INT, VAL_DOUBLE),
+   (ID("h"), LP, N(1), COMMA, N(2), RP, LP, N(3), RP),
+   (cv(I(1)), I(2), cv(I(3)), CALL("h", VAL_DOUBLE)), VAL_DOUBLE)
+/* def e()(v: Double): Double;  e()(x)  ->  x^D e() */
+OK(conv_pl_after_empty_list,
+   (FL("e", VAL_DOUBLE, 2, 0, 1, VAL_DOUBLE), V("x", VAL_INT)),
+   (ID("e"), LP, RP, LP, ID("x"), RP),
+   (cv(VAR("x", VAL_INT)), CALL("e", VAL_DOUBLE)), VAL_DOUBLE)
+/* a parameterless function as a Double argument: f(answer)
+ *   ->  answer()^D f() */
+OK(conv_pl_parameterless_arg,
+   (PL_SYMS, F("f", VAL_DOUBLE, 1, VAL_DOUBLE)),
+   (ID("f"), LP, ID("answer"), RP),
+   (cv(CALL("answer", VAL_INT)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* --- PARAMLISTS FUNEXP -------------------------------------------- */
+
+/* mix(1 + 2)(x)  ->  1 2 +^D x mix() */
+OK(conv_pl_expr_arg, PL_SYMS,
+   (ID("mix"), LP, N(1), ADD, N(2), RP, LP, ID("x"), RP),
+   (I(1), I(2), cv(OP(PLUS, VAL_INT)), VAR("x", VAL_INT),
+    CALL("mix", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* g(1 + 2)(3 * 4) with g(Int)(Double)  ->  1 2 + 3 4 *^D g() */
+OK(conv_pl_expr_second_list,
+   FL("g", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+   (ID("g"), LP, N(1), ADD, N(2), RP, LP, N(3), MUL, N(4), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), I(3), I(4), cv(OP(MUL, VAL_INT)),
+    CALL("g", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- PARAMLISTS EXTKW --------------------------------------------- */
+
+/* extension (value: Int) def within(lo: Double)(hi: Double): Boolean
+ *   x.within(1)(2)  ->  x 1^D 2^D ~within */
+OK(conv_pl_ext_lists,
+   (XL(VAL_INT, "within", VAL_BOOLEAN, 2, 1, 1, VAL_DOUBLE, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("within"), LP, N(1), RP, LP, N(2), RP),
+   (VAR("x", VAL_INT), cv(I(1)), cv(I(2)), EXT("within", VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* extension (value: Int) def span(lo: Int)(hi: Double): Double
+ *   x.span(1)(2)  ->  x 1 2^D ~span */
+OK(conv_pl_ext_second_list,
+   (XL(VAL_INT, "span", VAL_DOUBLE, 2, 1, 1, VAL_INT, VAL_DOUBLE),
+    V("x", VAL_INT)),
+   (ID("x"), DOT, ID("span"), LP, N(1), RP, LP, N(2), RP),
+   (VAR("x", VAL_INT), I(1), cv(I(2)), EXT("span", VAL_DOUBLE)), VAL_DOUBLE)
+
+/* ================================================================== */
 /* where an expression ends; the type goes to the caller              */
 /* ================================================================== */
 
@@ -753,30 +1044,273 @@ START_TEST(end_range_word_not_looked_up) {
 END_TEST
 
 /* ================================================================== */
-/* errors: 3 undefined                                                 */
+/* forward references: a failed symtable lookup is NOT an error        */
+/*                                                                     */
+/* Spec 2.3: a function may be called before its definition.           */
+/* Spec 5.9: an extension method is visible regardless of the order.   */
+/* Spec 5.10: a parameterless function is called by its bare name, so  */
+/*   a bare undefined name may be such a forward call.                 */
+/* -> the item is emitted with type UNKNOWN (FUNC for a name, EXTKW for */
+/*    a member); the parser reports error 3 at the end if nothing of   */
+/*    that name was defined.                                           */
 /* ================================================================== */
 
-ERR(undef_var, NOSYMS, (ID("x")))
-ERR(undef_var_in_expr, V("y", VAL_INT), (ID("y"), ADD, ID("x")))
-ERR(undef_var_in_parens, NOSYMS, (LP, N(1), ADD, ID("x"), RP))
-ERR(undef_func, NOSYMS, (ID("foo"), LP, RP))
-ERR(undef_func_in_arg, F("f", VAL_INT, 1, VAL_INT),
-    (ID("f"), LP, ID("nope"), RP))
-/* ASSUMED: calling a variable */
+/* bare undefined name: assumed a parameterless function defined later */
+OK(undef_var, NOSYMS, (ID("x")), (CALL("x", UNKNOWN)), UNKNOWN)
+/* y + x  ->  y x() +   (UNKNOWN operand: UNKNOWN result, no conversion) */
+OK(undef_var_in_expr, V("y", VAL_INT), (ID("y"), ADD, ID("x")),
+   (VAR("y", VAL_INT), CALL("x", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+OK(undef_var_in_parens, NOSYMS, (LP, N(1), ADD, ID("x"), RP),
+   (I(1), CALL("x", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+OK(undef_func, NOSYMS, (ID("foo"), LP, RP), (CALL("foo", UNKNOWN)), UNKNOWN)
+/* a known function accepts an UNKNOWN argument: f(nope) with f(Int) */
+OK(undef_func_in_arg, F("f", VAL_INT, 1, VAL_INT),
+   (ID("f"), LP, ID("nope"), RP),
+   (CALL("nope", UNKNOWN), CALL("f", VAL_INT)), VAL_INT)
+/* ASSUMED: calling a VARIABLE is still error 3 - the name is found, and it
+ * is not a function */
 ERR(undef_call_of_var, V("x", VAL_INT), (ID("x"), LP, N(1), RP))
 /* FUNEXP */
-ERR(undef_func_in_expr, NOSYMS, (N(1), ADD, ID("foo"), LP, RP))
-/* VALMEM (ASSUMED): neither a built-in member nor an extension method */
-ERR(undef_member, V("s", VAL_STRING), (ID("s"), DOT, ID("size")))
+OK(undef_func_in_expr, NOSYMS, (N(1), ADD, ID("foo"), LP, RP),
+   (I(1), CALL("foo", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* VALMEM: not a built-in member -> a forward extension method */
+OK(undef_member, V("s", VAL_STRING), (ID("s"), DOT, ID("size")),
+   (VAR("s", VAL_STRING), EXT("size", UNKNOWN)), UNKNOWN)
 /* EXTKW */
-ERR(undef_ext_method, EXT_INT, (ID("x"), DOT, ID("nope")))
-ERR(undef_ext_with_args, EXT_INT, (ID("x"), DOT, ID("nope"), LP, N(1), RP))
-/* the method exists only for String, not for Int */
-ERR(undef_ext_wrong_receiver,
-    (X0(VAL_STRING, "shout", VAL_STRING), V("x", VAL_INT)),
-    (ID("x"), DOT, ID("shout")))
-/* extension methods are called only with the member syntax */
-ERR(undef_ext_called_as_function, EXT_INT, (ID("twice"), LP, ID("x"), RP))
+OK(undef_ext_method, EXT_INT, (ID("x"), DOT, ID("nope")),
+   (VAR("x", VAL_INT), EXT("nope", UNKNOWN)), UNKNOWN)
+OK(undef_ext_with_args, EXT_INT, (ID("x"), DOT, ID("nope"), LP, N(1), RP),
+   (VAR("x", VAL_INT), I(1), EXT("nope", UNKNOWN)), UNKNOWN)
+/* the method is known only for String; Int.shout may still come later */
+OK(undef_ext_wrong_receiver,
+   (X0(VAL_STRING, "shout", VAL_STRING), V("x", VAL_INT)),
+   (ID("x"), DOT, ID("shout")), (VAR("x", VAL_INT), EXT("shout", UNKNOWN)),
+   UNKNOWN)
+/* an extension method is not a function: twice(x) is a forward call of a
+ * FUNCTION named twice (the parser reports 3 if none is defined) */
+OK(undef_ext_called_as_function, EXT_INT, (ID("twice"), LP, ID("x"), RP),
+   (VAR("x", VAL_INT), CALL("twice", UNKNOWN)), UNKNOWN)
+
+/* --- forward calls: arguments ------------------------------------- */
+
+/* arguments of a forward call are emitted, but not checked or converted:
+ * foo(1, x, 2.5)  ->  1 x 2.5 foo() */
+OK(fwd_call_args_unconverted, V("x", VAL_INT),
+   (ID("foo"), LP, N(1), COMMA, ID("x"), COMMA, D(2.5), RP),
+   (I(1), VAR("x", VAL_INT), DB(2.5), CALL("foo", UNKNOWN)), UNKNOWN)
+/* FUNEXP: foo(1 + 2)  ->  1 2 + foo() */
+OK(fwd_call_expr_arg, NOSYMS, (ID("foo"), LP, N(1), ADD, N(2), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), CALL("foo", UNKNOWN)), UNKNOWN)
+/* PARAMLISTS: foo(1)(2)  ->  1 2 foo() */
+OK(fwd_call_two_lists, NOSYMS, (ID("foo"), LP, N(1), RP, LP, N(2), RP),
+   (I(1), I(2), CALL("foo", UNKNOWN)), UNKNOWN)
+/* a forward call as an argument of another forward call */
+OK(fwd_call_nested, NOSYMS, (ID("foo"), LP, ID("bar"), LP, RP, RP),
+   (CALL("bar", UNKNOWN), CALL("foo", UNKNOWN)), UNKNOWN)
+/* an UNKNOWN argument is not converted, the others still are:
+ * f(foo(), 1) with f(Double, Double)  ->  foo() 1^D f() */
+OK(fwd_known_func_mixed_args, F("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE),
+   (ID("f"), LP, ID("foo"), LP, RP, COMMA, N(1), RP),
+   (CALL("foo", UNKNOWN), cv(I(1)), CALL("f", VAL_DOUBLE)), VAL_DOUBLE)
+/* EXTKW: forward method arguments are not converted: x.nope(1, 2.5) */
+OK(fwd_ext_args_unconverted, V("x", VAL_INT),
+   (ID("x"), DOT, ID("nope"), LP, N(1), COMMA, D(2.5), RP),
+   (VAR("x", VAL_INT), I(1), DB(2.5), EXT("nope", UNKNOWN)), UNKNOWN)
+/* a known extension method accepts an UNKNOWN argument:
+ * x.scale(foo())  ->  x foo() ~scale */
+OK(fwd_known_ext_unknown_arg, EXT_INT,
+   (ID("x"), DOT, ID("scale"), LP, ID("foo"), LP, RP, RP),
+   (VAR("x", VAL_INT), CALL("foo", UNKNOWN), EXT("scale", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- UNKNOWN in operators (permissive) ----------------------------- */
+/*   + - * / and unary minus -> UNKNOWN; comparisons, && || ! -> Boolean; */
+/*   no conversion flag next to an UNKNOWN operand                        */
+
+/* foo() + 1.5  ->  foo() 1.5 +   (no ^D anywhere) */
+OK(fwd_plus_double, NOSYMS, (ID("foo"), LP, RP, ADD, D(1.5)),
+   (CALL("foo", UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* x * foo() with x: Int  ->  x foo() *   (x not converted) */
+OK(fwd_int_times_unknown, V("x", VAL_INT), (ID("x"), MUL, ID("foo"), LP, RP),
+   (VAR("x", VAL_INT), CALL("foo", UNKNOWN), OP(MUL, UNKNOWN)), UNKNOWN)
+/* String + UNKNOWN may be a concatenation */
+OK(fwd_string_plus_unknown, NOSYMS, (S("a"), ADD, ID("foo"), LP, RP),
+   (ST("a"), CALL("foo", UNKNOWN), OP(PLUS, UNKNOWN)), UNKNOWN)
+/* UNKNOWN spreads: foo() * 2 + 1.5  ->  foo() 2 * 1.5 + */
+OK(fwd_spreads, NOSYMS, (ID("foo"), LP, RP, MUL, N(2), ADD, D(1.5)),
+   (CALL("foo", UNKNOWN), I(2), OP(MUL, UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)),
+   UNKNOWN)
+/* the known part is still converted: 1 + 2.5 + foo()
+ *   ->  1^D 2.5 + foo() + */
+OK(fwd_known_part_converted, NOSYMS,
+   (N(1), ADD, D(2.5), ADD, ID("foo"), LP, RP),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE), CALL("foo", UNKNOWN),
+    OP(PLUS, UNKNOWN)),
+   UNKNOWN)
+/* -foo()  ->  foo() -u */
+OK(fwd_uminus, NOSYMS, (NEG, ID("foo"), LP, RP),
+   (CALL("foo", UNKNOWN), UMINUS_(UNKNOWN)), UNKNOWN)
+/* foo() < 1  ->  Boolean, no conversion */
+OK(fwd_lt, NOSYMS, (ID("foo"), LP, RP, LT, N(1)),
+   (CALL("foo", UNKNOWN), I(1), OP(LT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* (foo() + 1) < 2.5  ->  foo() 1 + 2.5 <   (left UNKNOWN: no ^D) */
+OK(fwd_sum_lt_double, NOSYMS,
+   (LP, ID("foo"), LP, RP, ADD, N(1), RP, LT, D(2.5)),
+   (CALL("foo", UNKNOWN), I(1), OP(PLUS, UNKNOWN), DB(2.5),
+    OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() == ()  ->  Boolean */
+OK(fwd_eq_unit, NOSYMS, (ID("foo"), LP, RP, EQ, LP, RP),
+   (CALL("foo", UNKNOWN), E_UNIT, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* member result of an UNKNOWN in a comparison: x.nope != 1 */
+OK(fwd_ext_ne, V("x", VAL_INT), (ID("x"), DOT, ID("nope"), NE, N(1)),
+   (VAR("x", VAL_INT), EXT("nope", UNKNOWN), I(1), OP(NEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+
+/* --- UNKNOWN in Boolean operators (BOOLTHEN) ----------------------- */
+
+OK(fwd_eq_true, NOSYMS, (ID("foo"), LP, RP, EQ, TRUE_),
+   (CALL("foo", UNKNOWN), E_TRUE, OP(EQ, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* !foo()  ->  Boolean */
+OK(fwd_not, NOSYMS, (NOT, ID("foo"), LP, RP),
+   (CALL("foo", UNKNOWN), OP(NOT, VAL_BOOLEAN)), VAL_BOOLEAN)
+/* foo() && b */
+OK(fwd_and, V("b", VAL_BOOLEAN), (ID("foo"), LP, RP, AND, ID("b")),
+   (CALL("foo", UNKNOWN), VAR("b", VAL_BOOLEAN), OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() || bar   (bare forward name on the right) */
+OK(fwd_or_two_unknown, NOSYMS, (ID("foo"), LP, RP, OR, ID("bar")),
+   (CALL("foo", UNKNOWN), CALL("bar", UNKNOWN), OP(OR, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+
+/* --- UNKNOWN as a member receiver --------------------------------- */
+
+/* ASSUMED: toString works on any value -> VALMEM String */
+OK(fwd_receiver_tostring, NOSYMS, (ID("foo"), LP, RP, DOT, ID("toString")),
+   (CALL("foo", UNKNOWN), MEMBER("toString", VAL_STRING)), VAL_STRING)
+/* any other member of an UNKNOWN receiver cannot be resolved yet */
+OK(fwd_receiver_ext, NOSYMS, (ID("foo"), LP, RP, DOT, ID("twice")),
+   (CALL("foo", UNKNOWN), EXT("twice", UNKNOWN)), UNKNOWN)
+
+/* --- still errors -------------------------------------------------- */
+
+/* 5: the argument count of a KNOWN function is checked */
+ERR(fwd_err_known_func_count, F("f", VAL_INT, 1, VAL_INT),
+    (ID("f"), LP, ID("foo"), LP, RP, COMMA, N(1), RP))
+/* 5: the other arguments of a known function are still type-checked */
+ERR(fwd_err_known_func_other_arg, F("f", VAL_INT, 2, VAL_INT, VAL_INT),
+    (ID("f"), LP, ID("foo"), LP, RP, COMMA, S("a"), RP))
+/* 6: no type can make arithmetic with a Unit operand valid */
+ERR(fwd_err_plus_unit, NOSYMS, (ID("foo"), LP, RP, SUB, LP, RP))
+/* 6: Unit is not ordered */
+ERR(fwd_err_unit_le, NOSYMS, (LP, RP, LE, ID("foo"), LP, RP))
+/* 6: the known operand of && must be Boolean */
+ERR(fwd_err_and_int, NOSYMS, (ID("foo"), LP, RP, AND, N(1)))
+ERR(fwd_err_string_or, NOSYMS, (S("a"), OR, ID("foo"), LP, RP))
+/* BOOLTHEN 6: arithmetic / ordering with a Boolean operand */
+ERR(fwd_err_plus_bool, NOSYMS, (ID("foo"), LP, RP, ADD, TRUE_))
+ERR(fwd_err_bool_mul, NOSYMS, (TRUE_, MUL, ID("foo"), LP, RP))
+ERR(fwd_err_lt_bool, NOSYMS, (ID("foo"), LP, RP, LT, TRUE_))
+
+/* --- review additions ---------------------------------------------- */
+
+/* Strings are ordered (spec 3: lexicographic), so foo() may be a String:
+ * s < foo()  ->  Boolean */
+OK(fwd_string_lt_unknown, V("s", VAL_STRING), (ID("s"), LT, ID("foo"), LP, RP),
+   (VAR("s", VAL_STRING), CALL("foo", UNKNOWN), OP(LT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+OK(fwd_unknown_ge_string, V("s", VAL_STRING), (ID("foo"), LP, RP, GE, ID("s")),
+   (CALL("foo", UNKNOWN), VAR("s", VAL_STRING), OP(GEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* foo() == s  ->  Boolean */
+OK(fwd_unknown_eq_string, V("s", VAL_STRING), (ID("foo"), LP, RP, EQ, ID("s")),
+   (CALL("foo", UNKNOWN), VAR("s", VAL_STRING), OP(EQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* a built-in member name on an UNKNOWN receiver: foo().length */
+OK(fwd_receiver_length, NOSYMS, (ID("foo"), LP, RP, DOT, ID("length")),
+   (CALL("foo", UNKNOWN), EXT("length", UNKNOWN)), UNKNOWN)
+/* foo().toString.length  ->  the toString result is known again */
+OK(fwd_receiver_tostring_length, NOSYMS,
+   (ID("foo"), LP, RP, DOT, ID("toString"), DOT, ID("length")),
+   (CALL("foo", UNKNOWN), MEMBER("toString", VAL_STRING),
+    MEMBER("length", VAL_INT)),
+   VAL_INT)
+/* !foo() && foo()  ->  Boolean */
+OK(fwd_not_and_unknown, NOSYMS,
+   (NOT, ID("foo"), LP, RP, AND, ID("bar"), LP, RP),
+   (CALL("foo", UNKNOWN), OP(NOT, VAL_BOOLEAN), CALL("bar", UNKNOWN),
+    OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* 6: !foo() is a Boolean whatever foo returns -> no arithmetic with it */
+ERR(fwd_err_not_unknown_plus, NOSYMS, (NOT, ID("foo"), LP, RP, ADD, N(1)))
+ERR(fwd_err_not_unknown_lt, NOSYMS, (NOT, ID("foo"), LP, RP, LT, N(1)))
+/* 6: a comparison result is Boolean even with UNKNOWN operands */
+ERR(fwd_err_lt_result_plus, NOSYMS,
+    (LP, ID("foo"), LP, RP, LT, N(1), RP, ADD, N(1)))
+/* 6: no type of foo() makes String - / * valid */
+ERR(fwd_err_string_mul, V("s", VAL_STRING), (ID("s"), MUL, ID("foo"), LP, RP))
+ERR(fwd_err_unknown_sub_string, V("s", VAL_STRING),
+    (ID("foo"), LP, RP, SUB, ID("s")))
+
+/* --- spec review ---------------------------------------------------- */
+
+/* spec 1.1: to / until / by are NOT keywords (the keyword list is def do
+ * Double else if import Int return String then Unit val var while + the
+ * extension ones). Outside a for header they are ordinary identifiers.
+ * NOTE: expression.c ends every expression at them (TODO at
+ * remap_next_token), so these need the caller to say whether the
+ * expression is a range bound - see the end_range_* tests for the other
+ * side of the same rule. */
+OK(spec_id_named_by, (V("x", VAL_INT), V("by", VAL_INT)),
+   (ID("x"), ADD, ID("by")),
+   (VAR("x", VAL_INT), VAR("by", VAL_INT), OP(PLUS, VAL_INT)), VAL_INT)
+OK(spec_id_named_to, V("to", VAL_INT), (ID("to")), (VAR("to", VAL_INT)),
+   VAL_INT)
+OK(spec_id_named_until_arg, (F("f", VAL_INT, 1, VAL_INT), V("until", VAL_INT)),
+   (ID("f"), LP, ID("until"), RP),
+   (VAR("until", VAL_INT), CALL("f", VAL_INT)), VAL_INT)
+
+/* spec 3: "<, <=, >, >=" and "==, !=" are each without associativity ->
+ * two operators of the same group in a row are a syntax error */
+ERR(spec_syntax_ne_eq_chain, NOSYMS, (N(1), NE, N(2), EQ, N(3)))
+ERR(spec_syntax_eq_ne_chain, NOSYMS, (N(1), EQ, N(2), NE, N(3)))
+ERR(spec_syntax_ge_le_chain, NOSYMS, (N(1), GE, N(2), LE, N(3)))
+
+/* spec 5.4: toString works on "libovolná hodnota" - Boolean and Unit too */
+OK(spec_member_tostring_bool, NOSYMS, (TRUE_, DOT, ID("toString")),
+   (E_TRUE, MEMBER("toString", VAL_STRING)), VAL_STRING)
+OK(spec_member_tostring_unit, NOSYMS, (LP, RP, DOT, ID("toString")),
+   (E_UNIT, MEMBER("toString", VAL_STRING)), VAL_STRING)
+/* spec 5.4 chaining on a literal: 2.5.floor.toInt */
+OK(spec_member_chain_literal, NOSYMS,
+   (D(2.5), DOT, ID("floor"), DOT, ID("toInt")),
+   (DB(2.5), MEMBER("floor", VAL_DOUBLE), MEMBER("toInt", VAL_INT)), VAL_INT)
+
+/* spec 6: a type error INSIDE an argument expression is a type error (6),
+ * not an argument error (5) - the argument has no type at all */
+ERR(spec_err_arg_expr_type, F("f", VAL_STRING, 1, VAL_STRING),
+    (ID("f"), LP, N(1), ADD, S("a"), RP))
+/* ... also when the called function is not known yet */
+ERR(spec_err_fwd_arg_expr_type, NOSYMS,
+    (ID("foo"), LP, N(1), ADD, S("a"), RP))
+/* ... and in an extension method argument */
+ERR(spec_err_ext_arg_expr_type, EXT_INT,
+    (ID("x"), DOT, ID("plus"), LP, TRUE_, ADD, N(1), RP))
+
+/* spec 3: unary minus keeps the type, so its result is the left operand
+ * that gets converted: -x + 2.5  ->  x -u^D 2.5 + */
+OK(spec_conv_uminus_var, V("x", VAL_INT), (NEG, ID("x"), ADD, D(2.5)),
+   (VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), DB(2.5), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* ... and as the right operand: 2.5 * -x  ->  2.5 x -u^D * */
+OK(spec_conv_uminus_right, V("x", VAL_INT), (D(2.5), MUL, NEG, ID("x")),
+   (DB(2.5), VAR("x", VAL_INT), cv(UMINUS_(VAL_INT)), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* spec 5.10: a parameterless function is a term even without FUNEXP and
+ * gets converted like a variable: answer / 2.0  ->  answer^D 2.0 / */
+OK(spec_conv_parameterless_func, F0("answer", VAL_INT),
+   (ID("answer"), DIV, D(2.0)),
+   (cv(CALL("answer", VAL_INT)), DB(2.0), OP(DIV, VAL_DOUBLE)), VAL_DOUBLE)
 
 /* ================================================================== */
 /* errors: 5 arguments                                                 */
@@ -904,15 +1438,25 @@ ERR(type_eq_bool_int, NOSYMS, (TRUE_, EQ, N(1)))
 ERR(type_eq_bool_unit, NOSYMS, (TRUE_, EQ, LP, RP))
 /* ! binds tighter than <: !b < 1 is (!b) < 1 */
 ERR(type_not_precedence, V("b", VAL_BOOLEAN), (NOT, ID("b"), LT, N(1)))
-/* VALMEM (ASSUMED code 6): member on a wrong receiver type */
-ERR(type_member_length_int, V("x", VAL_INT), (ID("x"), DOT, ID("length")))
-ERR(type_member_toint_string, NOSYMS, (S("a"), DOT, ID("toInt")))
-ERR(type_member_floor_int, V("x", VAL_INT), (ID("x"), DOT, ID("floor")))
-ERR(type_member_floor_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("floor")))
-ERR(type_member_length_unit, NOSYMS, (LP, RP, DOT, ID("length")))
-/* d.toInt.floor: Int has no floor */
-ERR(type_member_chain_wrong, V("d", VAL_DOUBLE),
-    (ID("d"), DOT, ID("toInt"), DOT, ID("floor")))
+/* VALMEM + EXTKW: a built-in member name on a receiver type that does not
+ * have that member is not an error - an extension method of that name may
+ * be defined later (spec 5.9) -> EXTKW item, type UNKNOWN; the parser
+ * reports 3 at the end if none is defined */
+OK(type_member_length_int, V("x", VAL_INT), (ID("x"), DOT, ID("length")),
+   (VAR("x", VAL_INT), EXT("length", UNKNOWN)), UNKNOWN)
+OK(type_member_toint_string, NOSYMS, (S("a"), DOT, ID("toInt")),
+   (ST("a"), EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(type_member_floor_int, V("x", VAL_INT), (ID("x"), DOT, ID("floor")),
+   (VAR("x", VAL_INT), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(type_member_floor_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("floor")),
+   (VAR("b", VAL_BOOLEAN), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(type_member_length_unit, NOSYMS, (LP, RP, DOT, ID("length")),
+   (E_UNIT, EXT("length", UNKNOWN)), UNKNOWN)
+/* d.toInt.floor: Int has no built-in floor -> forward Int.floor */
+OK(type_member_chain_wrong, V("d", VAL_DOUBLE),
+   (ID("d"), DOT, ID("toInt"), DOT, ID("floor")),
+   (VAR("d", VAL_DOUBLE), MEMBER("toInt", VAL_INT), EXT("floor", UNKNOWN)),
+   UNKNOWN)
 /* the member result has the wrong type for the operator */
 ERR(type_member_result, V("s", VAL_STRING),
     (ID("s"), DOT, ID("toString"), SUB, N(1)))
@@ -920,6 +1464,400 @@ ERR(type_member_result, V("s", VAL_STRING),
 ERR(type_ext_result, EXT_INT, (ID("x"), DOT, ID("foo"), LP, RP, ADD, N(1)))
 /* PARAMLISTS */
 ERR(type_pl_result, (F0("name", VAL_STRING)), (ID("name"), MUL, N(2)))
+
+/* ================================================================== */
+/* implementation-driven tests (paths of expression.c that the tests   */
+/* above do not reach)                                                 */
+/* ================================================================== */
+
+/* --- OK: Boolean operators ---------------------------------------- */
+
+/* !!b  ->  b ! ! */
+OK(impl_not_not, V("b", VAL_BOOLEAN), (NOT, NOT, ID("b")),
+   (VAR("b", VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* ! binds tighter than ==: !b == false  ->  b ! false == */
+OK(impl_not_then_eq, V("b", VAL_BOOLEAN), (NOT, ID("b"), EQ, FALSE_),
+   (VAR("b", VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN), E_FALSE,
+    OP(EQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* b && !c  ->  b c ! && */
+OK(impl_and_not, (V("b", VAL_BOOLEAN), V("c", VAL_BOOLEAN)),
+   (ID("b"), AND, NOT, ID("c")),
+   (VAR("b", VAL_BOOLEAN), VAR("c", VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN),
+    OP(AND, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* && binds tighter than ||: a || b && c  ->  a b c && || */
+OK(impl_or_and_precedence,
+   (V("a", VAL_BOOLEAN), V("b", VAL_BOOLEAN), V("c", VAL_BOOLEAN)),
+   (ID("a"), OR, ID("b"), AND, ID("c")),
+   (VAR("a", VAL_BOOLEAN), VAR("b", VAL_BOOLEAN), VAR("c", VAL_BOOLEAN),
+    OP(AND, VAL_BOOLEAN), OP(OR, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* f(!b) with f(Boolean): an argument may start with '!' */
+OK(impl_not_as_arg, (F("f", VAL_STRING, 1, VAL_BOOLEAN), V("b", VAL_BOOLEAN)),
+   (ID("f"), LP, NOT, ID("b"), RP),
+   (VAR("b", VAL_BOOLEAN), OP(NOT, VAL_BOOLEAN), CALL("f", VAL_STRING)),
+   VAL_STRING)
+
+/* --- OK: conversion position with multi-item operands ------------- */
+
+/* -s.length + 0.5  ->  s .length -u^D 0.5 +   (member before unary minus) */
+OK(impl_uminus_member_converted, V("s", VAL_STRING),
+   (NEG, ID("s"), DOT, ID("length"), ADD, D(0.5)),
+   (VAR("s", VAL_STRING), MEMBER("length", VAL_INT), cv(UMINUS_(VAL_INT)),
+    DB(0.5), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.twice + d.floor  ->  x ~twice^D d .floor + */
+OK(impl_ext_plus_member, EXT_INT,
+   (ID("x"), DOT, ID("twice"), ADD, ID("d"), DOT, ID("floor")),
+   (VAR("x", VAL_INT), cv(EXT("twice", VAL_INT)), VAR("d", VAL_DOUBLE),
+    MEMBER("floor", VAL_DOUBLE), OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* left operand with arguments, right operand converted inside:
+ * x.plus(1) * (d + 1)  ->  x 1 ~plus^D d 1^D + * */
+OK(impl_ext_args_times_parens, EXT_INT,
+   (ID("x"), DOT, ID("plus"), LP, N(1), RP, MUL, LP, ID("d"), ADD, N(1), RP),
+   (VAR("x", VAL_INT), I(1), cv(EXT("plus", VAL_INT)), VAR("d", VAL_DOUBLE),
+    cv(I(1)), OP(PLUS, VAL_DOUBLE), OP(MUL, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x + -d  ->  x^D d -u + */
+OK(impl_int_plus_neg_double, (V("x", VAL_INT), V("d", VAL_DOUBLE)),
+   (ID("x"), ADD, NEG, ID("d")),
+   (cv(VAR("x", VAL_INT)), VAR("d", VAL_DOUBLE), UMINUS_(VAL_DOUBLE),
+    OP(PLUS, VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* x.twice <= d * 2  ->  x ~twice^D d 2^D * <= */
+OK(impl_compare_multi_item_sides, EXT_INT,
+   (ID("x"), DOT, ID("twice"), LE, ID("d"), MUL, N(2)),
+   (VAR("x", VAL_INT), cv(EXT("twice", VAL_INT)), VAR("d", VAL_DOUBLE),
+    cv(I(2)), OP(MUL, VAL_DOUBLE), OP(LEQ, VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+/* f((1 + 2) * 3) with f(Double): an argument may start with '(' */
+OK(impl_arg_starts_with_paren, F("f", VAL_DOUBLE, 1, VAL_DOUBLE),
+   (ID("f"), LP, LP, N(1), ADD, N(2), RP, MUL, N(3), RP),
+   (I(1), I(2), OP(PLUS, VAL_INT), I(3), cv(OP(MUL, VAL_INT)),
+    CALL("f", VAL_DOUBLE)),
+   VAL_DOUBLE)
+
+/* --- OK: members and extension methods ---------------------------- */
+
+/* d.floor.toString.length  ->  d .floor .toString .length */
+OK(impl_member_chain_three, V("d", VAL_DOUBLE),
+   (ID("d"), DOT, ID("floor"), DOT, ID("toString"), DOT, ID("length")),
+   (VAR("d", VAL_DOUBLE), MEMBER("floor", VAL_DOUBLE),
+    MEMBER("toString", VAL_STRING), MEMBER("length", VAL_INT)),
+   VAL_INT)
+/* ((x)).toString */
+OK(impl_member_of_double_parens, V("x", VAL_INT),
+   (LP, LP, ID("x"), RP, RP, DOT, ID("toString")),
+   (VAR("x", VAL_INT), MEMBER("toString", VAL_STRING)), VAL_STRING)
+/* x.twice.twice */
+OK(impl_ext_chain_parameterless, EXT_INT,
+   (ID("x"), DOT, ID("twice"), DOT, ID("twice")),
+   (VAR("x", VAL_INT), EXT("twice", VAL_INT), EXT("twice", VAL_INT)),
+   VAL_INT)
+/* the receiver type of a subexpression selects the method:
+ * (1 + 2.5).half  ->  1^D 2.5 + ~half   (Double.half) */
+OK(impl_ext_on_double_subexpr,
+   (X0(VAL_INT, "half", VAL_INT), X0(VAL_DOUBLE, "half", VAL_DOUBLE)),
+   (LP, N(1), ADD, D(2.5), RP, DOT, ID("half")),
+   (cv(I(1)), DB(2.5), OP(PLUS, VAL_DOUBLE), EXT("half", VAL_DOUBLE)),
+   VAL_DOUBLE)
+/* Boolean receiver: (x < 1).flip  ->  x 1 < ~flip */
+OK(impl_ext_on_boolean, (X0(VAL_BOOLEAN, "flip", VAL_BOOLEAN), V("x", VAL_INT)),
+   (LP, ID("x"), LT, N(1), RP, DOT, ID("flip")),
+   (VAR("x", VAL_INT), I(1), OP(LT, VAL_BOOLEAN), EXT("flip", VAL_BOOLEAN)),
+   VAL_BOOLEAN)
+
+/* --- errors 6: operand types -------------------------------------- */
+
+/* ! takes only Boolean */
+ERR(impl_type_not_double, NOSYMS, (NOT, D(2.5)))
+ERR(impl_type_not_unit, NOSYMS, (NOT, LP, RP))
+ERR(impl_type_not_double_var, V("d", VAL_DOUBLE), (NOT, ID("d")))
+ERR(impl_type_not_ext_int, EXT_INT, (NOT, ID("x"), DOT, ID("twice")))
+/* arithmetic on Boolean */
+ERR(impl_type_bool_plus_bool, NOSYMS, (TRUE_, ADD, FALSE_))
+ERR(impl_type_bool_minus_bool, NOSYMS, (TRUE_, SUB, FALSE_))
+ERR(impl_type_bool_mul_bool, V("b", VAL_BOOLEAN), (ID("b"), MUL, ID("b")))
+ERR(impl_type_bool_div_bool, NOSYMS, (TRUE_, DIV, FALSE_))
+/* String * String is not defined (only String + String) */
+ERR(impl_type_string_mul_string, NOSYMS, (S("a"), MUL, S("b")))
+/* ordering of Booleans / mixed String */
+ERR(impl_type_bool_le, V("b", VAL_BOOLEAN), (ID("b"), LE, ID("b")))
+ERR(impl_type_string_lt_double, NOSYMS, (S("a"), LT, D(1.5)))
+/* && / || on a non-Boolean extension result */
+ERR(impl_type_and_ext_int, EXT_INT, (ID("x"), DOT, ID("twice"), AND, TRUE_))
+/* comparing a String extension result with Int */
+ERR(impl_type_ext_string_lt_int, EXT_INT,
+    (ID("x"), DOT, ID("foo"), LP, RP, LT, N(1)))
+
+/* --- built-in member name on a receiver without it ----------------- */
+/*   length: String only, floor: Double only, toInt: Double only;      */
+/*   on any other receiver it is a forward extension method (EXTKW,    */
+/*   UNKNOWN) - see type_member_* above                                 */
+
+OK(impl_member_length_double, V("d", VAL_DOUBLE), (ID("d"), DOT, ID("length")),
+   (VAR("d", VAL_DOUBLE), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_length_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("length")),
+   (VAR("b", VAL_BOOLEAN), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_floor_string, V("s", VAL_STRING), (ID("s"), DOT, ID("floor")),
+   (VAR("s", VAL_STRING), EXT("floor", UNKNOWN)), UNKNOWN)
+OK(impl_member_floor_unit, NOSYMS, (LP, RP, DOT, ID("floor")),
+   (E_UNIT, EXT("floor", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_bool, V("b", VAL_BOOLEAN), (ID("b"), DOT, ID("toInt")),
+   (VAR("b", VAL_BOOLEAN), EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_unit, NOSYMS, (LP, RP, DOT, ID("toInt")),
+   (E_UNIT, EXT("toInt", UNKNOWN)), UNKNOWN)
+OK(impl_member_toint_int, V("x", VAL_INT), (ID("x"), DOT, ID("toInt")),
+   (VAR("x", VAL_INT), EXT("toInt", UNKNOWN)), UNKNOWN)
+/* the forward method's result spreads: x.floor + 1.5  ->  x ~floor 1.5 + */
+OK(impl_member_forward_in_arith, V("x", VAL_INT),
+   (ID("x"), DOT, ID("floor"), ADD, D(1.5)),
+   (VAR("x", VAL_INT), EXT("floor", UNKNOWN), DB(1.5), OP(PLUS, UNKNOWN)),
+   UNKNOWN)
+
+/* --- built-in member name with an argument list -------------------- */
+/* built-in members take no argument list, so s.length() / x.toString(1)
+ * can only be extension methods, possibly defined later */
+OK(impl_member_with_parens, V("s", VAL_STRING),
+   (ID("s"), DOT, ID("length"), LP, RP),
+   (VAR("s", VAL_STRING), EXT("length", UNKNOWN)), UNKNOWN)
+OK(impl_member_tostring_with_arg, V("x", VAL_INT),
+   (ID("x"), DOT, ID("toString"), LP, N(1), RP),
+   (VAR("x", VAL_INT), I(1), EXT("toString", UNKNOWN)), UNKNOWN)
+
+/* --- errors 2: comparisons do not chain --------------------------- */
+/* ASSUMED (as implemented): relational and equality operators are not
+ * associative, a second one of the same group is a syntax error */
+ERR(impl_syntax_lt_chain, NOSYMS, (N(1), LT, N(2), LT, N(3)))
+ERR(impl_syntax_le_gt_chain, NOSYMS, (N(1), LE, N(2), GT, N(0)))
+ERR(impl_syntax_eq_chain, (V("a", VAL_BOOLEAN), V("b", VAL_BOOLEAN)),
+    (ID("a"), EQ, ID("b"), EQ, TRUE_))
+
+/* --- growth of the output in every path that appends -------------- */
+/* (output_grows below covers binary operators only; INIT is 100)     */
+
+/* asserts that exactly the items at `idx` carry impl_int_conversion */
+static void check_flags_only(const size_t *idx, size_t n) {
+  for (size_t i = 0; i < out.token_cnt; i++) {
+    bool want = false;
+    for (size_t k = 0; k < n; k++) {
+      if (idx[k] == i) {
+        want = true;
+      }
+    }
+    ck_assert_msg(out.tokens[i].impl_int_conversion == want,
+                  "item %zu: impl_int_conversion is %d, expected %d", i,
+                  out.tokens[i].impl_int_conversion, want);
+  }
+}
+
+/* s.toString.toString ... (150 members)  ->  151 items */
+START_TEST(grow_members) {
+  enum { MEMBERS = 150 };
+  mock_sym_var("s", VAL_STRING);
+  mock_push(ID("s"));
+  for (int i = 0; i < MEMBERS; i++) {
+    mock_push(DOT);
+    mock_push(ID("toString"));
+  }
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, MEMBERS + 1);
+  ck_assert_int_eq(out.tokens[MEMBERS].identifier_type, VALMEM);
+  check_type(VAL_STRING);
+}
+END_TEST
+
+/* - - ... - 1 (150 unary minuses)  ->  151 items */
+START_TEST(grow_uminus) {
+  enum { NEGS = 150 };
+  for (int i = 0; i < NEGS; i++) {
+    mock_push(NEG);
+  }
+  mock_push(N(1));
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, NEGS + 1);
+  ck_assert(out.tokens[NEGS].uminus);
+  check_type(VAL_INT);
+}
+END_TEST
+
+/* ! ! ... ! true (150 nots)  ->  151 items */
+START_TEST(grow_nots) {
+  enum { NOTS = 150 };
+  for (int i = 0; i < NOTS; i++) {
+    mock_push(NOT);
+  }
+  mock_push(TRUE_);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, NOTS + 1);
+  ck_assert_int_eq(out.tokens[NOTS].token.type, TYPE_NOT);
+  check_type(VAL_BOOLEAN);
+}
+END_TEST
+
+/* true && true && ... (150 operands)  ->  299 items */
+START_TEST(grow_ands) {
+  enum { OPERANDS = 150 };
+  mock_push(TRUE_);
+  for (int i = 1; i < OPERANDS; i++) {
+    mock_push(AND);
+    mock_push(TRUE_);
+  }
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * OPERANDS - 1);
+  ck_assert_int_eq(out.tokens[out.token_cnt - 1].token.type, TYPE_AND);
+  check_type(VAL_BOOLEAN);
+}
+END_TEST
+
+/* the argument end index survives the growth of the output:
+ * f(1 + 1 + ... + 1, 2) with f(Double, Double), 60 ones
+ *   ->  items 0..118 first argument (118 is its last '+'), 119 is 2,
+ *       120 is f()  -> flags on 118 and 119 only */
+START_TEST(grow_call_arg_conversion) {
+  enum { ONES = 60 };
+  mock_sym_func("f", VAL_DOUBLE, 2, VAL_DOUBLE, VAL_DOUBLE);
+  mock_push(ID("f"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(COMMA);
+  mock_push(N(2));
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 1);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, FUNC);
+  const size_t flagged[] = {2 * ONES - 2, 2 * ONES - 1};
+  check_flags_only(flagged, 2);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* the same for an extension method: x.scale(1 + ... + 1), 60 ones
+ *   ->  x, 119 argument items (last '+' at 119), ~scale at 120 */
+START_TEST(grow_ext_arg_conversion) {
+  enum { ONES = 60 };
+  mock_sym_ext(VAL_INT, "scale", VAL_DOUBLE, 1, VAL_DOUBLE);
+  mock_sym_var("x", VAL_INT);
+  mock_push(ID("x"));
+  mock_push(DOT);
+  mock_push(ID("scale"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 1);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, EXTKW);
+  const size_t flagged[] = {2 * ONES - 1};
+  check_flags_only(flagged, 1);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* left-operand conversion after growth: (1 + ... + 1) + 0.5, 60 ones
+ *   ->  last '+' of the sum (item 118) is converted */
+START_TEST(grow_left_operand_conversion) {
+  enum { ONES = 60 };
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(ADD);
+  mock_push(D(0.5));
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 1);
+  const size_t flagged[] = {2 * ONES - 2};
+  check_flags_only(flagged, 1);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* An argument is parsed into its own buffer and then copied into the
+ * caller's one, which grows only to the needed size. When the copy fills
+ * the caller's buffer exactly (token_cnt == token_cap), the next item must
+ * not be written past the end:
+ *   x.scale(1 + ... + 1), 50 ones  ->  x + 99 argument items = 100 items,
+ *   then ~scale at index 100 (run with ASan to see an overflow) */
+START_TEST(grow_exact_cap_ext) {
+  enum { ONES = 50 };
+  mock_sym_ext(VAL_INT, "scale", VAL_DOUBLE, 1, VAL_DOUBLE);
+  mock_sym_var("x", VAL_INT);
+  mock_push(ID("x"));
+  mock_push(DOT);
+  mock_push(ID("scale"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 1);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, EXTKW);
+  const size_t flagged[] = {2 * ONES - 1};
+  check_flags_only(flagged, 1);
+  check_type(VAL_DOUBLE);
+}
+END_TEST
+
+/* the same for a call and the operator after it:
+ *   1 + f(1 + ... + 1), 50 ones, f(Int): Int
+ *   ->  1, 99 argument items, f() at 100, + at 101; no flags, no uminus */
+START_TEST(grow_exact_cap_call) {
+  enum { ONES = 50 };
+  mock_sym_func("f", VAL_INT, 1, VAL_INT);
+  mock_push(N(1));
+  mock_push(ADD);
+  mock_push(ID("f"));
+  mock_push(LP);
+  mock_push(N(1));
+  for (int i = 1; i < ONES; i++) {
+    mock_push(ADD);
+    mock_push(N(1));
+  }
+  mock_push(RP);
+  mock_push(LF);
+  mock_push(SENTINEL);
+  parse_ok_until(LF);
+  ck_assert_uint_eq(out.token_cnt, 2 * ONES + 2);
+  ck_assert_int_eq(out.tokens[2 * ONES].identifier_type, FUNC);
+  ck_assert_int_eq(out.tokens[2 * ONES + 1].identifier_type, LITERAL);
+  ck_assert(!out.tokens[2 * ONES].uminus);
+  ck_assert(!out.tokens[2 * ONES + 1].uminus);
+  check_flags_only(NULL, 0);
+  check_type(VAL_INT);
+}
+END_TEST
 
 /* ================================================================== */
 /* calling conventions of parse_expression                             */
@@ -1226,6 +2164,64 @@ static Suite *semantic_suite(void) {
   tc = new_tcase(s, "paramlists_extkw", "PARAMLISTS EXTKW");
   T(pl_ext_lists);
 
+  tc = new_tcase(s, "conv_args", "base");
+  T(conv_arg_both_converted);
+  T(conv_arg_first_only);
+  T(conv_arg_around_string);
+  T(conv_arg_double_untouched);
+  T(conv_arg_vars_mixed);
+  T(conv_arg_parenthesized);
+  T(conv_arg_and_result);
+  T(conv_arg_call_not_flagged);
+
+  tc = new_tcase(s, "conv_args_funexp", "FUNEXP");
+  T(conv_arg_expr_first);
+  T(conv_arg_term_after_expr);
+  T(conv_arg_expr_second);
+  T(conv_arg_expr_both);
+  T(conv_arg_after_int_div);
+  T(conv_arg_uminus);
+  T(conv_arg_nested_both);
+  T(conv_arg_call_then_term);
+  T(conv_arg_call_in_expr);
+  T(conv_arg_call_right_operand);
+
+  tc = new_tcase(s, "conv_args_valmem", "VALMEM FUNEXP");
+  T(conv_arg_member);
+  T(conv_arg_member_then_term);
+
+  tc = new_tcase(s, "conv_args_extkw", "EXTKW");
+  T(conv_ext_arg_var);
+  T(conv_ext_arg_double);
+  T(conv_ext_arg_ext);
+  T(conv_ext_arg_in_chain);
+  T(conv_ext_arg_then_arith);
+  T(conv_ext_arg_right_operand);
+  T(conv_ext_second_arg);
+  T(conv_ext_both_args);
+  T(conv_ext_double_receiver);
+
+  tc = new_tcase(s, "conv_args_extkw_funexp", "EXTKW FUNEXP");
+  T(conv_ext_expr_arg);
+  T(conv_ext_double_expr_arg);
+  T(conv_ext_call_arg);
+  T(conv_ext_expr_args_second);
+  T(conv_ext_inside_call_arg);
+
+  tc = new_tcase(s, "conv_args_paramlists", "PARAMLISTS");
+  T(conv_pl_second_list);
+  T(conv_pl_two_args_then_one);
+  T(conv_pl_after_empty_list);
+  T(conv_pl_parameterless_arg);
+
+  tc = new_tcase(s, "conv_args_paramlists_funexp", "PARAMLISTS FUNEXP");
+  T(conv_pl_expr_arg);
+  T(conv_pl_expr_second_list);
+
+  tc = new_tcase(s, "conv_args_paramlists_extkw", "PARAMLISTS EXTKW");
+  T(conv_pl_ext_lists);
+  T(conv_pl_ext_second_list);
+
   tc = new_tcase(s, "end", "base");
   T(end_then_boolean);
   T(end_do_boolean);
@@ -1240,25 +2236,135 @@ static Suite *semantic_suite(void) {
   T(end_guard);
   T(end_range_word_not_looked_up);
 
+  tc = new_tcase(s, "forward", "base");
+  T(undef_var);
+  T(undef_var_in_expr);
+  T(undef_var_in_parens);
+  T(undef_func);
+  T(undef_func_in_arg);
+  T(fwd_call_args_unconverted);
+
+  tc = new_tcase(s, "forward_funexp", "FUNEXP");
+  T(undef_func_in_expr);
+  T(fwd_call_expr_arg);
+  T(fwd_call_nested);
+  T(fwd_known_func_mixed_args);
+  T(fwd_plus_double);
+  T(fwd_int_times_unknown);
+  T(fwd_string_plus_unknown);
+  T(fwd_spreads);
+  T(fwd_known_part_converted);
+  T(fwd_uminus);
+  T(fwd_lt);
+  T(fwd_sum_lt_double);
+  T(fwd_eq_unit);
+
+  tc = new_tcase(s, "forward_paramlists", "PARAMLISTS");
+  T(fwd_call_two_lists);
+
+  tc = new_tcase(s, "forward_member", "VALMEM EXTKW");
+  T(undef_member);
+  T(type_member_length_int);
+  T(type_member_toint_string);
+  T(type_member_floor_int);
+  T(type_member_length_unit);
+  T(type_member_chain_wrong);
+  T(impl_member_length_double);
+  T(impl_member_floor_string);
+  T(impl_member_floor_unit);
+  T(impl_member_toint_unit);
+  T(impl_member_toint_int);
+  T(impl_member_forward_in_arith);
+  T(impl_member_with_parens);
+  T(impl_member_tostring_with_arg);
+
+  tc = new_tcase(s, "forward_member_boolthen", "VALMEM EXTKW BOOLTHEN");
+  T(type_member_floor_bool);
+  T(impl_member_length_bool);
+  T(impl_member_toint_bool);
+
+  tc = new_tcase(s, "forward_extkw", "EXTKW");
+  T(undef_ext_method);
+  T(undef_ext_with_args);
+  T(undef_ext_wrong_receiver);
+  T(undef_ext_called_as_function);
+  T(fwd_ext_args_unconverted);
+  T(fwd_ext_ne);
+
+  tc = new_tcase(s, "forward_extkw_funexp", "EXTKW FUNEXP");
+  T(fwd_known_ext_unknown_arg);
+  T(fwd_receiver_ext);
+
+  tc = new_tcase(s, "forward_valmem_funexp", "VALMEM FUNEXP");
+  T(fwd_receiver_tostring);
+
+  tc = new_tcase(s, "forward_boolthen", "BOOLTHEN FUNEXP");
+  T(fwd_eq_true);
+  T(fwd_not);
+  T(fwd_and);
+  T(fwd_or_two_unknown);
+
+  tc = new_tcase(s, "err_forward", "FUNEXP");
+  T_EXIT(fwd_err_known_func_count, SEM_ERR_ARGS);
+  T_EXIT(fwd_err_known_func_other_arg, SEM_ERR_ARGS);
+  T_EXIT(fwd_err_plus_unit, SEM_ERR_COMP);
+  T_EXIT(fwd_err_unit_le, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "err_forward_boolthen", "BOOLTHEN FUNEXP");
+  T_EXIT(fwd_err_and_int, SEM_ERR_COMP);
+  T_EXIT(fwd_err_string_or, SEM_ERR_COMP);
+  T_EXIT(fwd_err_plus_bool, SEM_ERR_COMP);
+  T_EXIT(fwd_err_bool_mul, SEM_ERR_COMP);
+  T_EXIT(fwd_err_lt_bool, SEM_ERR_COMP);
+  T_EXIT(fwd_err_not_unknown_plus, SEM_ERR_COMP);
+  T_EXIT(fwd_err_not_unknown_lt, SEM_ERR_COMP);
+  T_EXIT(fwd_err_lt_result_plus, SEM_ERR_COMP);
+  T(fwd_not_and_unknown);
+
+  tc = new_tcase(s, "forward_review", "FUNEXP");
+  T(fwd_string_lt_unknown);
+  T(fwd_unknown_ge_string);
+  T(fwd_unknown_eq_string);
+  T_EXIT(fwd_err_string_mul, SEM_ERR_COMP);
+  T_EXIT(fwd_err_unknown_sub_string, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "spec_contextual_ids", "base");
+  T(spec_id_named_by);
+  T(spec_id_named_to);
+  T(spec_id_named_until_arg);
+
+  tc = new_tcase(s, "spec_syntax", "base");
+  T_EXIT(spec_syntax_ne_eq_chain, SYNTAX_ERR);
+  T_EXIT(spec_syntax_eq_ne_chain, SYNTAX_ERR);
+  T_EXIT(spec_syntax_ge_le_chain, SYNTAX_ERR);
+
+  tc = new_tcase(s, "spec_conv", "base");
+  T(spec_conv_uminus_var);
+  T(spec_conv_uminus_right);
+
+  tc = new_tcase(s, "spec_conv_paramlists", "PARAMLISTS");
+  T(spec_conv_parameterless_func);
+
+  tc = new_tcase(s, "spec_valmem", "VALMEM");
+  T(spec_member_tostring_unit);
+  T(spec_member_chain_literal);
+
+  tc = new_tcase(s, "spec_valmem_boolthen", "VALMEM BOOLTHEN");
+  T(spec_member_tostring_bool);
+
+  tc = new_tcase(s, "spec_err_args", "FUNEXP");
+  T_EXIT(spec_err_arg_expr_type, SEM_ERR_COMP);
+  T_EXIT(spec_err_fwd_arg_expr_type, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "spec_err_args_extkw", "EXTKW BOOLTHEN");
+  T_EXIT(spec_err_ext_arg_expr_type, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "forward_review_valmem", "VALMEM EXTKW FUNEXP");
+  T(fwd_receiver_length);
+  T(fwd_receiver_tostring_length);
+
   tc = new_tcase(s, "err_undefined", "base");
-  T_EXIT(undef_var, SEM_ERR_UNDEF);
-  T_EXIT(undef_var_in_expr, SEM_ERR_UNDEF);
-  T_EXIT(undef_var_in_parens, SEM_ERR_UNDEF);
-  T_EXIT(undef_func, SEM_ERR_UNDEF);
-  T_EXIT(undef_func_in_arg, SEM_ERR_UNDEF);
   T_EXIT(undef_call_of_var, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_funexp", "FUNEXP");
-  T_EXIT(undef_func_in_expr, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_valmem", "VALMEM");
-  T_EXIT(undef_member, SEM_ERR_UNDEF);
-
-  tc = new_tcase(s, "err_undefined_extkw", "EXTKW");
-  T_EXIT(undef_ext_method, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_with_args, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_wrong_receiver, SEM_ERR_UNDEF);
-  T_EXIT(undef_ext_called_as_function, SEM_ERR_UNDEF);
 
   tc = new_tcase(s, "err_args", "base");
   T_EXIT(args_too_few, SEM_ERR_ARGS);
@@ -1350,21 +2456,94 @@ static Suite *semantic_suite(void) {
   T_EXIT(type_not_precedence, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_valmem", "VALMEM");
-  T_EXIT(type_member_length_int, SEM_ERR_COMP);
-  T_EXIT(type_member_toint_string, SEM_ERR_COMP);
-  T_EXIT(type_member_floor_int, SEM_ERR_COMP);
-  T_EXIT(type_member_length_unit, SEM_ERR_COMP);
-  T_EXIT(type_member_chain_wrong, SEM_ERR_COMP);
   T_EXIT(type_member_result, SEM_ERR_COMP);
-
-  tc = new_tcase(s, "err_type_valmem_boolthen", "VALMEM BOOLTHEN");
-  T_EXIT(type_member_floor_bool, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_extkw", "EXTKW");
   T_EXIT(type_ext_result, SEM_ERR_COMP);
 
   tc = new_tcase(s, "err_type_paramlists", "PARAMLISTS");
   T_EXIT(type_pl_result, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "impl_conversion", "base");
+  T(impl_int_plus_neg_double);
+
+  tc = new_tcase(s, "impl_conversion_funexp", "FUNEXP");
+  T(impl_arg_starts_with_paren);
+
+  tc = new_tcase(s, "impl_conversion_valmem", "VALMEM");
+  T(impl_uminus_member_converted);
+
+  tc = new_tcase(s, "impl_conversion_extkw", "EXTKW VALMEM");
+  T(impl_ext_plus_member);
+
+  tc = new_tcase(s, "impl_conversion_extkw_funexp", "EXTKW");
+  T(impl_ext_args_times_parens);
+  T(impl_compare_multi_item_sides);
+
+  tc = new_tcase(s, "impl_boolthen", "BOOLTHEN");
+  T(impl_not_not);
+  T(impl_not_then_eq);
+  T(impl_and_not);
+  T(impl_or_and_precedence);
+
+  tc = new_tcase(s, "impl_boolthen_funexp", "BOOLTHEN FUNEXP");
+  T(impl_not_as_arg);
+
+  tc = new_tcase(s, "impl_valmem", "VALMEM");
+  T(impl_member_chain_three);
+  T(impl_member_of_double_parens);
+
+  tc = new_tcase(s, "impl_extkw", "EXTKW");
+  T(impl_ext_chain_parameterless);
+  T(impl_ext_on_double_subexpr);
+
+  tc = new_tcase(s, "impl_extkw_boolthen", "EXTKW BOOLTHEN");
+  T(impl_ext_on_boolean);
+
+  tc = new_tcase(s, "impl_err_type", "base");
+  T_EXIT(impl_type_string_mul_string, SEM_ERR_COMP);
+  T_EXIT(impl_type_string_lt_double, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "impl_err_type_boolthen", "BOOLTHEN");
+  T_EXIT(impl_type_not_double, SEM_ERR_COMP);
+  T_EXIT(impl_type_not_unit, SEM_ERR_COMP);
+  T_EXIT(impl_type_not_double_var, SEM_ERR_COMP);
+  T_EXIT(impl_type_bool_plus_bool, SEM_ERR_COMP);
+  T_EXIT(impl_type_bool_minus_bool, SEM_ERR_COMP);
+  T_EXIT(impl_type_bool_mul_bool, SEM_ERR_COMP);
+  T_EXIT(impl_type_bool_div_bool, SEM_ERR_COMP);
+  T_EXIT(impl_type_bool_le, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "impl_err_type_extkw", "EXTKW BOOLTHEN");
+  T_EXIT(impl_type_not_ext_int, SEM_ERR_COMP);
+  T_EXIT(impl_type_and_ext_int, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "impl_err_type_extkw_base", "EXTKW");
+  T_EXIT(impl_type_ext_string_lt_int, SEM_ERR_COMP);
+
+  tc = new_tcase(s, "impl_err_syntax", "base");
+  T_EXIT(impl_syntax_lt_chain, SYNTAX_ERR);
+  T_EXIT(impl_syntax_le_gt_chain, SYNTAX_ERR);
+
+  tc = new_tcase(s, "impl_err_syntax_boolthen", "BOOLTHEN");
+  T_EXIT(impl_syntax_eq_chain, SYNTAX_ERR);
+
+  tc = new_tcase(s, "impl_grow", "base");
+  T(grow_uminus);
+  T(grow_call_arg_conversion);
+  T(grow_left_operand_conversion);
+  T(grow_exact_cap_call);
+
+  tc = new_tcase(s, "impl_grow_valmem", "VALMEM");
+  T(grow_members);
+
+  tc = new_tcase(s, "impl_grow_boolthen", "BOOLTHEN");
+  T(grow_nots);
+  T(grow_ands);
+
+  tc = new_tcase(s, "impl_grow_extkw", "EXTKW");
+  T(grow_ext_arg_conversion);
+  T(grow_exact_cap_ext);
 
   tc = new_tcase(s, "contract", "base");
   T(lookahead_entry);

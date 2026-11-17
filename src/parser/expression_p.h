@@ -63,13 +63,12 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
 static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output);
 
 // ---- types / semantic checks ----
-static val_type_t get_type_from_previous_term(postfix_t *output);
-static void check_implicit_conversion(postfix_t *output);
 static bool int_or_double(val_type_t type);
 static bool types_neq(val_type_t type_1, val_type_t type_2);
 static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
 static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
 static bool arg_type_ok(val_type_t param, val_type_t arg);
+static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier, postfix_t *output);
 static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list);
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
 
@@ -96,10 +95,7 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
                                        grammar_symbol_t *right_e);
 static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
                                                      grammar_symbol_t *op, grammar_symbol_t *right_e);
-static void pop_all_and_push_e_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *right);
-static void not_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, grammar_symbol_t *operand);
 static void parens_pop_and_push_helper(stack_t *stack);
-static void extra_dot_id_pop_and_push_helper(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size);
 
 // ---- precedence parser ----
 static void init_precedence_table(void);

@@ -7,3 +7,5 @@
 /tests/parser/expression/build
 /tests/integration/build
 /tests/symtable/build
+tests/ast/build
+/.vscode
