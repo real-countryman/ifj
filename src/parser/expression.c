@@ -36,6 +36,23 @@ static void output_increment_cnt_realloc_tokens(postfix_t *output) {
   }
 }
 
+// Remembers amount of args lists a call had and how many args each list has
+static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list){
+  item->braces_cnt = 0;
+  item->brace_sizes = NULL;
+
+  if (param_list == NULL || param_list->braces_cnt == 0)
+    return;
+  
+  item->braces_cnt = param_list->braces_cnt;
+  SAFE_MALLOC(item->brace_sizes, item->braces_cnt*sizeof(size_t));
+  param_brace_t *brace = param_list->first;
+  for (size_t i=0; i<item->braces_cnt; i++){
+    item->brace_sizes[i] = brace->param_cnt;
+    brace = brace->next;
+  }
+}
+
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
@@ -98,6 +115,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       symtable_token_t *output_token = &output->tokens[output->token_cnt];
       output_token->type = UNKNOWN;
       output_token->identifier_type = FUNC;
+      set_arg_lists(output_token, param_list);
       output->expr_type = UNKNOWN;
 
       output_increment_cnt_realloc_tokens(output);
@@ -119,6 +137,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       output->expr_type = func_ret_type;
       output->tokens[output->token_cnt].identifier_type = FUNC;
       output->tokens[output->token_cnt].type = func_ret_type;
+      set_arg_lists(&output->tokens[output->token_cnt], param_list);
 
       // implicit conversion of parameter check
       size_t param_idx = 0;
@@ -925,6 +944,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
 
     output_token->token = dot_id->token;          // member name, e.g. "twice"
     output_token->identifier_type = EXTKW;
+    set_arg_lists(output_token, param_list);
     output_token->type = ext_type;
     output_token->impl_int_conversion = false;    // an outer reduction may set it
     output_token->uminus = false;
@@ -948,6 +968,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
       } else if (strcmp(identifier, "toInt") == 0) {
         if (left_e->subexpr_type != VAL_DOUBLE) {
           output_token->identifier_type = EXTKW;
+          set_arg_lists(output_token, param_list);
           output_token->impl_int_conversion = false;
           output_token->token = dot_id->token;
           output_token->type = UNKNOWN;
@@ -963,6 +984,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
       } else if (strcmp(identifier, "floor") == 0) {
         if (left_e->subexpr_type != VAL_DOUBLE) {
           output_token->identifier_type = EXTKW;
+          set_arg_lists(output_token, param_list);
           output_token->impl_int_conversion = false;
           output_token->token = dot_id->token;
           output_token->type = UNKNOWN;
@@ -978,6 +1000,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
       } else { // .length
         if (left_e->subexpr_type != VAL_STRING) {
           output_token->identifier_type = EXTKW;
+          set_arg_lists(output_token, param_list);
           output_token->impl_int_conversion = false;
           output_token->token = dot_id->token;
           output_token->type = UNKNOWN;
@@ -1001,6 +1024,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
   // neither an extension method nor a built-in member
   output_token->token = dot_id->token;
   output_token->identifier_type = EXTKW;
+  set_arg_lists(output_token, param_list);
   output_token->type = UNKNOWN;
   output_token->impl_int_conversion = false;
   output_token->uminus = false;
@@ -1781,4 +1805,17 @@ int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *o
   free(tokens_postfix);
 
   return rc;
+}
+
+void postfix_destroy(postfix_t *pf) {
+  if (pf == NULL) {
+    return;
+  }
+  for (size_t i = 0; i < pf->token_cnt; i++) {
+    free(pf->tokens[i].brace_sizes);
+  }
+  free(pf->tokens);
+  pf->tokens = NULL;
+  pf->token_cnt = 0;
+  pf->token_cap = 0;
 }

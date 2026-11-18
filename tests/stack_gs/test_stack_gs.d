@@ -1,0 +1,12 @@
+test_stack_gs.o: test_stack_gs.c ../../src/stack_gs/stack_gs.h \
+ ../../src/parser/expression_p.h ../../src/parser/../scanner.h \
+ ../../src/parser/../dstring.h ../../src/parser/../error.h \
+ ../../src/parser/../hashtable/include/htab.h \
+ ../../src/parser/../stack/include/stack.h
+../../src/stack_gs/stack_gs.h:
+../../src/parser/expression_p.h:
+../../src/parser/../scanner.h:
+../../src/parser/../dstring.h:
+../../src/parser/../error.h:
+../../src/parser/../hashtable/include/htab.h:
+../../src/parser/../stack/include/stack.h:

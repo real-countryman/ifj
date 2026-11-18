@@ -476,7 +476,7 @@ typedef struct {
   const char *pn[3];
 } builtin_spec_t;
 
-#define N_BUILTINS 10
+#define N_BUILTINS 11
 extern const builtin_spec_t BUILTINS[N_BUILTINS];
 
 #define N_VAL_TYPES 7
@@ -526,6 +526,7 @@ const builtin_spec_t BUILTINS[N_BUILTINS] = {
      {"value", "start", "end"}},
     {"ord", VAL_INT, 2, {VAL_STRING, VAL_INT, 0}, {"value", "index", NULL}},
     {"chr", VAL_STRING, 1, {VAL_INT, 0, 0}, {"code", NULL, NULL}},
+    {"readBoolean", VAL_BOOLEAN, 0, {0, 0, 0}, {NULL, NULL, NULL}}, // BOOLTHEN
 };
 
 const val_type_t ALL_VAL_TYPES[N_VAL_TYPES] = {
@@ -844,11 +845,13 @@ BUILTIN_TEST(6, strLength)
 BUILTIN_TEST(7, subStr)
 BUILTIN_TEST(8, ord)
 BUILTIN_TEST(9, chr)
+BUILTIN_TEST(10, readBoolean)
 
 TEST(builtin, table_in_test_matches_spec_names) {
   /* guards the test data itself against typos */
   const char *spec[] = {"readLine", "readInt",   "readDouble", "print", "toStr",
-                        "toInt",    "strLength", "subStr",     "ord",   "chr"};
+                        "toInt",    "strLength", "subStr",     "ord",   "chr",
+                        "readBoolean"};
   for (int i = 0; i < N_BUILTINS; i++)
     ASSERT_STR_EQ(BUILTINS[i].name, spec[i]);
 }
