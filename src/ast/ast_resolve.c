@@ -576,6 +576,11 @@ static void resolve_func(resolver_t *rs, ast_func_t *f) {
         f->ret_type = t;
       }
     }
+  } else if (rs->err == 0 && f->ret_type != VAL_UNIT && block_falls(f->body)) {
+    // declared type
+    // Int for Double sets int2float
+    // Unit drops the value
+    use_block_value(rs, f->body, f->ret_type, SEM_ERR_COMP);
   }
 
   rs->cur = saved;
