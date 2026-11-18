@@ -230,15 +230,34 @@ static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
     case AST_BIN_SUB:
     case AST_BIN_MUL:
     case AST_BIN_DIV:
-      return is_num(lt) && is_num(rt) ? num : VAL_UNKNOWN;
+      // arithmetic only on numbers
+      if (!is_num(lt) || !is_num(rt)) {
+        fail(rs, SEM_ERR_COMP);
+        return VAL_UNKNOWN;
+      }
+      return num;
     case AST_BIN_LT:
     case AST_BIN_LEQ:
     case AST_BIN_GT:
     case AST_BIN_GEQ:
+      // relations on numbers or two Strings
+      if (!(is_num(lt) && is_num(rt)) && !(lt == VAL_STRING && rt == VAL_STRING)) {
+        fail(rs, SEM_ERR_COMP);
+      }
+      return VAL_BOOLEAN;
     case AST_BIN_EQ:
     case AST_BIN_NEQ:
+      // same types or two numbers
+      if (lt != rt && !mixed) {
+        fail(rs, SEM_ERR_COMP);
+      }
+      return VAL_BOOLEAN;
     case AST_BIN_AND:
     case AST_BIN_OR:
+      // logic only on Booleans
+      if (lt != VAL_BOOLEAN || rt != VAL_BOOLEAN) {
+        fail(rs, SEM_ERR_COMP);
+      }
       return VAL_BOOLEAN;
   }
   return VAL_UNKNOWN;
@@ -326,7 +345,19 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
       break;
     case AST_EXPR_UNARY: {
       val_type_t o = resolve_expr(rs, e->as.unary.operand);
-      t = e->as.unary.op == AST_UN_NOT ? VAL_BOOLEAN : o;
+      if (e->as.unary.op == AST_UN_NOT) {
+        // ! only on Boolean
+        if (o != VAL_BOOLEAN) {
+          fail(rs, SEM_ERR_COMP);
+        }
+        t = VAL_BOOLEAN;
+      } else {
+        // unary - and + only on numbers
+        if (!is_num(o)) {
+          fail(rs, SEM_ERR_COMP);
+        }
+        t = o;
+      }
       break;
     }
     case AST_EXPR_BINARY: t = resolve_binary(rs, e); break;
