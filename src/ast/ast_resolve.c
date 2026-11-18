@@ -177,7 +177,7 @@ static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want, int
 
 
 // The value of e is used where 'want' is expected
-// int is accepted for Double
+// Int for Double sets int2float
 static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code) {
   // an if is checked branch by branch
   if (e->kind == AST_EXPR_IF) {
@@ -194,6 +194,7 @@ static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code) 
   }
   // Int for Double
   if (e->type == VAL_INT && want == VAL_DOUBLE) {
+    e->int2float = true;
     return;
   }
   fail(rs, code);
@@ -211,7 +212,6 @@ static val_type_t block_type(const ast_block_t *b) {
  
 // Type of an if-expression from its branches
 static val_type_t if_type(resolver_t *rs, ast_expr_t *e) {
-  (void)rs;
   ast_block_t *th = e->as.if_expr.then_blk;
   ast_block_t *el = e->as.if_expr.else_blk;
   bool tf = block_falls(th), ef = block_falls(el); // then / else reaches its end
@@ -235,6 +235,9 @@ static val_type_t if_type(resolver_t *rs, ast_expr_t *e) {
   }
   // Int and Double mix to Double
   if (is_num(tt) && is_num(et)) {
+    // the Int branch is converted
+    use_block_value(rs, th, VAL_DOUBLE, SEM_ERR_COMP);
+    use_block_value(rs, el, VAL_DOUBLE, SEM_ERR_COMP);
     return VAL_DOUBLE;
   }
   return VAL_UNKNOWN; // incompatible
