@@ -459,6 +459,14 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
   return t;
 }
 
+// Is e a literal 0 (also -0 and +0)?
+static bool is_zero_literal(const ast_expr_t *e) {
+  if (e->kind == AST_EXPR_UNARY && e->as.unary.op != AST_UN_NOT) {
+    e = e->as.unary.operand;
+  }
+  return e->kind == AST_EXPR_INT && e->as.int_val == 0;
+}
+
 // statements
 static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
   switch (s->kind) {
@@ -498,6 +506,10 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
       if (range[i] != NULL && resolve_expr(rs, range[i]) != VAL_INT) {
         fail(rs, SEM_ERR_COMP);
       }
+    }
+    // zero step known at compile time
+    if (s->as.for_loop.step != NULL && is_zero_literal(s->as.for_loop.step)) {
+      fail(rs, SEM_ERR_OTHER);
     }
     // loop variable is Int
     vt_set(rs, s->as.for_loop.var_id, VAL_INT);
