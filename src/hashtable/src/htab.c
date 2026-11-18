@@ -175,8 +175,12 @@ void htab_rehash(htab_t *tab) {
       size_t hash = htab_hash_function(cur_key);
       size_t idx = hash % tab->bucket_cnt;
 
-      // save it to new index of *new_items
-      new_items[idx] = old_items[i];
+      // collision -> save to next index
+      while (new_items[idx].STATE == OCCUPIED) {
+        idx = (idx + 1) % new_cap;
+      }
+
+      new_items[idx] = old_items[i]; // save item
     }
 
     non_rehashed_cnt--;
