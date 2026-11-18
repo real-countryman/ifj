@@ -29,126 +29,76 @@ htab_t *htab_init(size_t size) {
     bucket_cnt++;
   }
 
-  // dynamically allocate table and flexible array member
+  // dynamically allocate table and its' items
   htab_t *tab;
-  SAFE_CALLOC(tab, 1, sizeof(htab_t) + bucket_cnt * sizeof(htab_item_t));
+  SAFE_CALLOC(tab, 1, sizeof(htab_t));
+
+  htab_item_t *items;
+  SAFE_CALLOC(items, bucket_cnt, sizeof(htab_item_t));
 
   tab->bucket_cnt = bucket_cnt;
-
-  tab->alloc_list = allocator_init();
+  tab->items = items;
 
   return tab;
 }
 
-htab_value_ptr_t realloc_and_memcpy_helper(htab_t *tab,
-                                           htab_value_ptr_t old_ptr,
-                                           htab_value_ptr_t data_to_cpy,
-                                           size_t val_size_bytes) {
-
-  if (allocator_remove_ptr(tab->alloc_list, old_ptr) == EXIT_FAILURE) {
-    old_ptr =
-        NULL; // if the pointer is not owned by the table, don't realloc old_ptr
-  }
-
-  htab_value_ptr_t new_value;
-
-  SAFE_REALLOC(new_value, old_ptr, val_size_bytes);
-  memcpy(new_value, data_to_cpy, val_size_bytes);
-
-  allocator_insert(new_value, tab->alloc_list);
-
-  return new_value;
-}
-
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
-  if (tab == NULL ||
+  if (tab == NULL || key_val.key == NULL ||
       tab->bucket_cnt == 0) { // can't insert into empty or full table
     return false;
   }
 
   htab_key_t key = key_val.key;
-  htab_value_ptr_t value = key_val.value;
 
   size_t hash = htab_hash_function(key);
   size_t idx = hash % tab->bucket_cnt;
 
-  htab_item_t *deleted_item_candidate = NULL;
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
-    htab_item_t *cur_item = &tab->item[idx];
+    htab_item_t *cur_item = &tab->items[idx];
 
-    if (cur_item->STATE == EMPTY) { // there is no item initialized
-      if (deleted_item_candidate == NULL) {
+    if (cur_item->STATE == EMPTY) {
+      cur_item->key_val.key = key_val.key;
+      cur_item->STATE = OCCUPIED;
 
-        cur_item->key_val.key = key;
-
-        if (val_size_bytes != 0) { // alloc if val_size_bytes != 0
-          SAFE_CALLOC(cur_item->key_val.value, 1,
-                      val_size_bytes); // allocate value
-          allocator_insert(cur_item->key_val.value, tab->alloc_list);
-
-          memcpy(cur_item->key_val.value, value,
-                 val_size_bytes); // copy bytes to *value from value parameter
-        } else {                  // save pointer without allocation
-          cur_item->key_val.value = value;
-        }
-
-        cur_item->STATE = OCCUPIED;
-
-        tab->stored_cnt++;
-        return true;
-      } else {
-        deleted_item_candidate->key_val.key = key;
-
-        if (val_size_bytes != 0) { // allocate if val_size_bytes == 0
-          deleted_item_candidate->key_val.value = realloc_and_memcpy_helper(
-              tab, deleted_item_candidate->key_val.value, key_val.value,
-              val_size_bytes);
-        } else { // don't allocate the pointer
-          deleted_item_candidate->key_val.value = value;
-        }
-
-        deleted_item_candidate->STATE = OCCUPIED;
-        tab->stored_cnt++;
-
-        return true;
-      }
-    }
-
-    else if (cur_item->STATE == DELETED && deleted_item_candidate == NULL) {
-      deleted_item_candidate = &tab->item[idx]; // try next bucket
-    }
-
-    else if (cur_item->STATE == OCCUPIED &&
-             strcmp(cur_item->key_val.key, key) == 0) {
-      if (val_size_bytes != 0) {
-        cur_item->key_val.value = realloc_and_memcpy_helper(
-            tab, cur_item->key_val.value, key_val.value, val_size_bytes);
-      } else {
-        cur_item->key_val.value = value;
+      if (val_size_bytes == 0) { // don't malloc
+        cur_item->key_val.value = key_val.value;
+        cur_item->owned = false;
+      } else { // malloc
+        SAFE_MALLOC(cur_item->key_val.value, val_size_bytes);
+        memcpy(cur_item->key_val.value, key_val.value, val_size_bytes);
+        cur_item->owned = true;
       }
 
-      return true;
-    } // if OCCUPIED && different key -> do nothing, try next bucket
-
-    idx = (idx + 1) % tab->bucket_cnt; // different key -> try next bucket
-  }
-
-  if (deleted_item_candidate !=
-      NULL) { // if every bucket is allocated (no NULL)
-    deleted_item_candidate->key_val.key = key;
-    if (val_size_bytes != 0) {
-      deleted_item_candidate->key_val.value =
-          realloc_and_memcpy_helper(tab, deleted_item_candidate->key_val.value,
-                                    key_val.value, val_size_bytes);
+      tab->stored_cnt++;
+      return true; // sucsessfully written the key:val pair
     } else {
-      deleted_item_candidate->key_val.value = value;
+      // differnet key -> try next bucket
+      if (strcmp(key_val.key, cur_item->key_val.key) != 0) {
+        idx = (idx + 1) % tab->bucket_cnt;
+      } else {                 // same key -> rewrite
+        if (cur_item->owned) { // free before rewrite if owned
+          free(cur_item->key_val.value);
+        }
+
+        if (val_size_bytes == 0) { // don't malloc
+          cur_item->key_val.value = key_val.value;
+          cur_item->owned = false;
+        } else {
+          SAFE_MALLOC(cur_item->key_val.value, val_size_bytes);
+          memcpy(cur_item->key_val.value, key_val.value, val_size_bytes);
+          cur_item->owned = true;
+        }
+
+        tab->stored_cnt++;
+        return true;
+      }
     }
-    deleted_item_candidate->STATE = OCCUPIED;
-    tab->stored_cnt++;
-    return true;
   }
 
-  return false;
+  // no more space -> rehash and insert
+  htab_rehash(tab);
+  htab_insert(tab, key_val, val_size_bytes);
+  return true;
 }
 
 htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
@@ -161,17 +111,9 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
   size_t idx = hash % tab->bucket_cnt;
 
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
-    htab_item_t *cur_item = &tab->item[idx];
-    if (cur_item == NULL) { // no item at idx -> isn't in the table
-      return NULL;
-    }
-
-    if (cur_item->STATE ==
-        DELETED) { // deleted item -> possible collision, try next bucket
-      idx = (idx + 1) % tab->bucket_cnt;
-    }
-
-    if (cur_item->STATE == EMPTY) { // no item at idx -> isn't in the table
+    htab_item_t *cur_item = &tab->items[idx];
+    if (cur_item == NULL ||
+        cur_item->STATE == EMPTY) { // no item at idx -> isn't in the table
       return NULL;
     }
 
@@ -185,41 +127,7 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
     }
   }
 
-  return NULL;
-}
-
-bool htab_delete(htab_t *tab, htab_key_t key) {
-  if (tab == NULL || tab->stored_cnt == 0) {
-    return false;
-  } // nothing to delete
-
-  size_t hash = htab_hash_function(key);
-  size_t idx = hash % tab->bucket_cnt;
-
-  for (size_t i = 0; i < tab->bucket_cnt; i++) {
-    htab_item_t *cur_item = &tab->item[idx];
-    if (cur_item == NULL) { // no item at idx
-      return false;         // nothing to delete
-    }
-
-    else if (cur_item->STATE == EMPTY) { // empty item at idx
-      return false;                      // nothing to delete
-    }
-
-    else if (cur_item->STATE == OCCUPIED &&
-             strcmp(cur_item->key_val.key, key) ==
-                 0) {            // occupied item && same key
-      cur_item->STATE = DELETED; // same keys -> change STATE
-
-      tab->stored_cnt--;
-      return true;
-    }
-
-    idx =
-        (idx + 1) % tab->bucket_cnt; // DELETED || OCCUPIED && key not the same
-  }
-
-  return false; // didn't find the item
+  return NULL; // not in the table
 }
 
 void htab_destroy(htab_t *tab) {
@@ -227,7 +135,58 @@ void htab_destroy(htab_t *tab) {
     return;
   }
 
-  allocator_free_all(tab->alloc_list);
+  for (size_t i = 0; i < tab->bucket_cnt; i++) {
+    htab_item_t *cur_item = &tab->items[i];
 
+    if (cur_item->owned) {
+      free(cur_item->key_val.value);
+    }
+  }
+
+  free(tab->items);
   free(tab);
+}
+
+void htab_rehash(htab_t *tab) {
+  size_t old_cap = tab->bucket_cnt;
+  size_t new_cap = old_cap * 2;
+
+  // calloc new items, save ptr to old items
+  htab_item_t *old_items = tab->items;
+  htab_item_t *new_items;
+  SAFE_CALLOC(new_items, new_cap, sizeof(htab_item_t));
+
+  tab->bucket_cnt = new_cap;
+
+  size_t non_rehashed_cnt = tab->stored_cnt;
+  for (size_t i = 0; i < old_cap; i++) {
+    if (non_rehashed_cnt == 0) { // no more to rehash
+      break;
+    }
+
+    htab_item_t *old_item = &old_items[i];
+
+    // no item saved at pos
+    if (old_item == NULL || old_items[i].STATE == EMPTY) {
+      continue;
+    }
+
+    if (old_items[i].STATE == OCCUPIED) {
+      htab_key_t cur_key = old_items[i].key_val.key;
+      size_t hash = htab_hash_function(cur_key);
+      size_t idx = hash % tab->bucket_cnt;
+
+      // collision -> save to next index
+      while (new_items[idx].STATE == OCCUPIED) {
+        idx = (idx + 1) % new_cap;
+      }
+
+      new_items[idx] = old_items[i]; // save item
+    }
+
+    non_rehashed_cnt--;
+  }
+
+  free(old_items);
+  tab->items = new_items;
 }

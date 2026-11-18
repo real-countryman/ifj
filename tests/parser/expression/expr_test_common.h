@@ -298,6 +298,12 @@ static void setup(void) {
   memset(&out, 0, sizeof out);
 }
 
+/* the caller owns output->tokens (parse_expression allocates it) */
+static void teardown(void) {
+  free(out.tokens);
+  out.tokens = NULL;
+}
+
 /* the only place that calls parse_expression: adapt here if the API changes
  * (e.g. a symtable parameter is added) */
 static inline int call_parse(token_t *first, token_t *lookahead,
@@ -436,7 +442,7 @@ static inline void check_type(val_type_t type) {
 static inline TCase *new_tcase(Suite *s, const char *name, const char *tags) {
   TCase *tc = tcase_create(name);
   tcase_set_tags(tc, tags);
-  tcase_add_checked_fixture(tc, setup, NULL);
+  tcase_add_checked_fixture(tc, setup, teardown);
   tcase_set_timeout(tc, 2);
   suite_add_tcase(s, tc);
   return tc;

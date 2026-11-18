@@ -44,6 +44,7 @@ UUT_SRCS := $(SRC_DIR)/parser/parser.c \
             $(SRC_DIR)/hashtable/src/htab.c \
             $(SRC_DIR)/hashtable/src/htab_utils.c \
             $(SRC_DIR)/stack/src/stack.c \
+            $(SRC_DIR)/stack_gs/stack_gs.c \
             $(SRC_DIR)/linked_list/linked_list_params.c \
             $(SRC_DIR)/ast/ast.c \
             $(SRC_DIR)/ast/ast_postfix.c $(SRC_DIR)/ast/ast_resolve.c \

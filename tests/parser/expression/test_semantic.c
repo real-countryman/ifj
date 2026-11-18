@@ -1946,6 +1946,7 @@ START_TEST(output_not_shared) {
   /* the first output is untouched */
   ck_assert_int_eq(out.token_cnt, 3);
   ck_assert_int_eq(out.tokens[2].token.type, TYPE_PLUS);
+  free(second.tokens);
 }
 END_TEST
 

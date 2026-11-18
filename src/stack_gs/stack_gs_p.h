@@ -17,6 +17,6 @@ struct stack {
  *
  * @param stack Pointer to stack
  */
-void stack_double_capacity(stack_t *stack);
+void gs_stack_double_capacity(stack_t *stack);
 
 #endif
