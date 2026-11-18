@@ -1,4 +1,3 @@
-
 /**
  * @file src/scanner.c
  * @brief Implementation of lexer
@@ -7,7 +6,7 @@
 
 #include "scanner.h"
 #include "error.h"
-#include "global_utils/allocator/allocator.h"
+#include "global_utils/safe_alloc_utils.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdbool.h>
@@ -23,7 +22,7 @@ int create_token_str_attr(token_t *token_ptr, dstring_t *dstr_ptr,
   }
 
   token_ptr->type = type;
-  token_ptr->att.string = strdup_safe(dstr_ptr->string, get_alloc_list());
+  token_ptr->att.string = strdup_safe(dstr_ptr->string);
   if (token_ptr->att.string == NULL)
     return INTERN_ERR;
   return EXIT_SUCCESS;
