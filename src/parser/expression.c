@@ -56,21 +56,6 @@ static void output_increment_cnt_realloc_tokens(postfix_t *output) {
   }
 }
 
-/**
- * @brief Appends the item of a reduced 'i' (E -> i) or of the Unit literal ().
- *
- * Literal -> LITERAL item of the literal's type. ')' of '()' -> LITERAL item
- * with a TYPE_UNIT token. Identifier -> looked up in the global symtable:
- *  - variable: LITERAL item of the variable's type,
- *  - function: FUNC item of its return type; every Int argument passed to a
- *    Double parameter gets impl_int_conversion on its last output item,
- *  - not found (forward reference): FUNC item of type UNKNOWN.
- * Sets output->expr_type to the type of the new item.
- *
- * @param output     Postfix output (the arguments of a call are already in it).
- * @param gs         Shifted terminal symbol whose token is written.
- * @param param_list Argument lists of the call returned by run_i_parser().
- */
 // Remembers amount of args lists a call had and how many args each list has
 static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list){
   item->braces_cnt = 0;
@@ -88,6 +73,21 @@ static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list)
   }
 }
 
+/**
+ * @brief Appends the item of a reduced 'i' (E -> i) or of the Unit literal ().
+ *
+ * Literal -> LITERAL item of the literal's type. ')' of '()' -> LITERAL item
+ * with a TYPE_UNIT token. Identifier -> looked up in the global symtable:
+ *  - variable: LITERAL item of the variable's type,
+ *  - function: FUNC item of its return type; every Int argument passed to a
+ *    Double parameter gets impl_int_conversion on its last output item,
+ *  - not found (forward reference): FUNC item of type UNKNOWN.
+ * Sets output->expr_type to the type of the new item.
+ *
+ * @param output     Postfix output (the arguments of a call are already in it).
+ * @param gs         Shifted terminal symbol whose token is written.
+ * @param param_list Argument lists of the call returned by run_i_parser().
+ */
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
