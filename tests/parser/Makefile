@@ -37,6 +37,8 @@ endif
 # modules under test and the project code they depend on
 # (can be overridden, e.g. to run the tests against another implementation)
 SUPPORT_SRCS ?= $(SRC_DIR)/stack/src/stack.c \
+                $(SRC_DIR)/stack_gs/stack_gs.c \
+                $(SRC_DIR)/linked_list/linked_list_params.c \
                 $(SRC_DIR)/global_utils/allocator/allocator.c
 EXPR_SRCS    ?= $(SRC_DIR)/parser/expression.c $(SUPPORT_SRCS)
 PARSER_SRCS  ?= $(SRC_DIR)/parser/parser.c $(EXPR_SRCS)
