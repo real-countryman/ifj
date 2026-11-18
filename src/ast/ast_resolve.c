@@ -332,18 +332,6 @@ static void check_call(resolver_t *rs, ast_func_t *f, ast_arglist_t *args) {
   }
 }
 
-// Types of all arguments of a call
-// TODO check params
-// (user functions are checked in check_call, this is for the built-in ones)
-static void resolve_args(resolver_t *rs, ast_arglist_t *al) {
-  while (al != NULL){
-    for (ast_expr_t *a = al->args.first; a != NULL; a = a->next) {
-      resolve_expr(rs, a);
-    }
-    al = al->next;
-  }
-}
-
 static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
   ast_func_t *f = find_func(rs, e->as.call.name);
   if (f != NULL) {
@@ -352,14 +340,28 @@ static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
   }
 
   // built-in function
+  // f(args) with the parameters from the symtable
   sym_data_t *sd = find_function(rs->st, (char *)e->as.call.name);
   if (sd == NULL || !sd->details.func.is_builtin) {
     // neither a function of the program nor a built-in one
     fail(rs, SEM_ERR_UNDEF);
     return VAL_UNKNOWN;
   }
-  resolve_args(rs, e->as.call.arglists);
-  return sd->details.func.ret_type;
+  func_info_t *fi = &sd->details.func;
+  ast_arglist_t *al = e->as.call.arglists;
+  // exactly one list with the right number of arguments
+  if (al == NULL || al->next != NULL || al->args.cnt != (size_t)fi->param_count) {
+    fail(rs, SEM_ERR_ARGS);
+    return fi->ret_type;
+  }
+  // types of the arguments, 
+  // Int for Double sets int2float
+  size_t i = 0;
+  for (ast_expr_t *a = al->args.first; a != NULL; a = a->next, i++) {
+    resolve_expr(rs, a);
+    use_value(rs, a, fi->param_types[i], SEM_ERR_ARGS);
+  }
+  return fi->ret_type;
 }
 
 static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
