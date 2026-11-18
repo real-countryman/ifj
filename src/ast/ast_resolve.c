@@ -2,12 +2,6 @@
  * @file src/ast/ast_resolve.c
  * @brief Second pass over the AST
  * @author Michal Holeša <xholesm00>
- *
- * Value of a block is its last statement if that is an expression, else ()
- * A block ending with return never falls out so it is skipped when typing an if-expression
- * Variable types: table indexed by unique_id (var_id)
- * A call of a function with a left out return type resolves the callee first
- * A call back into a function that is still being resolved is recursion, it needs a declared return type
 */
 
 #include "ast_resolve.h"
