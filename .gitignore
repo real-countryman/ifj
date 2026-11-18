@@ -17,4 +17,10 @@ build/
 /tests/allocator/test_allocator
 /tests/allocator/test_allocator_vg
 
+/tests/parser/build
+/tests/parser_expression_mocking/build
+/tests/parser/expression/build
+/tests/integration/build
+/tests/symtable/build
+tests/ast/build
 /.vscode

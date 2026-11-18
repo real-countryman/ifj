@@ -90,7 +90,8 @@
  * // decided by the 2nd token
  * identifier_statement -> TYPE_IDENTIFIER TYPE_ASSIGN ternary_or_expression
  *                       | expression // can also start with ID, that's why
- *                                    // we call parse_expression(next, lookahead)
+ *                                    // we call parse_expression(next,
+ * lookahead)
  *
  * ---------------------------------------------------------------------
  *
@@ -145,7 +146,7 @@
 
 #include "../error.h"
 #include "../scanner.h"
-#include "symtable/symtable.h"
+#include "../symtable/symtable.h"
 #include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
@@ -157,9 +158,21 @@ temp_varval_symbol_t varval_buffer;
 
 temp_func_symbol_t func_buffer;
 
-symtable_t* symtable;
+symtable_t *symtable;
 
-void syntax_error(const char *msg) {
+static val_type_t last_expr_type = VAL_UNKNOWN;
+
+static val_type_t parse_expr(token_t *next, token_t *look) {
+  postfix_t out = {.expr_type = VAL_UNKNOWN};
+  int rc = parse_expression(next, look, &out);
+  if (rc != EXIT_SUCCESS) {
+    exit(rc);
+  }
+  last_expr_type = out.expr_type;
+  return last_expr_type;
+}
+
+static void syntax_error(const char *msg) {
   source_pos *pos = get_source_pos();
   fprintf(stderr, "Syntax error at %u:%u: %s\n", pos->row, pos->col, msg);
   exit(SYNTAX_ERR);
@@ -287,9 +300,18 @@ static void parse_omit_parentheses(token_t *next_token) {
   }
 }
 
+static int main_count = 0;
+static bool next_def_is_main = false;
+
 static void parse_def_main(token_t *next_token) {
   TERMINAL(TYPE_AT);
   TERMINAL_IDENTIFIER("main");
+  main_count++;
+  if (main_count > 1) {
+    exit(SEM_ERR_REDEF);
+  }
+  next_def_is_main = true;
+
   NON_TERMINAL(lf_or_def);
 }
 
@@ -308,20 +330,80 @@ static void parse_lf_or_def(token_t *next_token) {
   }
 }
 
+static int current_param_count = 0;
+static val_type_t current_ret_type = VAL_UNKNOWN;
+
+static void register_current_function(bool is_main) {
+  sym_data_t added_symbol = {
+      .kind = SYM_FUNC,
+      .details.func.is_main = is_main,
+      .details.func.ret_type = current_ret_type,
+      .details.func.explicit_ret =
+          current_ret_type == VAL_UNKNOWN ? false : true,
+      .details.func.ret_valid = current_ret_type == VAL_UNKNOWN ? false : true,
+      .details.func.is_builtin = false,
+      .details.func.is_defined = true,
+      .details.func.param_count = func_buffer.param_count};
+
+  if (added_symbol.details.func.param_count > 0) {
+    added_symbol.details.func.parameters = (parameter_t *)malloc(
+        sizeof(parameter_t) * added_symbol.details.func.param_count);
+    if (added_symbol.details.func.parameters == NULL) {
+      exit(INTERN_ERR);
+    }
+
+    for (int idx = 0; idx < added_symbol.details.func.param_count; idx++) {
+      added_symbol.details.func.parameters[idx].identifier =
+          func_buffer.parameters[idx].identifier;
+      added_symbol.details.func.parameters[idx].type =
+          func_buffer.parameters[idx].type;
+    }
+  } else {
+    added_symbol.details.func.parameters = NULL;
+  }
+  free(func_buffer.parameters);
+  func_buffer.parameters = NULL;
+
+  if (insert_function(symtable, func_buffer.identifier, &added_symbol) ==
+      NULL) {
+    exit(SEM_ERR_REDEF);
+  }
+}
+
 static void parse_def_non_main(token_t *next_token) {
+  bool is_main = next_def_is_main;
+  next_def_is_main = false;
   TERMINAL(KEYWORD_DEF);
-  //ADD TO SYMTABLE
+  func_buffer.identifier = strdup(next_token->att.string);
+  if (func_buffer.identifier == NULL) {
+    exit(INTERN_ERR);
+  }
+  func_buffer.parameters = NULL;
+  func_buffer.param_count = 0;
   TERMINAL(TYPE_IDENTIFIER);
+  ENTERSCOPE();
+  current_param_count = 0;
+  current_ret_type = VAL_UNKNOWN;
   NON_TERMINAL(omit_parentheses);
+  if (is_main && current_param_count > 0) {
+    exit(SEM_ERR_ARGS);
+  }
   NON_TERMINAL(omit_return_type);
+  if (is_main && current_ret_type != VAL_UNKNOWN &&
+      current_ret_type != VAL_UNIT) {
+    exit(SEM_ERR_COMP);
+  }
+  register_current_function(is_main);
   TERMINAL(TYPE_ASSIGN);
   NON_TERMINAL(block_or_oneline);
+  LEAVESCOPE();
 }
 
 static void parse_omit_return_type(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
     TERMINAL(TYPE_COLON);
+    current_ret_type = keyword_to_type(next_token);
     NON_TERMINAL(type);
     break;
 
@@ -394,14 +476,47 @@ static void parse_block_or_oneline(token_t *next_token) {
 
 static void parse_parameters(token_t *next_token) {
   switch (next_token->type) {
-  case TYPE_IDENTIFIER:
-  //identifikator 
+  case TYPE_IDENTIFIER: {
+    char *name = strdup(next_token->att.string);
+    if (name == NULL) {
+      exit(INTERN_ERR);
+    }
+
+    if (find_local(symtable, name) != NULL) {
+      exit(SEM_ERR_REDEF);
+    }
+
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_COLON);
-    //typ
+
+    val_type_t param_type = keyword_to_type(next_token);
     NON_TERMINAL(type);
+
+    sym_data_t data = {.kind = SYM_VAR};
+    data.details.var.type = param_type;
+    data.details.var.is_modifiable = false;
+    data.details.var.is_param = true;
+    data.details.var.unique_id = get_unique_id();
+
+    if (insert_symbol(symtable, name, &data) == NULL) {
+      exit(INTERN_ERR);
+    }
+    current_param_count++;
+    func_buffer.parameters =
+        realloc(func_buffer.parameters,
+                sizeof(parameter_t) * (func_buffer.param_count + 1));
+    if (func_buffer.parameters == NULL) {
+      exit(INTERN_ERR);
+    }
+    func_buffer.parameters[func_buffer.param_count].identifier = strdup(name);
+    func_buffer.parameters[func_buffer.param_count].type = param_type;
+    if (func_buffer.parameters[func_buffer.param_count].identifier == NULL) {
+      exit(INTERN_ERR);
+    }
+    func_buffer.param_count++;
     NON_TERMINAL(comma);
     break;
+  }
   case TYPE_RPAREN:
     break;
   default:
@@ -413,9 +528,6 @@ static void parse_comma(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_SEPERATOR:
     TERMINAL(TYPE_SEPERATOR);
-    // trailing comma needs a line break before ')' otherwise error
-    if (next_token->type == TYPE_RPAREN && !next_token->nl_before)
-      syntax_error("comma");
     NON_TERMINAL(parameters);
     break;
 
@@ -425,15 +537,38 @@ static void parse_comma(token_t *next_token) {
     syntax_error("comma");
   }
 }
+
+static void declare_loop_var(char *name) {
+    sym_data_t inserted_var = {
+        .kind = SYM_VAR,
+        .details.var.type = VAL_INT, 
+        .details.var.is_modifiable = false,
+        .details.var.is_param = false,
+        .details.var.unique_id = get_unique_id()
+    };
+
+    if (insert_symbol(symtable, name, &inserted_var) == NULL) {
+        exit(INTERN_ERR);
+    }
+}
+
 static void parse_for_rest(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_LF: // NEW LINE AFTER KEYWORD FOR
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
 
+    char *loop_var_name_lf = strdup(next_token->att.string);
+    if (loop_var_name_lf == NULL) {
+      exit(INTERN_ERR);
+    }
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_ARROW);
-    parse_expression(next_token, NULL, NULL);
+    
+    parse_expr(next_token, NULL);
+    if (last_expr_type != VAL_INT) {
+        exit(SEM_ERR_COMP);
+    }
 
     if (next_token->type == TYPE_IDENTIFIER &&
         strcmp(next_token->att.string, "to") == 0) {
@@ -441,17 +576,31 @@ static void parse_for_rest(token_t *next_token) {
     } else {
       TERMINAL_IDENTIFIER("until");
     }
-    parse_expression(next_token, NULL, NULL);
+    
+    parse_expr(next_token, NULL);
+    if (last_expr_type != VAL_INT) {
+        exit(SEM_ERR_COMP);
+    }
 
     if (next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
-      parse_expression(next_token, NULL, NULL);
+      parse_expr(next_token, NULL);
+      if (last_expr_type != VAL_INT) {
+          exit(SEM_ERR_COMP);
+      }
     }
+    
+    ENTERSCOPE();
+    declare_loop_var(loop_var_name_lf);
+    
     TERMINAL(TYPE_LF);
 
     while (next_token->type == KEYWORD_IF) {
       TERMINAL(KEYWORD_IF);
-      parse_expression(next_token, NULL, NULL);
+      parse_expr(next_token, NULL);
+      if (last_expr_type != VAL_BOOLEAN) {
+          exit(SEM_ERR_COMP); 
+      }
       TERMINAL(TYPE_LF);
     }
 
@@ -463,14 +612,24 @@ static void parse_for_rest(token_t *next_token) {
       TERMINAL(TYPE_INDENT);
       NON_TERMINAL(block);
     } else {
-      parse_expression(next_token, NULL, NULL); // ONE LINE FOR LOOP
+      parse_expr(next_token, NULL); // ONE LINE FOR LOOP
     }
+    
+    LEAVESCOPE();
     break;
 
-  case TYPE_IDENTIFIER: // CONDITIONS IN SAME LINE AS FOR KEYWORD
+  case TYPE_IDENTIFIER: { // CONDITIONS IN SAME LINE AS FOR KEYWORD
+    char *loop_var_name_id = strdup(next_token->att.string);
+    if (loop_var_name_id == NULL) {
+      exit(INTERN_ERR);
+    }
     TERMINAL(TYPE_IDENTIFIER);
     TERMINAL(TYPE_ARROW);
-    parse_expression(next_token, NULL, NULL);
+    
+    parse_expr(next_token, NULL);
+    if (last_expr_type != VAL_INT) {
+        exit(SEM_ERR_COMP); 
+    }
 
     if (next_token->type == TYPE_IDENTIFIER &&
         strcmp(next_token->att.string, "to") == 0) {
@@ -478,23 +637,36 @@ static void parse_for_rest(token_t *next_token) {
     } else {
       TERMINAL_IDENTIFIER("until");
     }
-    parse_expression(next_token, NULL, NULL);
+    
+    parse_expr(next_token, NULL);
+    if (last_expr_type != VAL_INT) {
+        exit(SEM_ERR_COMP);
+    }
 
     if (next_token->type != KEYWORD_DO && next_token->type != TYPE_LF) {
       TERMINAL_IDENTIFIER("by");
-      parse_expression(next_token, NULL, NULL);
+      parse_expr(next_token, NULL);
+      if (last_expr_type != VAL_INT) {
+          exit(SEM_ERR_COMP); 
+      }
     }
 
     TERMINAL(KEYWORD_DO);
+    
+    ENTERSCOPE();
+    declare_loop_var(loop_var_name_id);
 
     if (next_token->type == TYPE_LF) {
       TERMINAL(TYPE_LF);
       TERMINAL(TYPE_INDENT);
       NON_TERMINAL(block);
     } else {
-      parse_expression(next_token, NULL, NULL);
+      parse_expr(next_token, NULL);
     }
+    
+    LEAVESCOPE();
     break;
+  }
   default:
     syntax_error("for_rest");
   }
@@ -565,7 +737,7 @@ static void parse_block(token_t *next_token) {
     break;
 
   default: // anything else is up to expression.c
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
     NON_TERMINAL(block_tail);
   }
 }
@@ -616,7 +788,7 @@ static void parse_identifier_statement(token_t *next_token) {
       }
       NON_TERMINAL(ternary_or_expression);
     } else {
-      parse_expression(next_token, &lookahead_token, NULL);
+      parse_expr(next_token, &lookahead_token);
     }
   }
 }
@@ -625,7 +797,10 @@ static void parse_if_statement(token_t *next_token) {
   switch (next_token->type) {
   case KEYWORD_IF:
     TERMINAL(KEYWORD_IF);
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
+    if (last_expr_type != VAL_BOOLEAN) {
+        exit(SEM_ERR_COMP);
+    }
     TERMINAL(KEYWORD_THEN);
     NON_TERMINAL(if_body);
     if (next_token->type == KEYWORD_ELSE) {
@@ -643,33 +818,45 @@ static void parse_if_statement(token_t *next_token) {
 }
 
 static void parse_if_body(token_t *next_token) {
+
+  ENTERSCOPE();
   if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
     NON_TERMINAL(block);
   } else {
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
   }
+  LEAVESCOPE();
 }
 
 static void parse_var_definition(token_t *next_token) {
   switch (next_token->type) {
   case KEYWORD_VAR:
     TERMINAL(KEYWORD_VAR);
-
-    if (next_token->type == TYPE_IDENTIFIER) {
-        add_identifier_buffer(&varval_buffer, next_token->att.string);
-        if (find_local(symtable, varval_buffer.identifier) != NULL) {
-            exit(SEM_ERR_REDEF); 
-        }
-        varval_buffer.is_modifiable = true;
+    add_identifier_buffer(&varval_buffer, next_token->att.string);
+    if (find_local(symtable, varval_buffer.identifier) != NULL) {
+      exit(SEM_ERR_REDEF);
     }
+    varval_buffer.is_modifiable = true;
 
     TERMINAL(TYPE_IDENTIFIER);
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
-    store_varval_buffer(symtable, &varval_buffer, VAL_INT);
+    if (varval_buffer.has_type) {
+        if (varval_buffer.type != last_expr_type) {
+            if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+                exit(SEM_ERR_COMP);
+            }
+        }
+    } else if (last_expr_type == VAL_UNKNOWN) {
+        exit(SEM_ERR_COMP); 
+    }
+
+    val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
+
+    store_varval_buffer(symtable, &varval_buffer, final_type);
     break;
   default:
     syntax_error("var_definition");
@@ -683,7 +870,7 @@ static void parse_val_definition(token_t *next_token) {
 
     add_identifier_buffer(&varval_buffer, next_token->att.string);
     if (find_local(symtable, varval_buffer.identifier) != NULL) {
-        exit(SEM_ERR_REDEF); 
+      exit(SEM_ERR_REDEF);
     }
     varval_buffer.is_modifiable = false;
 
@@ -691,8 +878,21 @@ static void parse_val_definition(token_t *next_token) {
     NON_TERMINAL(var_val_ids);
     TERMINAL(TYPE_ASSIGN);
     NON_TERMINAL(ternary_or_expression);
+    if (varval_buffer.has_type) {
+        if (varval_buffer.type != last_expr_type) {
+            if (!(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+                exit(SEM_ERR_COMP);
+            }
+        }
+    } else if (last_expr_type == VAL_UNKNOWN) {
+        exit(SEM_ERR_COMP); 
+    }
+
+    val_type_t final_type = (varval_buffer.has_type && varval_buffer.type == VAL_DOUBLE) ? VAL_DOUBLE : last_expr_type;
+
+    store_varval_buffer(symtable, &varval_buffer, final_type);
+
     break;
-    store_varval_buffer(symtable, &varval_buffer, VAL_INT);
   default:
     syntax_error("val_definition");
   }
@@ -701,7 +901,7 @@ static void parse_val_definition(token_t *next_token) {
 static void parse_var_val_ids(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_COLON:
-    
+
     TERMINAL(TYPE_COLON);
 
     varval_buffer.has_type = true;
@@ -709,8 +909,8 @@ static void parse_var_val_ids(token_t *next_token) {
 
     NON_TERMINAL(type);
     break;
-  
-    case TYPE_ASSIGN:
+
+  case TYPE_ASSIGN:
     varval_buffer.has_type = false;
     break;
   default:
@@ -722,11 +922,18 @@ static void parse_while_loop(token_t *next_token) {
   switch (next_token->type) {
   case KEYWORD_WHILE:
     TERMINAL(KEYWORD_WHILE);
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
+
+    if (last_expr_type != VAL_BOOLEAN) {
+        exit(SEM_ERR_COMP);
+    }
+
     TERMINAL(KEYWORD_DO);
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
+    ENTERSCOPE();
     NON_TERMINAL(block);
+    LEAVESCOPE();
     break;
   default:
     syntax_error("while_loop");
@@ -738,7 +945,7 @@ static void parse_ternary_or_expression(token_t *next_token) {
   ternary_end_on_indent = false;
   if (next_token->type == KEYWORD_IF) {
     TERMINAL(KEYWORD_IF);
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
     TERMINAL(KEYWORD_THEN);
     NON_TERMINAL(omit_lf_expression);
     NON_TERMINAL(omit_lf_else);
@@ -751,7 +958,7 @@ static void parse_ternary_or_expression(token_t *next_token) {
       NON_TERMINAL(end_on_indent);
     }
   } else {
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
   }
 }
 
@@ -759,11 +966,11 @@ static void parse_omit_lf_expression(token_t *next_token) {
   if (next_token->type == TYPE_LF) {
     TERMINAL(TYPE_LF);
     TERMINAL(TYPE_INDENT);
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
 
     ternary_end_on_indent = true;
   } else {
-    parse_expression(next_token, NULL, NULL);
+    parse_expr(next_token, NULL);
 
     ternary_end_on_indent = false;
   }
@@ -819,7 +1026,9 @@ static void parse_else_end_on_indent(token_t *next_token) {
 
 // todo: don't exit right away!
 int parse() {
-    symtable = symtable_init();
+    
+  symtable = symtable_init();
+  insert_builtin_functions(symtable);
   token_t next_token;
   int rc = get_next_token(&next_token);
   if (rc != EXIT_SUCCESS) {
@@ -827,6 +1036,7 @@ int parse() {
   }
 
   parse_prolog(&next_token);
+  MAINCNTAFTERPARSE(); // Checks if 1 main function
   destroy_symtable(symtable);
   return EXIT_SUCCESS;
 }
