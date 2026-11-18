@@ -147,8 +147,9 @@ START_TEST(fn_return_type_omitted) {
   parse_ok(PROLOG "def f(x: Int) = x\n"
                   "@main def main() =\n"
                   "  print(f(1))\n");
-  ck_assert_int_eq(func("f")->ret_type, UNKNOWN);
-  ck_assert_int_eq(func("main")->ret_type, UNKNOWN);
+  // inferred by ast_resolve() from the bodies
+  ck_assert_int_eq(func("f")->ret_type, VAL_INT);
+  ck_assert_int_eq(func("main")->ret_type, VAL_UNIT);
 }
 END_TEST
 

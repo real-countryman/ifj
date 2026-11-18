@@ -6,6 +6,7 @@
  * Value of a block is its last statement if that is an expression, else ()
  * A block ending with return never falls out so it is skipped when typing an if-expression
  * Variable types: table indexed by unique_id (var_id)
+ * A call of a function with a left out return type resolves the callee first
 */
 
 #include "ast_resolve.h"
@@ -20,6 +21,7 @@ typedef struct resolver {
   ast_t *ast;
   symtable_t *st;
   ast_func_t **funcs; // all functions in source order
+  char *state;        // per function: 0 not resolved, 1 in progress, 2 done
   size_t nfuncs;
   val_type_t *vtypes; // var_id -> type
   size_t vcap;
@@ -67,6 +69,16 @@ static val_type_t vt_get(resolver_t *rs, int id) {
   return rs->vtypes[id];
 }
 
+// Position of f in funcs
+static size_t func_index(resolver_t *rs, const ast_func_t *f) {
+  for (size_t i = 0; i < rs->nfuncs; i++) {
+    if (rs->funcs[i] == f) {
+      return i;
+    }
+  }
+  return 0;
+}
+
 static ast_func_t *find_func(resolver_t *rs, const char *name) {
   for (size_t i = 0; i < rs->nfuncs; i++) {
     if (rs->funcs[i]->receiver == NULL && strcmp(rs->funcs[i]->name, name) == 0) {
@@ -86,9 +98,19 @@ static ast_func_t *find_ext(resolver_t *rs, val_type_t recv, const char *name) {
   return NULL;
 }
 
-// Return type
+static void resolve_func(resolver_t *rs, ast_func_t *f);
+
+// Return type of f, resolves f first if its type was left out
 static val_type_t ret_of(resolver_t *rs, ast_func_t *f) {
-  (void)rs;
+  if (f->ret_type != VAL_UNKNOWN) {
+    return f->ret_type;
+  }
+  // not resolved yet: infer it now, so the order of definitions does not matter
+  // in progress (recursion): stays UNKNOWN
+  size_t i = func_index(rs, f);
+  if (rs->state[i] == 0) {
+    resolve_func(rs, f);
+  }
   return f->ret_type;
 }
 
@@ -454,6 +476,13 @@ static void resolve_block(resolver_t *rs, ast_block_t *b) {
 }
 
 static void resolve_func(resolver_t *rs, ast_func_t *f) {
+  // every function only once
+  size_t idx = func_index(rs, f);
+  if (rs->state[idx] != 0) {
+    return;
+  }
+  rs->state[idx] = 1;
+
   // receiver and parameters are typed from the header
   if (f->receiver != NULL) {
     vt_set(rs, f->receiver->var_id, f->receiver->type);
@@ -465,6 +494,23 @@ static void resolve_func(resolver_t *rs, ast_func_t *f) {
   }
 
   resolve_block(rs, f->body);
+
+  // return type left out
+  if (rs->err == 0 && f->ret_type == VAL_UNKNOWN) {
+    val_type_t t = block_type(f->body);
+    // the body ends with return
+    ast_stmt_t *last = f->body != NULL ? f->body->last : NULL;
+    if (last != NULL && last->kind == AST_STMT_RETURN) {
+      t = last->as.expr != NULL ? last->as.expr->type : VAL_UNIT;
+    }
+    if (t == VAL_UNKNOWN || t == VAL_ANY) {
+      fail(rs, SEM_ERR_COMP);
+    } else {
+      f->ret_type = t;
+    }
+  }
+
+  rs->state[idx] = 2;
 }
 
 int ast_resolve(ast_t *ast, symtable_t *st) {
@@ -480,6 +526,7 @@ int ast_resolve(ast_t *ast, symtable_t *st) {
   }
   size_t n = rs.nfuncs ? rs.nfuncs : 1;
   SAFE_MALLOC(rs.funcs, n * sizeof(*rs.funcs));
+  SAFE_CALLOC(rs.state, n, 1);
   size_t i = 0;
   for (ast_func_t *f = ast->first_func; f != NULL; f = f->next) {
     rs.funcs[i++] = f;
@@ -490,6 +537,7 @@ int ast_resolve(ast_t *ast, symtable_t *st) {
   }
 
   free(rs.funcs);
+  free(rs.state);
   free(rs.vtypes);
   return rs.err;
 }
