@@ -27,7 +27,7 @@ typedef struct resolver {
   val_type_t *vtypes; // var_id -> type
   size_t vcap;
   ast_func_t *cur;     // function being resolved
-  bool cur_has_return; // `return` somewhere in cur
+  bool cur_has_return; // 'return' somewhere in cur
   int err;             // first error or 0
 } resolver_t;
 
@@ -301,8 +301,40 @@ static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
   return VAL_UNKNOWN;
 }
 
+// Arguments of a user function / extension method against its parameters
+static void check_call(resolver_t *rs, ast_func_t *f, ast_arglist_t *args) {
+  ast_paramlist_t *pl = f->param_lists;
+  ast_arglist_t *al = args;
+  // NULL means no parentheses
+  if ((pl == NULL) != (al == NULL)) {
+    fail(rs, SEM_ERR_ARGS);
+    return;
+  }
+  while (pl != NULL && al != NULL) {
+    // number of arguments in this list
+    if (pl->cnt != al->args.cnt) {
+      fail(rs, SEM_ERR_ARGS);
+      return;
+    }
+    // types of the arguments
+    // Int for Double sets int2float
+    ast_param_t *p = pl->first;
+    for (ast_expr_t *a = al->args.first; a != NULL; a = a->next, p = p->next) {
+      resolve_expr(rs, a);
+      use_value(rs, a, p->type, SEM_ERR_ARGS);
+    }
+    pl = pl->next;
+    al = al->next;
+  }
+  // different number of lists
+  if (pl != NULL || al != NULL) {
+    fail(rs, SEM_ERR_ARGS);
+  }
+}
+
 // Types of all arguments of a call
 // TODO check params
+// (user functions are checked in check_call, this is for the built-in ones)
 static void resolve_args(resolver_t *rs, ast_arglist_t *al) {
   while (al != NULL){
     for (ast_expr_t *a = al->args.first; a != NULL; a = a->next) {
@@ -315,7 +347,7 @@ static void resolve_args(resolver_t *rs, ast_arglist_t *al) {
 static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
   ast_func_t *f = find_func(rs, e->as.call.name);
   if (f != NULL) {
-    resolve_args(rs, e->as.call.arglists);
+    check_call(rs, f, e->as.call.arglists);
     return ret_of(rs, f);
   }
 
@@ -345,7 +377,7 @@ static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
   // extension method wins over a built-in member
   ast_func_t *f = find_ext(rs, rt, name);
   if (f != NULL) {
-    resolve_args(rs, e->as.member.arglists);
+    check_call(rs, f, e->as.member.arglists);
     return ret_of(rs, f);
   }
 
