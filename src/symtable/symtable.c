@@ -406,6 +406,8 @@ void insert_builtin_functions(symtable_t* symtable)
 
     insert_builtin_function(symtable, "readDouble", 0, NULL, NULL, VAL_DOUBLE);
 
+    insert_builtin_function(symtable, "readBoolean", 0, NULL, NULL, VAL_BOOLEAN);
+
     char* print_names[] = {"value"};
     val_type_t print_types[] = {VAL_ANY};
     insert_builtin_function(symtable, "print", 1, print_names, print_types, VAL_UNIT);

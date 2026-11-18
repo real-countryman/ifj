@@ -11,7 +11,7 @@
  * Keep it in step with ast.h - one empty function per declaration.
  */
 #ifndef AST_STAGE
-#define AST_STAGE 8
+#define AST_STAGE 9
 #endif
 #include <signal.h>
 #define stack_t proj_stack_t
@@ -19,7 +19,6 @@
 
 #if AST_STAGE >= 1
 void ast_init(ast_t *ast) {
-  ast->allocs = NULL;
   ast->first_func = NULL;
   ast->last_func = NULL;
 }
@@ -208,4 +207,14 @@ void ast_add_func(ast_t *ast, ast_func_t *func) {
   (void)ast;
   (void)func;
 }
+#endif
+
+#if AST_STAGE >= 9
+void ast_expr_free(ast_expr_t *expr) { (void)expr; }
+void ast_stmt_free(ast_stmt_t *stmt) { (void)stmt; }
+void ast_block_free(ast_block_t *block) { (void)block; }
+void ast_arglist_free(ast_arglist_t *list) { (void)list; }
+void ast_param_free(ast_param_t *param) { (void)param; }
+void ast_paramlist_free(ast_paramlist_t *list) { (void)list; }
+void ast_func_free(ast_func_t *func) { (void)func; }
 #endif

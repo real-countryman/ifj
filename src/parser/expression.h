@@ -34,6 +34,10 @@ typedef enum identifier_type {
  *                      the stack to Double (INT2FLOAT); set on the last item
  *                      of the Int operand, so `type` stays VAL_INT
  *  uminus              TYPE_MINUS item that is unary (one operand)
+ * 
+ *  braces_cnt          FUNC/EXTKW: number of argument lists written at call
+ *  brace_sizes        how many args each list has (NULL = 0)
+ *                      freed by postfix_destroy()           
  */
 typedef struct symtable_token {
   token_t token;
@@ -41,6 +45,8 @@ typedef struct symtable_token {
   val_type_t type;
   bool impl_int_conversion;
   bool uminus;
+  size_t braces_cnt;
+  size_t *brace_sizes;
 } symtable_token_t;
 
 /**
@@ -79,5 +85,8 @@ typedef struct postfix {
  *         error, exit(3 / 5 / 6) for semantic errors.
  */
 int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output);
+
+// Frees items of a postfix
+void postfix_destroy(postfix_t *pf);
 
 #endif

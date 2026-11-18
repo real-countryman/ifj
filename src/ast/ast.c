@@ -5,42 +5,44 @@
  */
 
 #include "ast.h"
-#include "../global_utils/allocator/allocator.h"
+#include "../global_utils/safe_alloc_utils.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 // Empty tree
 void ast_init(ast_t *ast){
-    ast->allocs = allocator_init();
     ast->first_func = NULL;
     ast->last_func = NULL;
 }
 
-// Frees everything the tree owns
+// Frees every function
 void ast_destroy(ast_t *ast){
-    if (ast->allocs != NULL)
-        allocator_free_all(ast->allocs);
-    ast->allocs = NULL;
+    ast_func_t *f = ast->first_func;
+    while (f != NULL) {
+        ast_func_t *next = f->next;
+        ast_func_free(f);
+        f = next;
+    }
     ast->first_func = NULL;
     ast->last_func = NULL;
 }
 
-// Memory owned by the tree
+// Zeroed node
 static void *ast_alloc(ast_t *ast, size_t size){
+    (void)ast;
     void *ptr;
     SAFE_CALLOC(ptr, 1, size);
-    allocator_insert(ptr, ast->allocs);
     return ptr;
 }
 
 // Copy of a string
 char *ast_strdup(ast_t *ast, const char *s){
+    (void)ast;
     size_t len = strlen(s) + 1;
     char *copy;
     SAFE_MALLOC(copy, len);
     memcpy(copy, s, len);
-    allocator_insert(copy, ast->allocs);
     return copy;
 }
 
@@ -267,4 +269,141 @@ void ast_add_func(ast_t *ast, ast_func_t *func) {
   else
     ast->first_func = func;
   ast->last_func = func;
+}
+
+// Freeing
+// Strings are const char * in the nodes
+static void free_str(const char *s) {
+  free((void *)s);
+}
+
+// Expressions linked through ->next
+static void free_expr_list(ast_expr_list_t *list) {
+  ast_expr_t *e = list->first;
+  while (e != NULL) {
+    ast_expr_t *next = e->next;
+    ast_expr_free(e);
+    e = next;
+  }
+}
+
+void ast_expr_free(ast_expr_t *expr) {
+  if (expr == NULL)
+    return;
+  switch (expr->kind) {
+  case AST_EXPR_STRING:
+    free_str(expr->as.str_val);
+    break;
+  case AST_EXPR_VAR:
+    free_str(expr->as.var.name);
+    break;
+  case AST_EXPR_UNARY:
+    ast_expr_free(expr->as.unary.operand);
+    break;
+  case AST_EXPR_BINARY:
+    ast_expr_free(expr->as.binary.lhs);
+    ast_expr_free(expr->as.binary.rhs);
+    break;
+  case AST_EXPR_CALL:
+    free_str(expr->as.call.name);
+    ast_arglist_free(expr->as.call.arglists);
+    break;
+  case AST_EXPR_MEMBER:
+    ast_expr_free(expr->as.member.receiver);
+    free_str(expr->as.member.name);
+    ast_arglist_free(expr->as.member.arglists);
+    break;
+  case AST_EXPR_IF:
+    ast_expr_free(expr->as.if_expr.cond);
+    ast_block_free(expr->as.if_expr.then_blk);
+    ast_block_free(expr->as.if_expr.else_blk);
+    break;
+  default: // INT, DOUBLE, BOOL, UNIT own nothing
+    break;
+  }
+  free(expr);
+}
+
+void ast_arglist_free(ast_arglist_t *list) {
+  while (list != NULL) {
+    ast_arglist_t *next = list->next;
+    free_expr_list(&list->args);
+    free(list);
+    list = next;
+  }
+}
+
+void ast_stmt_free(ast_stmt_t *stmt) {
+  if (stmt == NULL)
+    return;
+  switch (stmt->kind) {
+  case AST_STMT_DECL:
+    free_str(stmt->as.decl.name);
+    ast_expr_free(stmt->as.decl.init);
+    break;
+  case AST_STMT_ASSIGN:
+    free_str(stmt->as.assign.name);
+    ast_expr_free(stmt->as.assign.value);
+    break;
+  case AST_STMT_WHILE:
+    ast_expr_free(stmt->as.while_loop.cond);
+    ast_block_free(stmt->as.while_loop.body);
+    break;
+  case AST_STMT_FOR:
+    free_str(stmt->as.for_loop.var);
+    ast_expr_free(stmt->as.for_loop.from);
+    ast_expr_free(stmt->as.for_loop.to);
+    ast_expr_free(stmt->as.for_loop.step);
+    free_expr_list(&stmt->as.for_loop.guards);
+    ast_block_free(stmt->as.for_loop.body);
+    break;
+  case AST_STMT_RETURN:
+  case AST_STMT_EXPR:
+    ast_expr_free(stmt->as.expr);
+    break;
+  }
+  free(stmt);
+}
+
+void ast_block_free(ast_block_t *block) {
+  if (block == NULL)
+    return;
+  ast_stmt_t *s = block->first;
+  while (s != NULL) {
+    ast_stmt_t *next = s->next;
+    ast_stmt_free(s);
+    s = next;
+  }
+  free(block);
+}
+
+void ast_param_free(ast_param_t *param) {
+  if (param == NULL)
+    return;
+  free_str(param->name);
+  free(param);
+}
+
+void ast_paramlist_free(ast_paramlist_t *list) {
+  while (list != NULL) {
+    ast_paramlist_t *next = list->next;
+    ast_param_t *p = list->first;
+    while (p != NULL) {
+      ast_param_t *pnext = p->next;
+      ast_param_free(p);
+      p = pnext;
+    }
+    free(list);
+    list = next;
+  }
+}
+
+void ast_func_free(ast_func_t *func) {
+  if (func == NULL)
+    return;
+  free_str(func->name);
+  ast_param_free(func->receiver);
+  ast_paramlist_free(func->param_lists);
+  ast_block_free(func->body);
+  free(func);
 }
