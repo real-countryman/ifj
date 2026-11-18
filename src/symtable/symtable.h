@@ -16,6 +16,7 @@
 #include "../stack/include/stack_p.h"
 #include "../scanner.h"
 #include "../error.h"
+#include "../global_utils/safe_alloc_utils.h"
 #define INITIALCAPACITY 512
 
 #define ENTERSCOPE() \

@@ -7,7 +7,6 @@
 #include "../scanner.h"
 #include "../stack/include/stack.h"
 #include "parser_expr_shared.h"
-#include "../global_utils/allocator/allocator.h"
 #include "../linked_list/linked_list_params.h" // parameters_head_t
 #include "expression.h"                        // postfix_t
 #include <stdbool.h>

@@ -10,7 +10,7 @@ ifeq ($(strip $(CHECK)),)
 CHECK   := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
-SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c $(ROOT)/src/global_utils/allocator/allocator.c
+SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c 
 TESTS   := test_htab test_htab_destroy
 
 all: $(TESTS)

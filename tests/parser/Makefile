@@ -43,8 +43,7 @@ SUPPORT_SRCS ?= $(SRC_DIR)/stack/src/stack.c \
                 $(SRC_DIR)/hashtable/src/htab_utils.c \
                 $(SRC_DIR)/ast/ast.c \
                 $(SRC_DIR)/ast/ast_postfix.c \
-                $(SRC_DIR)/ast/ast_resolve.c \
-                $(SRC_DIR)/global_utils/allocator/allocator.c
+                $(SRC_DIR)/ast/ast_resolve.c
 EXPR_SRCS    ?= $(SRC_DIR)/parser/expression.c $(SUPPORT_SRCS)
 PARSER_SRCS  ?= $(SRC_DIR)/parser/parser.c $(EXPR_SRCS)
 # the real symtable (the parser registers functions, parameters and built-ins)

@@ -189,7 +189,6 @@ int main(int argc, char **argv) {
              "%s/tests/symtable/test_symtable.c %s "
              "%s/src/hashtable/src/htab.c %s/src/hashtable/src/htab_utils.c "
              "%s/src/stack/src/stack.c "
-             "%s/src/global_utils/allocator/allocator.c -o %s "
              "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,"
              "--wrap=strdup 2>&1",
              root, root, root, root, root, mut_c, root, root, root, root, bin);

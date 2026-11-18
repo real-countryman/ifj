@@ -3,7 +3,6 @@
 #ifndef HTAB_P__
 #define HTAB_P__
 
-#include "../../global_utils/allocator/allocator.h"
 #include "htab.h"
 
 typedef enum state_flag { EMPTY, OCCUPIED } H_ITEM_STATE;

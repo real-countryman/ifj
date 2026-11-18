@@ -41,7 +41,6 @@ TARGET := $(BUILD)/test_parser
 # parser.c needs the symtable (real one) and what it is built on
 SYM_SRCS := $(SRC_DIR)/symtable/symtable.c $(SRC_DIR)/stack/src/stack.c \
             $(SRC_DIR)/hashtable/src/htab.c $(SRC_DIR)/hashtable/src/htab_utils.c \
-            $(SRC_DIR)/global_utils/allocator/allocator.c \
             $(SRC_DIR)/ast/ast.c $(SRC_DIR)/ast/ast_postfix.c
 vpath %.c $(sort $(dir $(SYM_SRCS)))
 
