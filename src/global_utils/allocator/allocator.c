@@ -106,7 +106,7 @@ int allocator_remove_ptr(alloc_list_t *list_ptr, void *ptr_to_remove) {
   return EXIT_FAILURE;
 }
 
-char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr) {
+/*char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr) {
   if (str_ptr == NULL || alloc_list_ptr == NULL) {
     fprintf(stderr, "Passed NULL into strdup_safe()\n");
     return NULL;
@@ -124,5 +124,5 @@ char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr) {
   }
 
   return malloc_ret_ptr;
-}
+}*/
 // End allocator.c

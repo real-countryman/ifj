@@ -60,7 +60,7 @@
  * @param str String to be duplicated
  * @return char* Pointer to new string on heap, NULL if NULL is passed, exit on failed allocation
  */
-char* strdup_safe(const char* str)
+static inline char* strdup_safe(const char* str)
 {
     if(str == NULL)
     {

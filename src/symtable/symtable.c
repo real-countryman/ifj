@@ -116,11 +116,11 @@ void destroy_symtable(symtable_t* symtab_ptr)
     {
         for(size_t i = 0; i < global->bucket_cnt; i++)
         {
-            if(global->item[i].STATE != OCCUPIED)
+            if(global->items[i].STATE != OCCUPIED)
             {
                 continue;
             }
-            sym_data_t* data = global->item[i].key_val.value;
+            sym_data_t* data = global->items[i].key_val.value;
             if(data != NULL && data->kind != SYM_VAR)
             {
                 free_func_params(&data->details.func);
