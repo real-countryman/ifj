@@ -146,6 +146,7 @@ PARSER_SRCS = $(SRC)/parser/parser.c \
               $(SRC)/hashtable/src/htab.c \
               $(SRC)/hashtable/src/htab_utils.c \
               $(SRC)/stack/src/stack.c \
+              $(SRC)/stack_gs/stack_gs.c \
               $(SRC)/linked_list/linked_list_params.c \
               $(SRC)/ast/ast.c \
               $(SRC)/ast/ast_postfix.c \
