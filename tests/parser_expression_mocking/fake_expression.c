@@ -3,6 +3,8 @@
  * @brief Permissive fake of parse_expression(), see fake_expression.h.
  */
 #include "ast/ast_resolve.h"
+#include "parser_expr_shared.h" /* extern symtable_t *symtable */
+#include "symtable/symtable.h"
 #include "fake_expression.h"
 #include "error.h"
 #include <stdlib.h>
@@ -93,6 +95,11 @@ static int depth;
 static bool guess_bool;
 static bool have_first;
 static TokenType first_type;
+/* the whole expression is one variable: its type comes from the symtable */
+static bool first_is_id;
+static char first_id[64];
+/* the expression starts with '(' (so a comparison inside is the top level) */
+static bool paren_first;
 
 static val_type_t guessed_type(void) {
   if (guess_bool)
@@ -105,6 +112,15 @@ static val_type_t guessed_type(void) {
   case KEYWORD_TRUE:
   case KEYWORD_FALSE:
     return VAL_BOOLEAN;
+  case TYPE_UNIT:
+    return VAL_UNIT;
+  case TYPE_IDENTIFIER:
+    if (first_is_id && symtable != NULL) {
+      sym_data_t *sd = find_symbol(symtable, first_id);
+      if (sd != NULL && sd->kind == SYM_VAR)
+        return sd->details.var.type;
+    }
+    return VAL_INT;
   default:
     return VAL_INT;
   }
@@ -132,9 +148,17 @@ static void operand(void) {
       guess_bool = true;
     adv();
   }
+  bool first_here = false;
   if (depth == 1 && !have_first) {
     have_first = true;
+    first_here = true;
     first_type = tok->type;
+    paren_first = tok->type == TYPE_LPAREN;
+    first_is_id = tok->type == TYPE_IDENTIFIER && tok->att.string != NULL;
+    if (first_is_id) {
+      strncpy(first_id, tok->att.string, sizeof first_id - 1);
+      first_id[sizeof first_id - 1] = '\0';
+    }
   }
 
   switch (tok->type) {
@@ -153,6 +177,8 @@ static void operand(void) {
       adv();
       break;
     }
+    if (first_here && is(TYPE_LPAREN))
+      first_is_id = false; /* a call, not a variable */
     while (is(TYPE_LPAREN))
       args();
     break;
@@ -160,6 +186,8 @@ static void operand(void) {
   case TYPE_LPAREN:
     adv();
     if (is(TYPE_RPAREN)) { /* unit literal () */
+      if (first_here)
+        first_type = TYPE_UNIT;
       adv();
       break;
     }
@@ -172,6 +200,8 @@ static void operand(void) {
 
   while (is(TYPE_DOT)) {
     adv();
+    if (depth == 1)
+      first_is_id = false;
     if (depth == 1 && is(TYPE_IDENTIFIER) && tok->att.string) {
       /* a member changes the type of the first operand */
       const char *m = tok->att.string;
@@ -189,8 +219,10 @@ static void expr(void) {
   depth++;
   operand();
   while (is_binary_op()) {
-    if (depth == 1 && !is(TYPE_PLUS) && !is(TYPE_MINUS) && !is(TYPE_MUL) &&
-        !is(TYPE_DIV))
+    if (depth == 1)
+      first_is_id = false;
+    if ((depth == 1 || (depth == 2 && paren_first)) && !is(TYPE_PLUS) &&
+        !is(TYPE_MINUS) && !is(TYPE_MUL) && !is(TYPE_DIV))
       guess_bool = true; /* comparison or && / || */
     adv();
     operand();
@@ -238,6 +270,8 @@ int parse_expression(token_t *next_token, token_t *lookahead_token,
   depth = 0;
   guess_bool = false;
   have_first = false;
+  first_is_id = false;
+  paren_first = false;
   pending = lookahead_token;
 
   size_t idx = call_count++;

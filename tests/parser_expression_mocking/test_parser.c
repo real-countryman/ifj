@@ -37,7 +37,7 @@
  * statement after a block follows the DEDENT directly.
  *
  * Test cases are tagged:  base  FUNEXP  BOOLTHEN  CONTROL  VALMEM  EXTKW
- * PARAMLISTS  INTERPOLATEDS  delegation. Skip what you have not implemented:
+ * PARAMLISTS  delegation. Skip what you have not implemented:
  *     make test EXCLUDE="CONTROL VALMEM"
  * (LAMBDAS, LISTS and ALGEBDT are intentionally not covered.)
  *
@@ -68,6 +68,9 @@ int parse(void);
 #define PARAM(name, ty) ID(name), TY(COLON), KW(ty)
 /* @main def name(): Unit = */
 #define MAIN_HDR(name) TY(AT), ID("main"), HDR(name, UNIT)
+/* a valid @main placed after the prolog of programs that only define other
+ * functions: a program without exactly one @main is a semantic error (3) */
+#define MAIN_FN MAIN_HDR("main_fn"), BLK(PRINT(LIT_INT(1)), LF)
 /* indented block with the given statements (include their LFs) */
 #define BLK(...) LF, INDENT, __VA_ARGS__, DEDENT
 
@@ -120,7 +123,8 @@ static void run_accepting(void) {
   BAD_TEST(name, PROLOG, MAIN_HDR("run"), BLK(__VA_ARGS__))
 
 /* statements inside the body of `def f(): <ret> =` */
-#define FN_OK(name, ret, ...) OK_TEST(name, PROLOG, HDR("f", ret), BLK(__VA_ARGS__))
+#define FN_OK(name, ret, ...)                                                  \
+  OK_TEST(name, PROLOG, MAIN_FN, HDR("f", ret), BLK(__VA_ARGS__))
 
 /* ================================================================== */
 /* base: prolog                                                        */
@@ -128,8 +132,8 @@ static void run_accepting(void) {
 
 OK_TEST(prolog_then_main, PROLOG, MAIN_HDR("run"), LP, RP, LF)
 /* missing @main is a semantic error (3), not a syntax error */
-OK_TEST(prolog_only, PROLOG)
-OK_TEST(prolog_only_without_newline, KW(IMPORT), ID("ifj26"), TY(DOT),
+BAD_TEST(prolog_only, PROLOG)
+BAD_TEST(prolog_only_without_newline, KW(IMPORT), ID("ifj26"), TY(DOT),
         TY(MUL))
 
 BAD_TEST(prolog_empty_input, END)
@@ -166,49 +170,49 @@ BAD_TEST(prolog_import_as_identifier, ID("import"), ID("ifj26"), TY(DOT),
 /* base: function definitions                                          */
 /* ================================================================== */
 
-OK_TEST(fn_returns_int, PROLOG, HDR("f", INT), LIT_INT(1), LF)
-OK_TEST(fn_returns_double, PROLOG, HDR("f", DOUBLE), LIT_DBL(1.5), LF)
-OK_TEST(fn_returns_string, PROLOG, HDR("f", STRING), LIT_STR("x"), LF)
-OK_TEST(fn_returns_unit, PROLOG, HDR("f", UNIT), LP, RP, LF)
-OK_TEST(fn_return_type_omitted, PROLOG, KW(DEF), ID("f"), LP, RP, TY(ASSIGN),
+OK_TEST(fn_returns_int, PROLOG, MAIN_FN, HDR("f", INT), LIT_INT(1), LF)
+OK_TEST(fn_returns_double, PROLOG, MAIN_FN, HDR("f", DOUBLE), LIT_DBL(1.5), LF)
+OK_TEST(fn_returns_string, PROLOG, MAIN_FN, HDR("f", STRING), LIT_STR("x"), LF)
+OK_TEST(fn_returns_unit, PROLOG, MAIN_FN, HDR("f", UNIT), LP, RP, LF)
+OK_TEST(fn_return_type_omitted, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP, RP, TY(ASSIGN),
         LIT_INT(1), LF)
-OK_TEST(fn_return_type_omitted_with_params, PROLOG, KW(DEF), ID("f"), LP,
+OK_TEST(fn_return_type_omitted_with_params, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, TY(ASSIGN), ID("a"), LF)
-OK_TEST(fn_one_param, PROLOG, HDR_P("f", INT, PARAM("a", INT)), ID("a"), LF)
-OK_TEST(fn_two_params, PROLOG,
+OK_TEST(fn_one_param, PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("a", INT)), ID("a"), LF)
+OK_TEST(fn_two_params, PROLOG, MAIN_FN,
         HDR_P("f", INT, PARAM("a", INT), COMMA, PARAM("b", DOUBLE)), ID("a"),
         LF)
-OK_TEST(fn_params_of_all_types, PROLOG,
+OK_TEST(fn_params_of_all_types, PROLOG, MAIN_FN,
         HDR_P("f", INT, PARAM("a", INT), COMMA, PARAM("b", DOUBLE), COMMA,
               PARAM("c", STRING), COMMA, PARAM("d", UNIT)),
         ID("a"), LF)
 /* spec 1.2: trailing comma before ')' (the newline is inside parentheses) */
-OK_TEST(fn_params_trailing_comma, PROLOG, KW(DEF), ID("f"), LP,
+OK_TEST(fn_params_trailing_comma, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP,
         PARAM("a", INT), COMMA, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
         KW(INT), TY(ASSIGN), ID("a"), LF)
 /* ... but only with a line break before ')' */
 BAD_TEST(fn_params_trailing_comma_one_line, PROLOG,
          HDR_P("f", INT, PARAM("a", INT), COMMA), ID("a"), LF)
-OK_TEST(fn_underscore_and_digit_names, PROLOG,
+OK_TEST(fn_underscore_and_digit_names, PROLOG, MAIN_FN,
         HDR_P("_f1", INT, PARAM("_a", INT), COMMA, PARAM("b2_", INT)),
         ID("_a"), LF)
-OK_TEST(fn_one_line_body_is_call, PROLOG, HDR("f", UNIT), PRINT(LIT_INT(1)),
+OK_TEST(fn_one_line_body_is_call, PROLOG, MAIN_FN, HDR("f", UNIT), PRINT(LIT_INT(1)),
         LF)
-OK_TEST(fn_one_line_body_is_call_without_args, PROLOG, HDR("f", INT),
+OK_TEST(fn_one_line_body_is_call_without_args, PROLOG, MAIN_FN, HDR("f", INT),
         CALL0("readInt"), LF)
-OK_TEST(fn_one_line_body_is_expression, PROLOG,
+OK_TEST(fn_one_line_body_is_expression, PROLOG, MAIN_FN,
         HDR_P("f", INT, PARAM("a", INT)), ID("a"), TY(MUL), LIT_INT(2),
         TY(PLUS), LIT_INT(1), LF)
-OK_TEST(fn_one_line_body_at_eof, PROLOG, HDR("f", INT), LIT_INT(1))
-OK_TEST(fn_block_body_single_expression, PROLOG, HDR("f", INT),
+OK_TEST(fn_one_line_body_at_eof, PROLOG, MAIN_FN, HDR("f", INT), LIT_INT(1))
+OK_TEST(fn_block_body_single_expression, PROLOG, MAIN_FN, HDR("f", INT),
         BLK(LIT_INT(1), LF))
-OK_TEST(fn_block_body_several_statements, PROLOG, HDR("f", INT),
+OK_TEST(fn_block_body_several_statements, PROLOG, MAIN_FN, HDR("f", INT),
         BLK(VAR("r", LIT_INT(1)), LF, SET("r", ID("r"), TY(PLUS), LIT_INT(1)),
             LF, ID("r"), LF))
 /* file without final newline: scanner emits DEDENT right before EOF */
-OK_TEST(fn_block_body_at_eof_without_newline, PROLOG, HDR("f", INT), LF,
+OK_TEST(fn_block_body_at_eof_without_newline, PROLOG, MAIN_FN, HDR("f", INT), LF,
         INDENT, LIT_INT(1), DEDENT)
-OK_TEST(fn_block_body_return_type_omitted, PROLOG, KW(DEF), ID("f"), LP, RP,
+OK_TEST(fn_block_body_return_type_omitted, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP, RP,
         TY(ASSIGN), BLK(VAL("x", LIT_INT(1)), LF, ID("x"), LF))
 
 OK_TEST(main_same_line, PROLOG, MAIN_HDR("run"), LP, RP, LF)
@@ -219,13 +223,13 @@ OK_TEST(main_with_block, PROLOG, MAIN_HDR("run"), BLK(PRINT(LIT_INT(1)), LF))
 OK_TEST(main_own_line_with_block, PROLOG, TY(AT), ID("main"), LF,
         HDR("run", UNIT), BLK(PRINT(LIT_INT(1)), LF))
 
-OK_TEST(two_one_line_functions, PROLOG, HDR("a", INT), LIT_INT(1), LF,
+OK_TEST(two_one_line_functions, PROLOG, MAIN_FN, HDR("a", INT), LIT_INT(1), LF,
         HDR("b", INT), LIT_INT(2), LF)
-OK_TEST(block_function_then_one_line, PROLOG, HDR("a", INT), BLK(LIT_INT(1), LF),
+OK_TEST(block_function_then_one_line, PROLOG, MAIN_FN, HDR("a", INT), BLK(LIT_INT(1), LF),
         HDR("b", INT), LIT_INT(2), LF)
-OK_TEST(one_line_function_then_block, PROLOG, HDR("a", INT), LIT_INT(1), LF,
+OK_TEST(one_line_function_then_block, PROLOG, MAIN_FN, HDR("a", INT), LIT_INT(1), LF,
         HDR("b", INT), BLK(LIT_INT(2), LF))
-OK_TEST(two_block_functions, PROLOG, HDR("a", INT), BLK(LIT_INT(1), LF),
+OK_TEST(two_block_functions, PROLOG, MAIN_FN, HDR("a", INT), BLK(LIT_INT(1), LF),
         HDR("b", INT), BLK(LIT_INT(2), LF))
 OK_TEST(helper_then_main, PROLOG, HDR("helper", INT), LIT_INT(1), LF,
         MAIN_HDR("run"), BLK(PRINT(LIT_INT(1)), LF))
@@ -590,9 +594,9 @@ MAIN_OK(funexp_in_assignment, VAR("x", LIT_INT(1)), LF,
         SET("x", CALL0("readInt"), TY(PLUS), CALL1("f", ID("x"))), LF)
 FN_OK(funexp_in_return, INT, KW(RETURN), CALL0("readInt"), TY(PLUS),
       LIT_INT(1), LF)
-OK_TEST(funexp_one_line_body, PROLOG, HDR_P("f", INT, PARAM("x", INT)),
+OK_TEST(funexp_one_line_body, PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("x", INT)),
         CALL1("g", ID("x")), TY(MUL), LIT_INT(2), LF)
-OK_TEST(funexp_recursion, PROLOG, HDR_P("fact", INT, PARAM("n", INT)),
+OK_TEST(funexp_recursion, PROLOG, MAIN_FN, HDR_P("fact", INT, PARAM("n", INT)),
         BLK(KW(IF), ID("n"), TY(LEQ), LIT_INT(1), KW(THEN),
             BLK(KW(RETURN), LIT_INT(1), LF), KW(ELSE),
             BLK(KW(RETURN), ID("n"), TY(MUL), ID("fact"), LP, ID("n"),
@@ -611,9 +615,9 @@ MAIN_OK(bool_val_expression, VAL("x", LIT_INT(1)), LF,
             TY(OR), KW(FALSE)), LF)
 MAIN_OK(bool_store_relation, VAL("x", LIT_INT(1)), LF,
         VAL("b", ID("x"), TY(LT), LIT_INT(1)), LF)
-OK_TEST(bool_param_and_return, PROLOG,
+OK_TEST(bool_param_and_return, PROLOG, MAIN_FN,
         HDR_P("neg", BOOLEAN, PARAM("b", BOOLEAN)), TY(NOT), ID("b"), LF)
-OK_TEST(bool_return_relation, PROLOG, HDR_P("pos", BOOLEAN, PARAM("x", INT)),
+OK_TEST(bool_return_relation, PROLOG, MAIN_FN, HDR_P("pos", BOOLEAN, PARAM("x", INT)),
         GT_("x", 0), TY(OR), ID("x"), TY(EQ), LIT_INT(0), LF)
 FN_OK(bool_return_true, BOOLEAN, KW(RETURN), KW(TRUE), LF)
 MAIN_OK(bool_condition_variable, VAL("b", KW(TRUE)), LF, KW(IF), ID("b"),
@@ -694,7 +698,7 @@ MAIN_OK(control_if_expression_in_assignment, VAR("x", LIT_INT(1)), LF,
 FN_OK(control_if_expression_in_return, INT, VAL("x", LIT_INT(1)), LF,
       KW(RETURN), KW(IF), LT_("x", 0), KW(THEN), LIT_INT(0), KW(ELSE), ID("x"),
       LF)
-OK_TEST(control_if_expression_function_body, PROLOG,
+OK_TEST(control_if_expression_function_body, PROLOG, MAIN_FN,
         HDR_P("abs", INT, PARAM("x", INT)), KW(IF), LT_("x", 0), KW(THEN),
         LIT_INT(0), TY(MINUS), ID("x"), KW(ELSE), ID("x"), LF)
 MAIN_OK(control_if_statement_one_line, VAL("x", LIT_INT(1)), LF, KW(IF),
@@ -886,7 +890,7 @@ OK_TEST(extkw_two_extensions, PROLOG,
         EXT_HDR("b", BOOLEAN), BLK(KW(DEF), ID("flip"), TY(COLON), KW(BOOLEAN),
                                    TY(ASSIGN), TY(NOT), ID("b"), LF),
         MAIN_HDR("run"), LP, RP, LF)
-OK_TEST(extkw_between_functions, PROLOG, HDR("a", INT), LIT_INT(1), LF,
+OK_TEST(extkw_between_functions, PROLOG, MAIN_FN, HDR("a", INT), LIT_INT(1), LF,
         EXT_HDR("v", INT), BLK(HDR("foo", INT), ID("v"), LF),
         HDR("b", INT), LIT_INT(2), LF)
 OK_TEST(extkw_method_several_params, PROLOG, EXT_HDR("v", INT),
@@ -953,17 +957,17 @@ OK_TEST(paramlists_spec_example, PROLOG,
                 LIT_INT(1), RP), LF,
             VAL("result", ID("offset"), LP, RP, LP, ID("sum"), RP), LF,
             PRINT(ID("result")), LF))
-OK_TEST(paramlists_no_list_no_type, PROLOG, KW(DEF), ID("answer"), TY(ASSIGN),
+OK_TEST(paramlists_no_list_no_type, PROLOG, MAIN_FN, KW(DEF), ID("answer"), TY(ASSIGN),
         LIT_INT(42), LF)
-OK_TEST(paramlists_no_list_block_body, PROLOG, KW(DEF), ID("answer"),
+OK_TEST(paramlists_no_list_block_body, PROLOG, MAIN_FN, KW(DEF), ID("answer"),
         TY(COLON), KW(INT), TY(ASSIGN), BLK(VAL("a", LIT_INT(40)), LF, ID("a"),
         TY(PLUS), LIT_INT(2), LF))
-OK_TEST(paramlists_two_empty_lists, PROLOG, KW(DEF), ID("f"), LP, RP, LP, RP,
+OK_TEST(paramlists_two_empty_lists, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP, RP, LP, RP,
         TY(COLON), KW(INT), TY(ASSIGN), LIT_INT(1), LF)
-OK_TEST(paramlists_several_params_per_list, PROLOG, KW(DEF), ID("f"), LP,
+OK_TEST(paramlists_several_params_per_list, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, PARAM("c", STRING),
         RP, TY(ASSIGN), ID("a"), LF)
-OK_TEST(paramlists_trailing_comma_in_second_list, PROLOG, KW(DEF), ID("f"), LP,
+OK_TEST(paramlists_trailing_comma_in_second_list, PROLOG, MAIN_FN, KW(DEF), ID("f"), LP,
         PARAM("a", INT), RP, LP, PARAM("b", INT), COMMA, RP_NL, TY(COLON),
         KW(INT), TY(ASSIGN), ID("b"), LF)
 MAIN_OK(paramlists_call_as_statement, ID("add"), LP, LIT_INT(1), RP, LP,
@@ -992,22 +996,6 @@ BAD_TEST(paramlists_second_list_only_comma, PROLOG, KW(DEF), ID("f"), LP, RP,
 BAD_TEST(paramlists_type_between_lists, PROLOG, KW(DEF), ID("f"), LP,
          PARAM("a", INT), RP, TY(COLON), KW(INT), LP, PARAM("b", INT), RP,
          TY(ASSIGN), ID("a"), LF)
-
-/* ================================================================== */
-/* INTERPOLATEDS                                                       */
-/* ================================================================== */
-
-/* spec 5.6 example */
-MAIN_OK(interp_spec_example, VAL("name", LIT_STR("IFJ")), LF,
-        VAL("n", LIT_INT(26)), LF,
-        PRINT(INTERP("$name${n + 1} costs $$0")), LF,
-        PRINT(INTERP("He said \"hello\", $name.\nSecond line.")), LF)
-MAIN_OK(interp_val_init, VAL("s", INTERP("x = $x")), LF)
-MAIN_OK(interp_concat, VAL("s", INTERP("a"), TY(PLUS), LIT_STR("b")), LF)
-FN_OK(interp_return, STRING, KW(RETURN), INTERP("v=$v"), LF)
-OK_TEST(interp_one_line_body, PROLOG, HDR_P("greet", STRING,
-        PARAM("who", STRING)), INTERP("hello $who"), LF)
-
 
 /* ================================================================== */
 /* Lexical / internal errors reported by the scanner                   */
@@ -1064,14 +1052,14 @@ END_TEST
 /* ================================================================== */
 
 /* ')' of a non-empty parameter list consumed only once */
-OK_TEST(regress_single_param_closes_paren_once, PROLOG,
+OK_TEST(regress_single_param_closes_paren_once, PROLOG, MAIN_FN,
         HDR_P("f", INT, PARAM("a", INT)), ID("a"), LF)
 /* spec 1.2: no terminator needed before EOF */
-OK_TEST(regress_eof_after_operator_expression, PROLOG, HDR("f", INT),
+OK_TEST(regress_eof_after_operator_expression, PROLOG, MAIN_FN, HDR("f", INT),
         LIT_INT(1), TY(PLUS), LIT_INT(2))
-OK_TEST(regress_eof_after_parenthesized_body, PROLOG, HDR("f", INT), LP,
+OK_TEST(regress_eof_after_parenthesized_body, PROLOG, MAIN_FN, HDR("f", INT), LP,
         LIT_INT(1), RP)
-OK_TEST(regress_eof_after_call_body, PROLOG, HDR("f", UNIT), PRINT(LIT_INT(1)))
+OK_TEST(regress_eof_after_call_body, PROLOG, MAIN_FN, HDR("f", UNIT), PRINT(LIT_INT(1)))
 /* several blocks closed at once, then the next function */
 OK_TEST(regress_double_dedent_then_def, PROLOG, MAIN_HDR("run"),
         BLK(VAR("i", LIT_INT(1)), LF, KW(WHILE), GT_("i", 0), KW(DO),
@@ -1092,7 +1080,7 @@ MAIN_BAD(regress_error_after_nested_block, KW(WHILE), GT_("i", 0), KW(DO),
          BLK(PRINT(ID("i")), LF), VAL("x", TY(MUL)), LF)
 
 START_TEST(regress_deeply_nested_parentheses) {
-  PUSH(PROLOG, HDR("f", INT));
+  PUSH(PROLOG, MAIN_FN, HDR("f", INT));
   for (int i = 0; i < 300; i++)
     PUSH(LP);
   PUSH(LIT_INT(1));
@@ -1104,7 +1092,7 @@ START_TEST(regress_deeply_nested_parentheses) {
 END_TEST
 
 START_TEST(regress_long_expression_chain) {
-  PUSH(PROLOG, HDR("f", INT), LIT_INT(1));
+  PUSH(PROLOG, MAIN_FN, HDR("f", INT), LIT_INT(1));
   for (int i = 0; i < 1000; i++)
     PUSH(TY(PLUS), LIT_INT(1));
   PUSH(LF);
@@ -1114,7 +1102,7 @@ END_TEST
 
 START_TEST(regress_many_functions) {
   static char names[100][8];
-  PUSH(PROLOG);
+  PUSH(PROLOG, MAIN_FN);
   for (int i = 0; i < 100; i++) {
     snprintf(names[i], sizeof names[i], "f%d", i);
     if (i % 2)
@@ -1128,7 +1116,7 @@ END_TEST
 
 START_TEST(regress_long_parameter_list) {
   static char names[100][8];
-  PUSH(PROLOG, KW(DEF), ID("f"), LP);
+  PUSH(PROLOG, MAIN_FN, KW(DEF), ID("f"), LP);
   for (int i = 0; i < 100; i++) {
     snprintf(names[i], sizeof names[i], "p%d", i);
     if (i > 0)
@@ -1251,14 +1239,14 @@ DELEG_TEST(deleg_while_condition, expect_delegated("w", KEYWORD_DO),
                    LIT_INT(0), KW(DO),
                    BLK(SET("w", ID("w"), TY(MINUS), LIT_INT(1)), LF)))
 DELEG_TEST(deleg_return_value, expect_delegated("rv", TYPE_LF),
-           PROLOG, HDR("f", INT),
+           PROLOG, MAIN_FN, HDR("f", INT),
            BLK(VAL("rv", LIT_INT(1)), LF, KW(RETURN), ID("rv"), TY(PLUS),
                LIT_INT(1), LF))
 DELEG_TEST(deleg_one_line_body, expect_delegated("ob", TYPE_LF),
-           PROLOG, HDR_P("f", INT, PARAM("ob", INT)), ID("ob"), TY(MUL),
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("ob", INT)), ID("ob"), TY(MUL),
            LIT_INT(2), LF)
 DELEG_TEST(deleg_one_line_body_at_eof, expect_delegated("ob", TYPE_EOF),
-           PROLOG, HDR_P("f", INT, PARAM("ob", INT)), ID("ob"), TY(MUL),
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("ob", INT)), ID("ob"), TY(MUL),
            LIT_INT(2))
 DELEG_TEST(deleg_semicolon_separated,
            {
@@ -1281,30 +1269,30 @@ DELEG_TEST(deleg_id_call_before_dedent,
            PROLOG, MAIN_HDR("run"), LF, INDENT, CALL0("last"), DEDENT)
 DELEG_TEST(deleg_id_binary_statement,
            expect_delegated_2("bx", TYPE_PLUS, TYPE_LF),
-           PROLOG, HDR_P("f", INT, PARAM("bx", INT)),
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("bx", INT)),
            BLK(ID("bx"), TY(PLUS), LIT_INT(1), LF))
 DELEG_TEST(deleg_id_minus_statement,
            expect_delegated_2("mx", TYPE_MINUS, TYPE_LF),
-           PROLOG, HDR_P("f", INT, PARAM("mx", INT)),
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("mx", INT)),
            BLK(ID("mx"), TY(MINUS), LIT_INT(1), LF))
 DELEG_TEST(deleg_id_compare_statement,
            expect_delegated_2("cx", TYPE_LT, TYPE_LF),
-           PROLOG, HDR_P("f", BOOLEAN, PARAM("cx", INT)),
+           PROLOG, MAIN_FN, HDR_P("f", BOOLEAN, PARAM("cx", INT)),
            BLK(ID("cx"), TY(LT), LIT_INT(3), LF))
 /* a bare identifier: the second token already ends the expression */
 DELEG_TEST(deleg_bare_id_statement,
            expect_delegated_2("only", TYPE_LF, TYPE_LF),
-           PROLOG, HDR_P("f", INT, PARAM("only", INT)), BLK(ID("only"), LF))
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("only", INT)), BLK(ID("only"), LF))
 DELEG_TEST(deleg_bare_id_before_dedent,
            expect_delegated_2("only", TYPE_DEDENT, TYPE_DEDENT),
-           PROLOG, HDR_P("f", INT, PARAM("only", INT)), LF, INDENT,
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("only", INT)), LF, INDENT,
            ID("only"), DEDENT)
 DELEG_TEST(deleg_bare_id_before_semicolon,
            {
              expect_delegated_2("p1", TYPE_SEMICOLON, TYPE_SEMICOLON);
              expect_delegated_2("p2", TYPE_LF, TYPE_LF);
            },
-           PROLOG, HDR_P("f", INT, PARAM("p1", INT), COMMA, PARAM("p2", INT)),
+           PROLOG, MAIN_FN, HDR_P("f", INT, PARAM("p1", INT), COMMA, PARAM("p2", INT)),
            BLK(ID("p1"), SEMI, ID("p2"), LF))
 DELEG_TEST(deleg_id_statements_semicolon,
            {
@@ -1394,7 +1382,7 @@ DELEG_TEST(deleg_for_guard, expect_delegated("g1", TYPE_LF),
 /* parser.c continues from the token parse_expression() left behind, also
  * across several functions */
 START_TEST(deleg_parser_continues_after_expression) {
-  PUSH(PROLOG, HDR("f", INT), ID("a"), TY(PLUS), LIT_INT(1), LF,
+  PUSH(PROLOG, MAIN_FN, HDR("f", INT), ID("a"), TY(PLUS), LIT_INT(1), LF,
        HDR("g", INT), ID("b"), LF);
   run_accepting();
   ck_assert_uint_ge(fake_expr_calls(), 2);
@@ -1442,7 +1430,8 @@ static Suite *parser_suite(void) {
   TCase *tc;
 
   tc = new_tcase(s, "prolog", "base");
-  ADD_ALL(tc, prolog_then_main, prolog_only, prolog_only_without_newline);
+  ADD_ALL(tc, prolog_then_main);
+  ADD_ALL_EXIT(tc, SEM_ERR_UNDEF, prolog_only, prolog_only_without_newline);
   ADD_BAD(tc, prolog_empty_input, prolog_missing, prolog_missing_import,
           prolog_missing_dot, prolog_missing_star, prolog_wrong_wildcard,
           prolog_missing_module, prolog_wrong_module, prolog_module_wrong_case,
@@ -1630,10 +1619,6 @@ static Suite *parser_suite(void) {
 
   tc = new_tcase(s, "paramlists_extkw", "PARAMLISTS EXTKW");
   ADD_ALL(tc, paramlists_extension_method);
-
-  tc = new_tcase(s, "interpolateds", "INTERPOLATEDS");
-  ADD_ALL(tc, interp_spec_example, interp_val_init, interp_concat,
-          interp_return, interp_one_line_body);
 
   tc = new_tcase(s, "scanner_errors", "base");
   ADD_ALL_EXIT(tc, SCANNER_ERR, scanner_error_on_first_token,

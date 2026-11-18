@@ -18,6 +18,9 @@
 
 #include "allocator.h"
 
+/* 2-arg allocator strdup is no longer declared in allocator.h */
+char *strdup_safe(const char *str_ptr, alloc_list_t *alloc_list_ptr);
+
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */

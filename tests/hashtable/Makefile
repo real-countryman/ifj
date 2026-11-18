@@ -5,7 +5,10 @@ HT_DIR  := $(ROOT)/src/hashtable
 CC      := gcc
 CFLAGS  := -std=c11 -Wall -Wextra -g -I$(HT_DIR)/include
 SAN     := -fsanitize=address,undefined
-CHECK   := $(shell pkg-config --cflags --libs check)
+CHECK   := $(shell pkg-config --cflags --libs check 2>/dev/null)
+ifeq ($(strip $(CHECK)),)
+CHECK   := -lcheck -lm -lpthread -lrt -lsubunit
+endif
 
 SRC     := $(HT_DIR)/src/htab.c $(HT_DIR)/src/htab_utils.c $(ROOT)/src/global_utils/allocator/allocator.c
 TESTS   := test_htab test_htab_destroy

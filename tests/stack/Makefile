@@ -3,8 +3,11 @@ CC      := gcc
 ROOT    := ../..
 SRC_DIR := $(ROOT)/src/stack
 CFLAGS  := -std=c11 -Wall -Wextra -Wpedantic -g -O0 \
-           -I$(SRC_DIR)/include $(shell pkg-config --cflags check)
-LDLIBS  := $(shell pkg-config --libs check)
+           -I$(SRC_DIR)/include $(shell pkg-config --cflags check 2>/dev/null)
+LDLIBS  := $(shell pkg-config --libs check 2>/dev/null)
+ifeq ($(strip $(LDLIBS)),)
+LDLIBS  := -lcheck -lm -lpthread -lrt -lsubunit
+endif
 
 # Optional: make test SAN=1  (AddressSanitizer + UBSan; catches leaks/overflows)
 ifdef SAN
