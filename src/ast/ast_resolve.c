@@ -248,16 +248,14 @@ static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
     case AST_BIN_EQ:
     case AST_BIN_NEQ:
       // same types or two numbers
-      if (lt != rt && !mixed) {
+      if (lt != rt && !mixed)
         fail(rs, SEM_ERR_COMP);
-      }
       return VAL_BOOLEAN;
     case AST_BIN_AND:
     case AST_BIN_OR:
       // logic only on Booleans
-      if (lt != VAL_BOOLEAN || rt != VAL_BOOLEAN) {
+      if (lt != VAL_BOOLEAN || rt != VAL_BOOLEAN)
         fail(rs, SEM_ERR_COMP);
-      }
       return VAL_BOOLEAN;
   }
   return VAL_UNKNOWN;
@@ -284,6 +282,8 @@ static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
   // built-in function
   sym_data_t *sd = find_function(rs->st, (char *)e->as.call.name);
   if (sd == NULL || !sd->details.func.is_builtin) {
+    // neither a function of the program nor a built-in one
+    fail(rs, SEM_ERR_UNDEF);
     return VAL_UNKNOWN;
   }
   resolve_args(rs, e->as.call.arglists);
