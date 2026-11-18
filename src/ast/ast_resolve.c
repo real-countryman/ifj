@@ -295,7 +295,9 @@ static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
   if (rs->err) {
     return VAL_UNKNOWN;
   }
+  // receiver without a type
   if (rt == VAL_UNKNOWN) {
+    fail(rs, SEM_ERR_COMP);
     return VAL_UNKNOWN;
   }
   const char *name = e->as.member.name;
@@ -307,21 +309,28 @@ static val_type_t resolve_member(resolver_t *rs, ast_expr_t *e) {
     return ret_of(rs, f);
   }
 
-  // same receiver types as the expression parser accepts
+  // built-in members, same receiver types as the expression parser accepts
   if (e->as.member.arglists == NULL) {
     if (strcmp(name, "toString") == 0) {
       return VAL_STRING;
     }
-    if (strcmp(name, "toInt") == 0 && rt == VAL_DOUBLE) {
-      return VAL_INT;
+    // toInt and floor need a Double receiver
+    if (strcmp(name, "toInt") == 0 || strcmp(name, "floor") == 0) {
+      if (rt != VAL_DOUBLE) {
+        fail(rs, SEM_ERR_COMP);
+      }
+      return strcmp(name, "toInt") == 0 ? VAL_INT : VAL_DOUBLE;
     }
-    if (strcmp(name, "floor") == 0 && rt == VAL_DOUBLE) {
-      return VAL_DOUBLE;
-    }
-    if (strcmp(name, "length") == 0 && rt == VAL_STRING) {
+    // length needs a String receiver
+    if (strcmp(name, "length") == 0) {
+      if (rt != VAL_STRING) {
+        fail(rs, SEM_ERR_COMP);
+      }
       return VAL_INT;
     }
   }
+  // neither an extension method nor a built-in member
+  fail(rs, SEM_ERR_UNDEF);
   return VAL_UNKNOWN;
 }
 
