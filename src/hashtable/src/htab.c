@@ -75,7 +75,7 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes) {
       // differnet key -> try next bucket
       if (strcmp(key_val.key, cur_item->key_val.key) != 0) {
         idx = (idx + 1) % tab->bucket_cnt;
-      } else { // same key -> rewrite
+      } else {                 // same key -> rewrite
         if (cur_item->owned) { // free before rewrite if owned
           free(cur_item->key_val.value);
         }
@@ -112,7 +112,8 @@ htab_pair_t *htab_find(htab_t *tab, htab_key_t key) {
 
   for (size_t i = 0; i < tab->bucket_cnt; i++) {
     htab_item_t *cur_item = &tab->items[idx];
-    if (cur_item == NULL || cur_item->STATE == EMPTY) { // no item at idx -> isn't in the table
+    if (cur_item == NULL ||
+        cur_item->STATE == EMPTY) { // no item at idx -> isn't in the table
       return NULL;
     }
 
