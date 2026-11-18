@@ -1,4 +1,5 @@
 // Author: Dávid Novák
+// Some parts of the documentation written by Claude AI
 
 #ifndef HTAB_H__
 #define HTAB_H__
@@ -21,7 +22,8 @@ typedef struct htab_pair // key value pair
 /**
  * @brief Initializer of hash table, allocates the memory for the table
  *
- * @param size Maximum number of elements
+ * @param size Initial capacity (number of elements). The table grows by
+ * itself when it runs out of space
  * @return htab_t* Returns a pointer to the table
  */
 htab_t *htab_init(size_t size);
@@ -34,8 +36,16 @@ htab_t *htab_init(size_t size);
  * @param key_val Key:Value pair to insert
  * @param val_size_bytes Size of Value data type in bytes. Doesn't allocate the
  * memory if equal to zero
- * @return bool True - success, False - unsuccessful (*tab == NULL) or tab is
- * full
+ * @return bool True - the key was inserted or its value overwritten (the
+ * table grows and rehashes if needed). False - invalid arguments
+ * (tab == NULL or key_val.key == NULL)
+ *
+ * @note If an allocation fails (growing / rehashing the table or allocating
+ * the value), the program exits with INTERN_ERR.
+ *
+ * @note Growing reallocates only the items array, so the htab_t * handle
+ * stays valid, but a htab_pair_t * from htab_find() is invalid after
+ * inserting a new key. Value buffers (pair->value) never move.
  */
 bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
 
@@ -48,16 +58,6 @@ bool htab_insert(htab_t *tab, htab_pair_t key_val, size_t val_size_bytes);
  * it's not found
  */
 htab_pair_t *htab_find(htab_t *tab, htab_key_t key);
-
-/**
- * @brief Deletes an element inside the hash table if found
- *
- * @param tab Hash table pointer
- * @param key Used for finding the value to delete.
- * @return true Successfully deleted the value.
- * @return false Couldn't delete the value, key not found or tab == NULL
- */
-bool htab_delete(htab_t *tab, htab_key_t key);
 
 /**
  * @brief Destructor of hash table, destroys the table and frees all the memory

@@ -6,7 +6,7 @@
 #include "../../global_utils/allocator/allocator.h"
 #include "htab.h"
 
-typedef enum state_flag { EMPTY, DELETED, OCCUPIED } H_ITEM_STATE;
+typedef enum state_flag { EMPTY, OCCUPIED } H_ITEM_STATE;
 
 /**
  * @brief Item of the hash table
@@ -15,6 +15,7 @@ typedef enum state_flag { EMPTY, DELETED, OCCUPIED } H_ITEM_STATE;
 typedef struct htab_item {
   H_ITEM_STATE STATE;
   htab_pair_t key_val;
+  bool owned; // used to determine wheter to free at the end
 } htab_item_t;
 
 /**
@@ -22,10 +23,10 @@ typedef struct htab_item {
  *
  */
 struct htab {
-  size_t bucket_cnt;        // capacity
-  size_t stored_cnt;        // cur stored elements
-  alloc_list_t *alloc_list; // pointer to allocator
-  htab_item_t item[];       // pointers to different data types of the table
+  size_t bucket_cnt;  // capacity
+  size_t stored_cnt;  // cur stored elements
+  size_t item_cnt;    // current stored item cnt
+  htab_item_t *items; // pointers to different data types of the table
 };
 
 /**
@@ -36,9 +37,13 @@ struct htab {
  */
 size_t htab_hash_function(htab_key_t key);
 
-htab_value_ptr_t realloc_and_memcpy_helper(htab_t *tab,
-                                           htab_value_ptr_t old_ptr,
-                                           htab_value_ptr_t data_to_cpy,
-                                           size_t val_size_bytes);
+/**
+ * @brief Rehash the table key:value pairs, double the bucket count
+ *
+ * @param tab Hashtable pointer
+ *
+ * @note Function calls exit(INTERN_ERR) in case of reallocation failure
+ */
+void htab_rehash(htab_t *tab);
 
 #endif
