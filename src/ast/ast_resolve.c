@@ -248,7 +248,14 @@ static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
     return VAL_UNKNOWN;
   }
 
+  // operand flags are decided here
+  l->int2float = false;
+  r->int2float = false;
   bool mixed = is_num(lt) && is_num(rt) && lt != rt;
+  // the Int side of a mixed operator is converted to Double
+  if (mixed) {
+    (lt == VAL_INT ? l : r)->int2float = true;
+  }
   val_type_t num = mixed ? VAL_DOUBLE : lt;
 
   switch (e->as.binary.op) {
