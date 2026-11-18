@@ -18,17 +18,20 @@
  *   7 functions    ast_param_new, ast_paramlist(s)_*, ast_func_new, ast_add_func
  *   8 shapes       what the parser builds (FUNEXP, CONTROL, VALMEM, EXTKW,
  *                  PARAMLISTS) - needs everything above
+ *   9 freeing      ast_destroy and ast_*_free give back every allocation
+ *                  (counted through -Wl,--wrap, see live_allocs)
  *
  * TDD loop for one stage N:
  *   1. RED   add the declarations to ast.h and empty bodies to ast.c, then
- *            `make test STAGE=N FILTER=test_sN_`  -> compiles, groups FAIL
+ *            `make unit STAGE=N FILTER=test_sN_`  -> compiles, groups FAIL
  *   2. GREEN implement until it passes
  *   3. `make tdd` shows the first stage that is still red
  *
- * Run one group:  ./test_ast_sN GROUP_SUBSTRING
+ * Run one group:  ./build/test_ast_sN GROUP_SUBSTRING
  *
  * Not covered (needs a failing malloc): the out-of-memory path, which exits
- * with INTERN_ERR through SAFE_MALLOC. Leaks: `make memcheck` / `make test SAN=1`.
+ * with INTERN_ERR through SAFE_MALLOC. Leaks: stage 9 counts them itself,
+ * `make memcheck` / `make unit SAN=1` check the rest.
  *
  * AI-ASSISTED (Claude). Prompt: "Urob mi mega vela unit testov v C na TDD pre AST"
  *                       (split into stages, make tdd)
@@ -36,7 +39,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #ifndef AST_STAGE
-#define AST_STAGE 8
+#define AST_STAGE 9
 #endif
 
 #include <limits.h>
@@ -76,22 +79,150 @@ MAYBE_UNUSED static char ctx_buf[128];
 
 /* ------------------------------------------------------------ helpers --- */
 
-/* --- stage 1: allocator bookkeeping (NULL-safe, so an empty ast_init fails
- *     the test instead of crashing it) */
-static const node_t *
-alloc_head (const ast_t *a)
+/* --- allocation tracking (test side only)
+ *
+ * The binary is linked with -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,
+ * --wrap=free, so every allocation of ast.c and of the tests goes through the
+ * functions below. They keep the set of live pointers:
+ *   - live_allocs()   how many are live now, so a test can check that a
+ *                     constructor allocates exactly n blocks and that
+ *                     ast_destroy() / ast_*_free() give all of them back
+ *   - track_sweep()   after every group frees what the group left behind
+ *                     (nodes a test never attached to a tree), so valgrind
+ *                     stays clean without freeing by hand in every test
+ * The ownership tests (stage 9) check live_allocs() BEFORE any sweep, so the
+ * sweep cannot hide a leak of ast_destroy(). */
+void *__real_malloc (size_t n);
+void *__real_calloc (size_t n, size_t size);
+void *__real_realloc (void *p, size_t n);
+void __real_free (void *p);
+
+#define TRACK_TOMB ((void *)1)
+static void **track_tab;
+static size_t track_cap, track_used, track_live;
+
+static size_t
+track_slot (const void *p)
 {
-  return a->allocs != NULL ? a->allocs->first : NULL;
+  return (size_t)(((uintptr_t)p >> 4) * 11400714819323198485ull) & (track_cap - 1);
 }
 
-/* number of allocations the tree currently owns */
+static void track_add (void *p);
+
+static void
+track_grow (void)
+{
+  void **old = track_tab;
+  size_t old_cap = track_cap;
+  track_cap = old_cap ? old_cap * 2 : 1024;
+  track_tab = __real_calloc (track_cap, sizeof *track_tab);
+  if (track_tab == NULL)
+    abort ();
+  track_used = track_live = 0;
+  for (size_t i = 0; i < old_cap; i++)
+    if (old[i] != NULL && old[i] != TRACK_TOMB)
+      track_add (old[i]);
+  __real_free (old);
+}
+
+static void
+track_add (void *p)
+{
+  if (p == NULL)
+    return;
+  if ((track_used + 1) * 2 > track_cap)
+    track_grow ();
+  size_t i = track_slot (p);
+  while (track_tab[i] != NULL && track_tab[i] != TRACK_TOMB)
+    i = (i + 1) & (track_cap - 1);
+  if (track_tab[i] == NULL)
+    track_used++;
+  track_tab[i] = p;
+  track_live++;
+}
+
+/* false: not allocated through the wrappers (libc-internal) */
+static int
+track_remove (void *p)
+{
+  if (p == NULL || track_cap == 0)
+    return 0;
+  size_t i = track_slot (p);
+  while (track_tab[i] != NULL)
+    {
+      if (track_tab[i] == p)
+        {
+          track_tab[i] = TRACK_TOMB;
+          track_live--;
+          return 1;
+        }
+      i = (i + 1) & (track_cap - 1);
+    }
+  return 0;
+}
+
+void *
+__wrap_malloc (size_t n)
+{
+  void *p = __real_malloc (n);
+  track_add (p);
+  return p;
+}
+
+void *
+__wrap_calloc (size_t n, size_t size)
+{
+  void *p = __real_calloc (n, size);
+  track_add (p);
+  return p;
+}
+
+void *
+__wrap_realloc (void *old, size_t n)
+{
+  void *p = __real_realloc (old, n);
+  if (p != NULL || n == 0)
+    {
+      track_remove (old);
+      track_add (p);
+    }
+  return p;
+}
+
+void
+__wrap_free (void *p)
+{
+  track_remove (p);
+  __real_free (p);
+}
+
+MAYBE_UNUSED static size_t
+live_allocs (void)
+{
+  return track_live;
+}
+
+/* frees everything still live (called between groups) */
+MAYBE_UNUSED static void
+track_sweep (void)
+{
+  for (size_t i = 0; i < track_cap; i++)
+    if (track_tab[i] != NULL && track_tab[i] != TRACK_TOMB)
+      {
+        __real_free (track_tab[i]);
+        track_tab[i] = NULL;
+      }
+  if (track_tab != NULL)
+    memset (track_tab, 0, track_cap * sizeof *track_tab);
+  track_used = track_live = 0;
+}
+
+/* number of live allocations (the tree argument is kept for readability) */
 static size_t
 n_allocs (const ast_t *a)
 {
-  size_t n = 0;
-  for (const node_t *c = alloc_head (a); c != NULL; c = c->next_ptr)
-    n++;
-  return n;
+  (void)a;
+  return live_allocs ();
 }
 
 /* ast_t ast must be in scope; expr is evaluated once, n is the expected
@@ -237,33 +368,33 @@ test_s1_init_destroy (void)
 {
   ast_t ast;
 
-  t_begin ("init creates an empty allocator list");
+  t_begin ("init creates an empty tree");
   memset (&ast, 0xFF, sizeof ast);
+  size_t live0 = live_allocs ();
   ast_init (&ast);
-  CHECK (ast.allocs != NULL);
-  EXPECT (ast.allocs->first == NULL);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
+
+  t_begin ("init allocates nothing");
+  EXPECT_INT (live_allocs () - live0, 0);
 
   t_begin ("destroy of an empty ast");
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
+  EXPECT_INT (live_allocs (), live0);
 
   t_begin ("destroy twice in a row");
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
+  EXPECT (ast.first_func == NULL);
 
   t_begin ("usable again after destroy + init");
   ast_init (&ast);
   char *s = ast_strdup (&ast, "again");
   CHECK (s != NULL);
   EXPECT_STR (s, "again");
-
-  t_begin ("destroy of a tree that owns something");
+  free (s); /* a string that is in no node belongs to the caller */
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
 
   t_begin ("two asts are independent");
   ast_t a, b;
@@ -272,36 +403,50 @@ test_s1_init_destroy (void)
   char *sa = ast_strdup (&a, "one");
   char *sb = ast_strdup (&b, "two");
   CHECK (sa != NULL && sb != NULL);
-  EXPECT (a.allocs != b.allocs);
   ast_destroy (&a);
   EXPECT_STR (sb, "two");
   ast_destroy (&b);
+  free (sa);
+  free (sb);
 }
 
 static void
 test_s1_ownership_tracking (void)
 {
   SETUP;
-
-  t_begin ("a fresh tree owns nothing");
-  EXPECT_INT (n_allocs (&ast), 0);
+  size_t live0 = live_allocs ();
 
   t_begin ("strdup is exactly one allocation");
-  CHECK (ast_strdup (&ast, "abc") != NULL);
-  EXPECT_INT (n_allocs (&ast), 1);
+  char *one = ast_strdup (&ast, "abc");
+  CHECK (one != NULL);
+  EXPECT_INT (live_allocs () - live0, 1);
 
   t_begin ("every further strdup adds exactly one");
+  char *more[10];
   for (int i = 0; i < 10; i++)
-    CHECK (ast_strdup (&ast, "x") != NULL);
-  EXPECT_INT (n_allocs (&ast), 11);
+    {
+      more[i] = ast_strdup (&ast, "x");
+      CHECK (more[i] != NULL);
+    }
+  EXPECT_INT (live_allocs () - live0, 11);
 
-  t_begin ("every allocation is a distinct pointer");
+  t_begin ("every copy is a distinct pointer");
   int ok = 1;
-  for (const node_t *a = alloc_head (&ast); a != NULL; a = a->next_ptr)
-    for (const node_t *b = a->next_ptr; b != NULL; b = b->next_ptr)
-      if (a->ptr == b->ptr)
+  for (int i = 0; i < 10; i++)
+    {
+      if (more[i] == one)
         ok = 0;
+      for (int j = i + 1; j < 10; j++)
+        if (more[i] == more[j])
+          ok = 0;
+    }
   EXPECT (ok);
+
+  t_begin ("the copy is freed with plain free()");
+  free (one);
+  for (int i = 0; i < 10; i++)
+    free (more[i]);
+  EXPECT_INT (live_allocs (), live0);
   TEARDOWN;
 }
 
@@ -1580,12 +1725,13 @@ test_s7_destroy_with_functions (void)
 {
   SETUP;
   t_begin ("destroy releases a tree and clears the function list");
+  size_t live0 = live_allocs ();
   ast_func_t *f = mkfunc (&ast, "f");
   CHECK (f != NULL);
   EXPECT (ast.first_func == f);
   EXPECT (ast.last_func == f);
   ast_destroy (&ast);
-  EXPECT (ast.allocs == NULL);
+  EXPECT_INT (live_allocs (), live0);
   EXPECT (ast.first_func == NULL);
   EXPECT (ast.last_func == NULL);
 }
@@ -2199,6 +2345,482 @@ test_s8_shape_big_program (void)
 }
 #endif /* AST_STAGE >= 8 */
 
+/* ------------------------------------------------------------ */
+/* ===== STAGE 9: freeing (ast_destroy, ast_*_free) ===== */
+#if AST_STAGE >= 9
+
+/* live allocations since `base` */
+#define LIVE_SINCE(base) ((long long)live_allocs () - (long long)(base))
+
+/* expression with every kind of node (27 allocations) */
+static ast_expr_t *
+every_expr (ast_t *a)
+{
+  ast_expr_t *sum = ast_binary (a, AST_BIN_ADD, num (a, 1),
+                                ast_double_lit (a, 2.5));
+  ast_expr_t *neg = ast_unary (a, AST_UN_NEG, sum);
+  ast_expr_t *call = ast_call (a, "f",
+                               args (a, 3, neg, ast_string_lit (a, "s"),
+                                     ast_bool_lit (a, true)));
+  ast_arglists_append (&call->as.call.arglists, args (a, 1, ast_unit_lit (a)));
+  ast_expr_t *mem = ast_member (a, id (a, "x"), "plus", args (a, 1, call));
+  ast_block_t *then_blk = blk1 (a, ast_expr_stmt (a, mem));
+  ast_block_t *else_blk = blk1 (a, ast_expr_stmt (a, id (a, "y")));
+  return ast_if_expr (a, ast_unary (a, AST_UN_NOT, id (a, "c")), then_blk,
+                      else_blk);
+}
+
+/* function with receiver, two parameter lists and every statement kind */
+static ast_func_t *
+every_func (ast_t *a, const char *name)
+{
+  ast_func_t *f = ast_func_new (a, name);
+  f->receiver = ast_param_new (a, "self", VAL_INT);
+  ast_paramlist_t *l1 = ast_paramlist_new (a);
+  ast_paramlist_append (l1, ast_param_new (a, "p", VAL_INT));
+  ast_paramlist_append (l1, ast_param_new (a, "q", VAL_STRING));
+  ast_paramlist_t *l2 = ast_paramlist_new (a);
+  ast_paramlists_append (&f->param_lists, l1);
+  ast_paramlists_append (&f->param_lists, l2);
+
+  ast_block_t *body = ast_block_new (a);
+  ast_block_append (body, ast_var_decl (a, "v", true, VAL_INT, num (a, 0)));
+  ast_block_append (body, ast_assign (a, "v", every_expr (a)));
+  ast_block_append (body,
+                    ast_while (a, ast_bool_lit (a, false),
+                               blk1 (a, ast_expr_stmt (a, id (a, "v")))));
+  ast_stmt_t *loop = ast_for (a, "i", num (a, 0), id (a, "n"), true,
+                              num (a, 2), blk1 (a, ast_return (a, NULL)));
+  ast_expr_list_append (&loop->as.for_loop.guards,
+                        ast_binary (a, AST_BIN_NEQ, id (a, "i"), num (a, 3)));
+  ast_expr_list_append (&loop->as.for_loop.guards, ast_bool_lit (a, true));
+  ast_block_append (body, loop);
+  ast_block_append (body, ast_return (a, every_expr (a)));
+  ast_block_append (body, ast_expr_stmt (a, every_expr (a)));
+  f->body = body;
+  return f;
+}
+
+static void
+test_s9_destroy_frees_everything (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+
+  t_begin ("one function with every node kind");
+  ast_add_func (&ast, every_func (&ast, "f"));
+  CHECK (LIVE_SINCE (base) > 0);
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+  EXPECT (ast.first_func == NULL && ast.last_func == NULL);
+
+  t_begin ("100 functions");
+  ast_init (&ast);
+  for (int i = 0; i < 100; i++)
+    {
+      char name[16];
+      snprintf (name, sizeof name, "f%d", i);
+      ast_add_func (&ast, every_func (&ast, name));
+    }
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("function without body, lists and receiver");
+  ast_init (&ast);
+  ast_add_func (&ast, ast_func_new (&ast, "empty"));
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("reuse after destroy, then destroy again");
+  ast_init (&ast);
+  ast_add_func (&ast, every_func (&ast, "again"));
+  ast_destroy (&ast);
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+}
+
+static void
+test_s9_free_null (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+  t_begin ("every ast_*_free accepts NULL");
+  ast_expr_free (NULL);
+  ast_stmt_free (NULL);
+  ast_block_free (NULL);
+  ast_arglist_free (NULL);
+  ast_param_free (NULL);
+  ast_paramlist_free (NULL);
+  ast_func_free (NULL);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("after the NULL calls a real node is still freed");
+  ast_expr_t *e = id (&ast, "x");
+  CHECK (e != NULL);
+  ast_expr_free (e);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+  TEARDOWN;
+}
+
+/* builds an expression, checks its allocation count, frees it */
+#define EXPECT_FREED(label, expr, n)                                          \
+  do                                                                          \
+    {                                                                         \
+      size_t b_ = live_allocs ();                                             \
+      t_begin (label);                                                        \
+      ast_expr_t *e_ = (expr);                                                \
+      CHECK (e_ != NULL);                                                     \
+      EXPECT_INT (LIVE_SINCE (b_), n);                                        \
+      ast_expr_free (e_);                                                     \
+      EXPECT_INT (LIVE_SINCE (b_), 0);                                        \
+    }                                                                         \
+  while (0)
+
+static void
+test_s9_expr_free_each_kind (void)
+{
+  SETUP;
+  EXPECT_FREED ("int", num (&ast, 7), 1);
+  EXPECT_FREED ("double", ast_double_lit (&ast, 1.5), 1);
+  EXPECT_FREED ("bool", ast_bool_lit (&ast, false), 1);
+  EXPECT_FREED ("unit", ast_unit_lit (&ast), 1);
+  EXPECT_FREED ("string frees its copy", ast_string_lit (&ast, "abc"), 2);
+  EXPECT_FREED ("empty string", ast_string_lit (&ast, ""), 2);
+  EXPECT_FREED ("var frees its name", id (&ast, "x"), 2);
+  EXPECT_FREED ("unary frees its operand",
+                ast_unary (&ast, AST_UN_NOT, id (&ast, "b")), 3);
+  EXPECT_FREED ("binary frees both sides",
+                ast_binary (&ast, AST_BIN_MUL, num (&ast, 2), id (&ast, "x")),
+                4);
+  EXPECT_FREED ("call without parentheses", ast_call (&ast, "f", NULL), 2);
+  EXPECT_FREED ("call f()", ast_call (&ast, "f", ast_arglist_new (&ast)), 3);
+  EXPECT_FREED ("call f(1, x)",
+                ast_call (&ast, "f", args (&ast, 2, num (&ast, 1),
+                                           id (&ast, "x"))),
+                6);
+  EXPECT_FREED ("member x.length",
+                ast_member (&ast, id (&ast, "x"), "length", NULL), 4);
+  EXPECT_FREED ("member x.plus(1)",
+                ast_member (&ast, id (&ast, "x"), "plus",
+                            args (&ast, 1, num (&ast, 1))),
+                6);
+  EXPECT_FREED ("if without else",
+                ast_if_expr (&ast, ast_bool_lit (&ast, true),
+                             blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 1))),
+                             NULL),
+                5);
+  EXPECT_FREED ("if with else",
+                ast_if_expr (&ast, id (&ast, "c"),
+                             blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 1))),
+                             blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 2)))),
+                9);
+  EXPECT_FREED ("if with empty blocks",
+                ast_if_expr (&ast, id (&ast, "c"), ast_block_new (&ast),
+                             ast_block_new (&ast)),
+                5);
+  EXPECT_FREED ("expression with every kind", every_expr (&ast), 27);
+  TEARDOWN;
+}
+
+static void
+test_s9_expr_free_one_node (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+
+  t_begin ("ast_expr_free does not follow ->next");
+  ast_expr_list_t list = { 0 };
+  ast_expr_t *a = num (&ast, 1);
+  ast_expr_t *b = id (&ast, "b");
+  ast_expr_list_append (&list, a);
+  ast_expr_list_append (&list, b);
+  ast_expr_free (a);
+  EXPECT_INT (LIVE_SINCE (base), 2);
+  EXPECT_STR (b->as.var.name, "b");
+  ast_expr_free (b);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("freeing a subtree leaves the sibling subtree alone");
+  ast_expr_t *l = ast_binary (&ast, AST_BIN_ADD, id (&ast, "l"), num (&ast, 1));
+  ast_expr_t *r = ast_unary (&ast, AST_UN_NEG, id (&ast, "r"));
+  ast_expr_t *top = ast_binary (&ast, AST_BIN_SUB, l, r);
+  ast_expr_free (top->as.binary.lhs);
+  top->as.binary.lhs = num (&ast, 0);
+  EXPECT_STR (top->as.binary.rhs->as.unary.operand->as.var.name, "r");
+  ast_expr_free (top);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+  TEARDOWN;
+}
+
+static void
+test_s9_stmt_free_each_kind (void)
+{
+  SETUP;
+  struct
+  {
+    const char *label;
+    long long n;
+  } c[] = {
+    { "decl frees name and init", 3 },
+    { "decl without init", 2 },
+    { "assign frees name and value", 4 },
+    { "while frees cond and body", 5 },
+    { "for frees var, bounds, step, guards, body", 10 },
+    { "for without step and guards", 5 },
+    { "return with value", 2 },
+    { "bare return", 1 },
+    { "expression statement", 4 },
+  };
+  for (size_t i = 0; i < sizeof c / sizeof c[0]; i++)
+    {
+      size_t b = live_allocs ();
+      t_begin (c[i].label);
+      ast_stmt_t *s = NULL;
+      switch (i)
+        {
+        case 0: s = ast_var_decl (&ast, "x", false, VAL_INT, num (&ast, 1)); break;
+        case 1: s = ast_var_decl (&ast, "x", true, VAL_INT, NULL); break;
+        case 2: s = ast_assign (&ast, "x", id (&ast, "y")); break;
+        case 3:
+          s = ast_while (&ast, ast_bool_lit (&ast, true),
+                         blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 1))));
+          break;
+        case 4:
+          s = ast_for (&ast, "i", num (&ast, 0), num (&ast, 9), false,
+                       num (&ast, 3),
+                       blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 1))));
+          ast_expr_list_append (&s->as.for_loop.guards, ast_bool_lit (&ast, true));
+          ast_expr_list_append (&s->as.for_loop.guards, ast_bool_lit (&ast, false));
+          break;
+        case 5:
+          s = ast_for (&ast, "i", num (&ast, 0), num (&ast, 9), true, NULL,
+                       ast_block_new (&ast));
+          break;
+        case 6: s = ast_return (&ast, num (&ast, 1)); break;
+        case 7: s = ast_return (&ast, NULL); break;
+        case 8: s = ast_expr_stmt (&ast, ast_call (&ast, "g", ast_arglist_new (&ast))); break;
+        }
+      CHECK (s != NULL);
+      EXPECT_INT (LIVE_SINCE (b), c[i].n);
+      ast_stmt_free (s);
+      EXPECT_INT (LIVE_SINCE (b), 0);
+    }
+  TEARDOWN;
+}
+
+static void
+test_s9_block_free (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+
+  t_begin ("empty block");
+  ast_block_free (ast_block_new (&ast));
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("block frees all 1000 statements");
+  ast_block_t *b = ast_block_new (&ast);
+  for (int i = 0; i < 1000; i++)
+    ast_block_append (b, ast_assign (&ast, "x", num (&ast, i)));
+  EXPECT_INT (LIVE_SINCE (base), 1 + 1000 * 3);
+  ast_block_free (b);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("nested blocks 200 deep (while in while ...)");
+  ast_block_t *inner = blk1 (&ast, ast_return (&ast, NULL));
+  for (int i = 0; i < 200; i++)
+    inner = blk1 (&ast, ast_while (&ast, ast_bool_lit (&ast, true), inner));
+  ast_block_free (inner);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("ast_stmt_free does not follow ->next");
+  ast_block_t *two = ast_block_new (&ast);
+  ast_stmt_t *s1 = ast_return (&ast, NULL);
+  ast_stmt_t *s2 = ast_assign (&ast, "keep", num (&ast, 1));
+  ast_block_append (two, s1);
+  ast_block_append (two, s2);
+  two->first = s2;
+  ast_stmt_free (s1);
+  EXPECT_STR (s2->as.assign.name, "keep");
+  ast_block_free (two);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+  TEARDOWN;
+}
+
+static void
+test_s9_list_chains (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+
+  t_begin ("ast_arglist_free frees the whole chain f(a)(b, c)()");
+  ast_arglist_t *chain = NULL;
+  ast_arglists_append (&chain, args (&ast, 1, id (&ast, "a")));
+  ast_arglists_append (&chain, args (&ast, 2, num (&ast, 1), num (&ast, 2)));
+  ast_arglists_append (&chain, ast_arglist_new (&ast));
+  EXPECT_INT (LIVE_SINCE (base), 3 + 2 + 2);
+  ast_arglist_free (chain);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("ast_arglist_free from the middle frees only the rest");
+  chain = NULL;
+  ast_arglist_t *first = args (&ast, 1, num (&ast, 1));
+  ast_arglist_t *second = args (&ast, 1, num (&ast, 2));
+  ast_arglists_append (&chain, first);
+  ast_arglists_append (&chain, second);
+  first->next = NULL;
+  ast_arglist_free (second);
+  EXPECT_INT (LIVE_SINCE (base), 2);
+  ast_arglist_free (first);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("ast_paramlist_free frees lists and parameters");
+  ast_paramlist_t *pl = NULL;
+  for (int i = 0; i < 4; i++)
+    {
+      ast_paramlist_t *l = ast_paramlist_new (&ast);
+      for (int j = 0; j < i; j++)
+        ast_paramlist_append (l, ast_param_new (&ast, "p", VAL_DOUBLE));
+      ast_paramlists_append (&pl, l);
+    }
+  EXPECT_INT (LIVE_SINCE (base), 4 + (0 + 1 + 2 + 3) * 2);
+  ast_paramlist_free (pl);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("ast_param_free frees the name");
+  ast_param_free (ast_param_new (&ast, "solo", VAL_INT));
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("guard list of 500 expressions");
+  ast_stmt_t *f = ast_for (&ast, "i", num (&ast, 0), num (&ast, 1), true, NULL,
+                           ast_block_new (&ast));
+  for (int i = 0; i < 500; i++)
+    ast_expr_list_append (&f->as.for_loop.guards, id (&ast, "g"));
+  ast_stmt_free (f);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+  TEARDOWN;
+}
+
+static void
+test_s9_func_free (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+
+  t_begin ("function not added to the tree");
+  ast_func_free (every_func (&ast, "loose"));
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("name, receiver, lists and body are freed");
+  ast_func_t *f = ast_func_new (&ast, "m");
+  f->receiver = ast_param_new (&ast, "v", VAL_STRING);
+  f->body = blk1 (&ast, ast_expr_stmt (&ast, id (&ast, "v")));
+  EXPECT_INT (LIVE_SINCE (base), 2 + 2 + 1 + 1 + 2);
+  ast_func_free (f);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("ast_func_free does not follow ->next");
+  ast_func_t *g = mkfunc (&ast, "g");
+  ast_func_t *h = mkfunc (&ast, "h");
+  ast.first_func = h;
+  ast_func_free (g);
+  EXPECT_STR (h->name, "h");
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+}
+
+static void
+test_s9_deep_trees (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+  enum { DEPTH = 10000 };
+
+  t_begin ("unary chain 10000 deep");
+  ast_expr_t *e = num (&ast, 1);
+  for (int i = 0; i < DEPTH; i++)
+    e = ast_unary (&ast, i % 2 ? AST_UN_NEG : AST_UN_NOT, e);
+  ast_expr_free (e);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("left-deep sum 1 + 2 + ... (10000 operators)");
+  e = num (&ast, 0);
+  for (int i = 1; i <= DEPTH; i++)
+    e = ast_binary (&ast, AST_BIN_ADD, e, num (&ast, i));
+  EXPECT_INT (LIVE_SINCE (base), 2 * DEPTH + 1);
+  ast_expr_free (e);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("if inside if 300 deep, attached to the tree");
+  ast_expr_t *cur = num (&ast, 0);
+  for (int i = 0; i < 300; i++)
+    cur = ast_if_expr (&ast, id (&ast, "c"),
+                       blk1 (&ast, ast_expr_stmt (&ast, cur)),
+                       blk1 (&ast, ast_expr_stmt (&ast, num (&ast, i))));
+  ast_func_t *f = mkfunc (&ast, "deep");
+  f->body = blk1 (&ast, ast_return (&ast, cur));
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+
+  t_begin ("call nested in call 2000 deep: f(f(f(...)))");
+  e = num (&ast, 1);
+  for (int i = 0; i < 2000; i++)
+    e = ast_call (&ast, "f", args (&ast, 1, e));
+  ast_expr_free (e);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+}
+
+static void
+test_s9_detached_while_tree_lives (void)
+{
+  SETUP;
+  t_begin ("freeing a node outside the tree does not touch the tree");
+  ast_func_t *f = mkfunc (&ast, "main");
+  f->is_main = true;
+  f->body = blk1 (&ast, ast_expr_stmt (&ast, ast_string_lit (&ast, "stay")));
+  size_t with_tree = live_allocs ();
+  ast_expr_t *loose = every_expr (&ast);
+  ast_expr_free (loose);
+  EXPECT_INT (live_allocs (), with_tree);
+  EXPECT_STR (f->name, "main");
+  EXPECT_STR (f->body->first->as.expr->as.str_val, "stay");
+
+  t_begin ("strings of nodes are copies, the source can go away");
+  char buf[] = "temporary";
+  ast_expr_t *v = id (&ast, buf);
+  memset (buf, 'X', sizeof buf - 1);
+  EXPECT_STR (v->as.var.name, "temporary");
+  ast_expr_free (v);
+  TEARDOWN;
+  EXPECT_INT (live_allocs (), with_tree - (2 + 1 + 1 + 2));
+}
+
+static void
+test_s9_replace_subtree (void)
+{
+  SETUP;
+  size_t base = live_allocs ();
+  t_begin ("a pass replaces an init: free the old one, attach the new");
+  ast_func_t *f = mkfunc (&ast, "f");
+  ast_stmt_t *d = ast_var_decl (&ast, "x", false, VAL_DOUBLE,
+                                ast_binary (&ast, AST_BIN_ADD, num (&ast, 1),
+                                            num (&ast, 2)));
+  f->body = blk1 (&ast, d);
+  ast_expr_free (d->as.decl.init);
+  d->as.decl.init = ast_double_lit (&ast, 3.0);
+  EXPECT_DBL (d->as.decl.init->as.double_val, 3.0);
+
+  t_begin ("an else block added later is freed with the if");
+  ast_expr_t *i = ast_if_expr (&ast, id (&ast, "c"),
+                               blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 1))),
+                               NULL);
+  ast_block_append (f->body, ast_expr_stmt (&ast, i));
+  i->as.if_expr.else_blk = blk1 (&ast, ast_expr_stmt (&ast, num (&ast, 2)));
+  ast_destroy (&ast);
+  EXPECT_INT (LIVE_SINCE (base), 0);
+}
+#endif /* AST_STAGE >= 9 */
+
 /* ------------------------------------------------------ test isolation --- */
 
 /*
@@ -2222,6 +2844,7 @@ run_isolated (const char *name, void (*fn) (void))
   if (getenv ("AST_TEST_NOFORK") != NULL || pipe (fd) != 0)
     {
       t_run_group (name, fn);
+      track_sweep ();
       return;
     }
   fflush (stdout);
@@ -2231,6 +2854,7 @@ run_isolated (const char *name, void (*fn) (void))
       close (fd[0]);
       close (fd[1]);
       t_run_group (name, fn);
+      track_sweep ();
       return;
     }
   if (pid == 0)
@@ -2341,6 +2965,19 @@ main (int argc, char **argv)
   RUN (test_s8_shape_extension_and_valmem);
   RUN (test_s8_shape_return_in_nested_blocks);
   RUN (test_s8_shape_big_program);
+#endif
+#if AST_STAGE >= 9
+  RUN (test_s9_destroy_frees_everything);
+  RUN (test_s9_free_null);
+  RUN (test_s9_expr_free_each_kind);
+  RUN (test_s9_expr_free_one_node);
+  RUN (test_s9_stmt_free_each_kind);
+  RUN (test_s9_block_free);
+  RUN (test_s9_list_chains);
+  RUN (test_s9_func_free);
+  RUN (test_s9_deep_trees);
+  RUN (test_s9_detached_while_tree_lives);
+  RUN (test_s9_replace_subtree);
 #endif
   return t_summary ("ast");
 }

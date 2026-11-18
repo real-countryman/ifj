@@ -24,7 +24,7 @@ CC      := gcc
 SRC_DIR := ../../src
 BUILD   := build
 
-CFLAGS  := -std=c11 -Wall -Wextra -g -O0 -MMD -MP \
+CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
            -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include -I. $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
@@ -41,7 +41,8 @@ TARGET := $(BUILD)/test_parser
 # parser.c needs the symtable (real one) and what it is built on
 SYM_SRCS := $(SRC_DIR)/symtable/symtable.c $(SRC_DIR)/stack/src/stack.c \
             $(SRC_DIR)/hashtable/src/htab.c $(SRC_DIR)/hashtable/src/htab_utils.c \
-            $(SRC_DIR)/global_utils/allocator/allocator.c
+            $(SRC_DIR)/global_utils/allocator/allocator.c \
+            $(SRC_DIR)/ast/ast.c $(SRC_DIR)/ast/ast_postfix.c
 vpath %.c $(sort $(dir $(SYM_SRCS)))
 
 OBJS   := $(BUILD)/test_parser.o $(BUILD)/mock_scanner.o \

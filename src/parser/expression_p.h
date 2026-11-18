@@ -59,6 +59,7 @@ bool is_terminal(grammar_symbol_t grammar_symbol);
 
 // ---- postfix output ----
 static postfix_t *init_postfix_tokens(int init_token_cnt);
+static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list);
 static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list);
 static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output);
 
