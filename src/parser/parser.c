@@ -346,7 +346,7 @@ static void parse_extension_paren(token_t *next_token) {
   if (next_token->type != TYPE_IDENTIFIER)
     syntax_error("extension receiver");
   free(ast_builder()->ext_receiver);
-  ast_builder()->ext_receiver = strdup(next_token->att.string);
+  ast_builder()->ext_receiver = strdup_safe(next_token->att.string);
   if (ast_builder()->ext_receiver == NULL)
     exit(INTERN_ERR);
   TERMINAL(TYPE_IDENTIFIER);
@@ -488,7 +488,7 @@ static void register_current_function(bool is_main, bool is_ext) {
     char key[256];
     ext_method_key(key, sizeof(key), b->ext_type, func_buffer.identifier);
     free(func_buffer.identifier);
-    func_buffer.identifier = strdup(key);
+    func_buffer.identifier = strdup_safe(key);
     if (func_buffer.identifier == NULL) {
       exit(INTERN_ERR);
     }
@@ -502,7 +502,7 @@ static void register_current_function(bool is_main, bool is_ext) {
 // Receiver of an extension method
 static void declare_receiver(ast_func_t *func) {
   ast_builder_t *b = ast_builder();
-  char *name = strdup(b->ext_receiver);
+  char *name = strdup_safe(b->ext_receiver);
   if (name == NULL) {
     exit(INTERN_ERR);
   }
@@ -525,7 +525,7 @@ static void parse_function_def(token_t *next_token, bool is_main, bool is_ext) {
   if (next_token->type != TYPE_IDENTIFIER) {
     syntax_error("function name");
   }
-  func_buffer.identifier = strdup(next_token->att.string);
+  func_buffer.identifier = strdup_safe(next_token->att.string);
   if (func_buffer.identifier == NULL) {
     exit(INTERN_ERR);
   }
@@ -772,7 +772,7 @@ static void parse_for_rest(token_t *next_token) {
   if (next_token->type != TYPE_IDENTIFIER) {
     syntax_error("for loop variable");
   }
-  char *loop_var = strdup(next_token->att.string);
+  char *loop_var = strdup_safe(next_token->att.string);
   if (loop_var == NULL) {
     exit(INTERN_ERR);
   }
