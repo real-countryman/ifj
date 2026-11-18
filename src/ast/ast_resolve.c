@@ -7,6 +7,7 @@
  * A block ending with return never falls out so it is skipped when typing an if-expression
  * Variable types: table indexed by unique_id (var_id)
  * A call of a function with a left out return type resolves the callee first
+ * A call back into a function that is still being resolved is recursion, it needs a declared return type
 */
 
 #include "ast_resolve.h"
@@ -25,6 +26,8 @@ typedef struct resolver {
   size_t nfuncs;
   val_type_t *vtypes; // var_id -> type
   size_t vcap;
+  ast_func_t *cur;     // function being resolved
+  bool cur_has_return; // `return` somewhere in cur
   int err;             // first error or 0
 } resolver_t;
 
@@ -100,14 +103,19 @@ static ast_func_t *find_ext(resolver_t *rs, val_type_t recv, const char *name) {
 
 static void resolve_func(resolver_t *rs, ast_func_t *f);
 
-// Return type of f, resolves f first if its type was left out
+// return type of f
+// resolves f first if its type was left out
 static val_type_t ret_of(resolver_t *rs, ast_func_t *f) {
   if (f->ret_type != VAL_UNKNOWN) {
     return f->ret_type;
   }
-  // not resolved yet: infer it now, so the order of definitions does not matter
-  // in progress (recursion): stays UNKNOWN
   size_t i = func_index(rs, f);
+  // still in progress
+  if (rs->state[i] == 1) {
+    fail(rs, SEM_ERR_COMP); // recursion needs a declared return type
+    return VAL_UNKNOWN;
+  }
+  // not resolved yet
   if (rs->state[i] == 0) {
     resolve_func(rs, f);
   }
@@ -458,6 +466,7 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
     break;
   }
   case AST_STMT_RETURN:
+    rs->cur_has_return = true;
     if (s->as.expr != NULL) {
       resolve_expr(rs, s->as.expr);
     }
@@ -482,6 +491,11 @@ static void resolve_func(resolver_t *rs, ast_func_t *f) {
     return;
   }
   rs->state[idx] = 1;
+  // callee can be resolved in the middle of this function
+  ast_func_t *saved = rs->cur;
+  bool saved_ret = rs->cur_has_return;
+  rs->cur = f;
+  rs->cur_has_return = false;
 
   // receiver and parameters are typed from the header
   if (f->receiver != NULL) {
@@ -497,19 +511,21 @@ static void resolve_func(resolver_t *rs, ast_func_t *f) {
 
   // return type left out
   if (rs->err == 0 && f->ret_type == VAL_UNKNOWN) {
-    val_type_t t = block_type(f->body);
-    // the body ends with return
-    ast_stmt_t *last = f->body != NULL ? f->body->last : NULL;
-    if (last != NULL && last->kind == AST_STMT_RETURN) {
-      t = last->as.expr != NULL ? last->as.expr->type : VAL_UNIT;
-    }
-    if (t == VAL_UNKNOWN || t == VAL_ANY) {
+    // not allowed with return
+    if (rs->cur_has_return) {
       fail(rs, SEM_ERR_COMP);
     } else {
-      f->ret_type = t;
+      val_type_t t = block_type(f->body);
+      if (t == VAL_UNKNOWN || t == VAL_ANY) {
+        fail(rs, SEM_ERR_COMP);
+      } else {
+        f->ret_type = t;
+      }
     }
   }
 
+  rs->cur = saved;
+  rs->cur_has_return = saved_ret;
   rs->state[idx] = 2;
 }
 
