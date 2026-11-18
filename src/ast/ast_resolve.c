@@ -502,19 +502,29 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
     // loop variable is Int
     vt_set(rs, s->as.for_loop.var_id, VAL_INT);
     for (ast_expr_t *g = s->as.for_loop.guards.first; g != NULL; g = g->next) {
-      if (resolve_expr(rs, g) != VAL_BOOLEAN) {
+      if (resolve_expr(rs, g) != VAL_BOOLEAN)
         fail(rs, SEM_ERR_COMP);
-      }
     }
     resolve_block(rs, s->as.for_loop.body);
     break;
   }
-  case AST_STMT_RETURN:
+  case AST_STMT_RETURN: {
     rs->cur_has_return = true;
-    if (s->as.expr != NULL) {
-      resolve_expr(rs, s->as.expr);
+    val_type_t ret = rs->cur->ret_type;
+    // bare return
+    // only in a function with explicit Unit
+    if (s->as.expr == NULL) {
+      if (ret != VAL_UNIT)
+        fail(rs, SEM_ERR_COMP);
+      break;
+    }
+    resolve_expr(rs, s->as.expr);
+    // the value must fit the return type
+    if (ret != VAL_UNKNOWN && ret != VAL_UNIT) {
+      use_value(rs, s->as.expr, ret, SEM_ERR_COMP);
     }
     break;
+  }
   case AST_STMT_EXPR: resolve_expr(rs, s->as.expr); break;
   }
 }
