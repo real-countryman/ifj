@@ -3,6 +3,7 @@
 
 #include <stdio.h> // fprintf
 #include <stdlib.h> // malloc, calloc, etc.
+#include <string.h> // strlen
 #include "../error.h"
 
 /**
