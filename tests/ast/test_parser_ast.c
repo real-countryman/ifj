@@ -492,6 +492,372 @@ START_TEST(syntax_val_name_literal) {
 END_TEST
 
 /* ------------------------------------------------------------------ */
+/* ast_resolve(): types that need the whole program                    */
+/* ------------------------------------------------------------------ */
+
+/* operators over a call of a function defined later get their type */
+START_TEST(rs_forward_operator_type) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  print(later(1) * 2 + 1)\n"
+                  "  print(later(1) < 3)\n"
+                  "def later(x: Int): Int = x\n");
+  ast_block_t *body = func("main")->body;
+  ast_expr_t *sum = arg(stmt(body, 0)->as.expr->as.call.arglists, 0);
+  ck_assert_int_eq(sum->type, VAL_INT);
+  ck_assert_int_eq(sum->as.binary.lhs->type, VAL_INT);
+  ast_expr_t *lt = arg(stmt(body, 1)->as.expr->as.call.arglists, 0);
+  ck_assert_int_eq(lt->type, VAL_BOOLEAN);
+}
+END_TEST
+
+/* members of a value from a later function, extension methods defined later */
+START_TEST(rs_forward_member_type) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  val n = 6\n"
+                  "  print(n.twice + 1)\n"
+                  "  print(later().length)\n"
+                  "def later(): String = \"abc\"\n"
+                  "extension (v: Int)\n"
+                  "  def twice: Int = v * 2\n");
+  ast_block_t *body = func("main")->body;
+  ast_expr_t *sum = arg(stmt(body, 1)->as.expr->as.call.arglists, 0);
+  ck_assert_int_eq(sum->as.binary.lhs->kind, AST_EXPR_MEMBER);
+  ck_assert_int_eq(sum->as.binary.lhs->type, VAL_INT);
+  ck_assert_int_eq(sum->type, VAL_INT);
+  ast_expr_t *len = arg(stmt(body, 2)->as.expr->as.call.arglists, 0);
+  ck_assert_int_eq(len->type, VAL_INT);
+  ck_assert_int_eq(len->as.member.receiver->type, VAL_STRING);
+}
+END_TEST
+
+/* if-expression with a call of a later function in a branch */
+START_TEST(rs_forward_if_type) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  var x = 0\n"
+                  "  x = if x > 0 then later() else 2\n"
+                  "  var d = 0.5\n"
+                  "  d = if x > 0 then later() else 2.5\n"
+                  "def later(): Int = 1\n");
+  ast_block_t *body = func("main")->body;
+  ck_assert_int_eq(stmt(body, 1)->as.assign.value->type, VAL_INT);
+  ck_assert_int_eq(stmt(body, 3)->as.assign.value->type, VAL_DOUBLE);
+}
+END_TEST
+
+/* conditions and ranges with calls of later functions */
+START_TEST(rs_forward_condition_range) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  for i <- 0 until later() by later() do print(i)\n"
+                  "  while isBig(later()) do\n"
+                  "    print(1)\n"
+                  "  if isBig(2) then print(2)\n"
+                  "def later(): Int = 4\n"
+                  "def isBig(x: Int): Boolean = x > 10\n");
+  ast_block_t *body = func("main")->body;
+  ck_assert_int_eq(stmt(body, 0)->as.for_loop.to->type, VAL_INT);
+  ck_assert_int_eq(stmt(body, 0)->as.for_loop.step->type, VAL_INT);
+  ck_assert_int_eq(stmt(body, 1)->as.while_loop.cond->type, VAL_BOOLEAN);
+  ck_assert_int_eq(stmt(body, 2)->as.expr->as.if_expr.cond->type, VAL_BOOLEAN);
+}
+END_TEST
+
+/* errors found only after the whole program is read */
+#define RS_FAIL(name, src)                                                     \
+  START_TEST(name) { parse_only(PROLOG src); }                                 \
+  END_TEST
+
+RS_FAIL(rs_err_forward_condition, "@main def main(): Unit =\n"
+                                  "  while f() do\n"
+                                  "    print(1)\n"
+                                  "def f(): Int = 1\n")
+RS_FAIL(rs_err_forward_range, "@main def main(): Unit =\n"
+                              "  for i <- 0 until f() do print(i)\n"
+                              "def f(): Double = 1.5\n")
+RS_FAIL(rs_err_forward_guard, "@main def main(): Unit =\n"
+                              "  for\n"
+                              "    i <- 0 until 3\n"
+                              "    if later()\n"
+                              "  do\n"
+                              "    print(i)\n"
+                              "def later(): Int = 1\n")
+
+/* type and conversions of a call of a function defined later */
+START_TEST(rs_forward_call_types) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  val a = half(3) + 1\n"
+                  "  val b = later()\n"
+                  "  for i <- 0 until later() do print(i)\n"
+                  "  print(a)\n"
+                  "def half(x: Double): Double = x / 2\n"
+                  "def later(): Int = 4\n");
+  ast_block_t *body = func("main")->body;
+  ast_stmt_t *a = stmt(body, 0);
+  ck_assert_int_eq(a->as.decl.type, VAL_DOUBLE);
+  ast_expr_t *sum = a->as.decl.init;
+  ck_assert_int_eq(sum->type, VAL_DOUBLE);
+  ast_expr_t *call = sum->as.binary.lhs;
+  ck_assert_int_eq(call->type, VAL_DOUBLE);
+  ck_assert(arg(call->as.call.arglists, 0)->int2float); // 3 -> Double param
+  ck_assert(sum->as.binary.rhs->int2float);             // 1 -> Double
+  ck_assert(!call->int2float);
+
+  ck_assert_int_eq(stmt(body, 1)->as.decl.type, VAL_INT);
+  ck_assert_int_eq(stmt(body, 2)->as.for_loop.to->type, VAL_INT);
+}
+END_TEST
+
+RS_FAIL(rs_err_forward_assign, "@main def main(): Unit =\n"
+                               "  var s = \"a\"\n"
+                               "  s = later()\n"
+                               "def later(): Int = 1\n")
+RS_FAIL(rs_err_forward_init_type, "@main def main(): Unit =\n"
+                                  "  val s: String = later()\n"
+                                  "def later(): Int = 1\n")
+RS_FAIL(rs_err_if_mixed_value, "@main def main(): Unit =\n"
+                               "  val x = if 1 < 2 then 1 else \"s\"\n")
+RS_FAIL(rs_err_forward_type_in_expr, "@main def main(): Unit =\n"
+                                     "  val x = f() + 1\n"
+                                     "def f(): String = \"s\"\n")
+RS_FAIL(rs_err_forward_not, "@main def main(): Unit =\n"
+                            "  print(!later())\n"
+                            "def later(): Int = 1\n")
+RS_FAIL(rs_err_undefined_function, "@main def main(): Unit =\n"
+                                   "  print(nope(1))\n")
+RS_FAIL(rs_err_undefined_member, "@main def main(): Unit =\n"
+                                 "  val n = 1\n"
+                                 "  print(n.nope)\n")
+RS_FAIL(rs_err_member_receiver, "@main def main(): Unit =\n"
+                                "  val n = 1\n"
+                                "  print(n.length)\n")
+
+/* return types left out are inferred, also through other functions */
+START_TEST(rs_inferred_return_types) {
+  parse_ok(PROLOG "def a() = b() * 2\n"
+                  "def b() = 1.5\n"
+                  "def c(x: Int) = if x > 0 then x else 0.5\n"
+                  "def d() =\n"
+                  "  val t = 1\n"
+                  "def e() = toStr(1)\n"
+                  "@main def main() =\n"
+                  "  print(a())\n");
+  ck_assert_int_eq(func("a")->ret_type, VAL_DOUBLE);
+  ck_assert_int_eq(func("b")->ret_type, VAL_DOUBLE);
+  ck_assert_int_eq(func("c")->ret_type, VAL_DOUBLE);
+  ck_assert_int_eq(func("d")->ret_type, VAL_UNIT); // ends with val
+  ck_assert_int_eq(func("e")->ret_type, VAL_STRING);
+  ck_assert_int_eq(func("main")->ret_type, VAL_UNIT);
+  // c: the Int branch of the Double if-expression is converted
+  ast_expr_t *ife = oneline(func("c")->body);
+  ck_assert_int_eq(ife->type, VAL_DOUBLE);
+  ck_assert(oneline(ife->as.if_expr.then_blk)->int2float);
+  ck_assert(!oneline(ife->as.if_expr.else_blk)->int2float);
+}
+END_TEST
+
+/* extension method called before its definition */
+START_TEST(rs_forward_extension) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  val n = 6\n"
+                  "  print(n.twice.toString)\n"
+                  "extension (value: Int)\n"
+                  "  def twice = value * 2\n");
+  ck_assert_int_eq(func("twice")->ret_type, VAL_INT);
+  ast_expr_t *print = stmt(func("main")->body, 1)->as.expr;
+  ast_expr_t *ts = arg(print->as.call.arglists, 0);
+  ck_assert_int_eq(ts->type, VAL_STRING);
+  ck_assert_int_eq(ts->as.member.receiver->type, VAL_INT);
+}
+END_TEST
+
+/* mutual recursion with declared return types is fine */
+START_TEST(rs_mutual_recursion) {
+  parse_ok(PROLOG "def even(n: Int): Boolean = if n == 0 then true else odd(n - 1)\n"
+                  "def odd(n: Int): Boolean = if n == 0 then false else even(n - 1)\n"
+                  "@main def main(): Unit =\n"
+                  "  print(even(10))\n");
+  ck_assert_int_eq(oneline(func("even")->body)->type, VAL_BOOLEAN);
+}
+END_TEST
+
+/* no UNKNOWN is left in a program that uses every construct */
+static int unknowns;
+static void count_block(const ast_block_t *b);
+static void count_expr(const ast_expr_t *e) {
+  if (e == NULL)
+    return;
+  if (e->type == VAL_UNKNOWN)
+    unknowns++;
+  switch (e->kind) {
+  case AST_EXPR_UNARY: count_expr(e->as.unary.operand); break;
+  case AST_EXPR_BINARY:
+    count_expr(e->as.binary.lhs);
+    count_expr(e->as.binary.rhs);
+    break;
+  case AST_EXPR_CALL:
+  case AST_EXPR_MEMBER: {
+    if (e->kind == AST_EXPR_MEMBER)
+      count_expr(e->as.member.receiver);
+    const ast_arglist_t *l = e->kind == AST_EXPR_CALL ? e->as.call.arglists
+                                                      : e->as.member.arglists;
+    for (; l; l = l->next)
+      for (const ast_expr_t *a = l->args.first; a; a = a->next)
+        count_expr(a);
+    break;
+  }
+  case AST_EXPR_IF:
+    count_expr(e->as.if_expr.cond);
+    count_block(e->as.if_expr.then_blk);
+    count_block(e->as.if_expr.else_blk);
+    break;
+  default: break;
+  }
+}
+static void count_block(const ast_block_t *b) {
+  if (b == NULL)
+    return;
+  for (const ast_stmt_t *s = b->first; s; s = s->next) {
+    switch (s->kind) {
+    case AST_STMT_DECL:
+      if (s->as.decl.type == VAL_UNKNOWN)
+        unknowns++;
+      count_expr(s->as.decl.init);
+      break;
+    case AST_STMT_ASSIGN: count_expr(s->as.assign.value); break;
+    case AST_STMT_WHILE:
+      count_expr(s->as.while_loop.cond);
+      count_block(s->as.while_loop.body);
+      break;
+    case AST_STMT_FOR:
+      count_expr(s->as.for_loop.from);
+      count_expr(s->as.for_loop.to);
+      count_expr(s->as.for_loop.step);
+      for (const ast_expr_t *g = s->as.for_loop.guards.first; g; g = g->next)
+        count_expr(g);
+      count_block(s->as.for_loop.body);
+      break;
+    case AST_STMT_RETURN:
+    case AST_STMT_EXPR: count_expr(s->as.expr); break;
+    }
+  }
+}
+
+START_TEST(rs_no_unknown_left) {
+  parse_ok(PROLOG
+           "def answer = 40\n"
+           "def add(l: Int)(r: Int) = l + r\n"
+           "extension (s: String)\n"
+           "  def shout(): String = s + \"!\"\n"
+           "@main def main() =\n"
+           "  val x = later(answer) + add(1)(2)\n"
+           "  var y = 0.5\n"
+           "  y = x\n"
+           "  val z = if x > 3 then later(1) else 2.5\n"
+           "  for\n"
+           "    i <- 0 until x by 2\n"
+           "    if i != later(0)\n"
+           "  do\n"
+           "    print(i.toString.length)\n"
+           "  while y < 100.0 do\n"
+           "    y = y * 2\n"
+           "  print(\"a\".shout() + toStr(z))\n"
+           "def later(v: Int): Int = v + 1\n");
+  unknowns = 0;
+  for (const ast_func_t *f = ast->first_func; f; f = f->next) {
+    ck_assert_int_ne(f->ret_type, VAL_UNKNOWN);
+    count_block(f->body);
+  }
+  ck_assert_int_eq(unknowns, 0);
+}
+END_TEST
+
+RS_FAIL(rs_err_recursion_no_type, "def f(n: Int) = if n == 0 then 0 else f(n - 1)\n"
+                                  "@main def main(): Unit =\n"
+                                  "  print(f(3))\n")
+RS_FAIL(rs_err_return_no_type, "def f(n: Int) =\n"
+                               "  return n\n"
+                               "@main def main(): Unit =\n"
+                               "  print(f(3))\n")
+
+/* Int -> Double where a Double is expected */
+START_TEST(rs_int2float_sites) {
+  parse_ok(PROLOG "def f(): Double =\n"
+                  "  var d: Double = 1\n"
+                  "  d = 2\n"
+                  "  if d > 1.0 then\n"
+                  "    return 3\n"
+                  "  4\n"
+                  "@main def main(): Unit =\n"
+                  "  print(f())\n");
+  ast_block_t *b = func("f")->body;
+  ck_assert(stmt(b, 0)->as.decl.init->int2float);   // var d: Double = 1
+  ck_assert(stmt(b, 1)->as.assign.value->int2float); // d = 2
+  ast_block_t *th = stmt(b, 2)->as.expr->as.if_expr.then_blk;
+  ck_assert(stmt(th, 0)->as.expr->int2float); // return 3
+  ck_assert(stmt(b, 3)->as.expr->int2float);  // body value 4
+}
+END_TEST
+
+RS_FAIL(rs_err_forward_arg_count, "@main def main(): Unit =\n"
+                                  "  print(f(1, 2))\n"
+                                  "def f(x: Int): Int = x\n")
+RS_FAIL(rs_err_forward_arg_type, "@main def main(): Unit =\n"
+                                 "  print(f(\"s\"))\n"
+                                 "def f(x: Int): Int = x\n")
+RS_FAIL(rs_err_forward_lists, "@main def main(): Unit =\n"
+                              "  print(f(1))\n"
+                              "def f(x: Int)(y: Int): Int = x + y\n")
+RS_FAIL(rs_err_forward_parameterless, "@main def main(): Unit =\n"
+                                      "  print(f())\n"
+                                      "def f: Int = 1\n")
+
+/* arguments of built-in functions from calls of later functions */
+START_TEST(rs_builtin_forward_args) {
+  parse_ok(PROLOG "@main def main(): Unit =\n"
+                  "  print(toInt(later()))\n"
+                  "def later(): Int = 3\n");
+  ast_expr_t *ti = arg(stmt(func("main")->body, 0)->as.expr->as.call.arglists, 0);
+  ck_assert_int_eq(ti->type, VAL_INT);
+  ck_assert(arg(ti->as.call.arglists, 0)->int2float); // Int -> Double param
+}
+END_TEST
+
+RS_FAIL(rs_err_builtin_forward_arg, "@main def main(): Unit =\n"
+                                    "  print(chr(later()))\n"
+                                    "def later(): String = \"a\"\n")
+RS_FAIL(rs_err_bare_return_int, "def f(n: Int): Int =\n"
+                                "  return\n"
+                                "@main def main(): Unit =\n"
+                                "  print(f(3))\n")
+RS_FAIL(rs_err_return_type, "def f(): Int =\n"
+                            "  return \"s\"\n"
+                            "@main def main(): Unit =\n"
+                            "  print(f())\n")
+RS_FAIL(rs_err_body_value, "def f(): Int =\n"
+                           "  val t = 1\n"
+                           "@main def main(): Unit =\n"
+                           "  print(f())\n")
+RS_FAIL(rs_err_body_if_no_else, "def f(x: Int): Int =\n"
+                                "  if x > 0 then 1\n"
+                                "@main def main(): Unit =\n"
+                                "  print(f(1))\n")
+
+/* a Unit function drops its values; an if as a statement may mix types */
+START_TEST(rs_unit_drops_values) {
+  parse_ok(PROLOG "def f(): Unit =\n"
+                  "  if 1 < 2 then 1 else \"s\"\n"
+                  "def g(): Unit = 42\n"
+                  "@main def main(): Unit =\n"
+                  "  f()\n"
+                  "  if 1 < 2 then print(1) else 3\n"
+                  "  g()\n");
+  ck_assert_int_eq(func("g")->ret_type, VAL_UNIT);
+}
+END_TEST
+
+RS_FAIL(rs_err_zero_step, "@main def main(): Unit =\n"
+                          "  for i <- 0 until 5 by 0 do print(i)\n")
+
+/* ------------------------------------------------------------------ */
 /* suite                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -537,6 +903,43 @@ int main(void) {
   tc = new_tcase(s, "syntax");
   tcase_add_exit_test(tc, syntax_def_without_name, SYNTAX_ERR);
   tcase_add_exit_test(tc, syntax_val_name_literal, SYNTAX_ERR);
+
+  tc = new_tcase(s, "resolve");
+  tcase_add_test(tc, rs_forward_operator_type);
+  tcase_add_test(tc, rs_forward_member_type);
+  tcase_add_test(tc, rs_forward_if_type);
+  tcase_add_test(tc, rs_forward_condition_range);
+  tcase_add_exit_test(tc, rs_err_forward_condition, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_forward_range, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_forward_guard, SEM_ERR_COMP);
+  tcase_add_test(tc, rs_forward_call_types);
+  tcase_add_exit_test(tc, rs_err_forward_assign, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_forward_init_type, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_if_mixed_value, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_forward_type_in_expr, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_forward_not, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_undefined_function, SEM_ERR_UNDEF);
+  tcase_add_exit_test(tc, rs_err_undefined_member, SEM_ERR_UNDEF);
+  tcase_add_exit_test(tc, rs_err_member_receiver, SEM_ERR_COMP);
+  tcase_add_test(tc, rs_inferred_return_types);
+  tcase_add_test(tc, rs_forward_extension);
+  tcase_add_test(tc, rs_mutual_recursion);
+  tcase_add_test(tc, rs_no_unknown_left);
+  tcase_add_exit_test(tc, rs_err_recursion_no_type, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_return_no_type, SEM_ERR_COMP);
+  tcase_add_test(tc, rs_int2float_sites);
+  tcase_add_exit_test(tc, rs_err_forward_arg_count, SEM_ERR_ARGS);
+  tcase_add_exit_test(tc, rs_err_forward_arg_type, SEM_ERR_ARGS);
+  tcase_add_exit_test(tc, rs_err_forward_lists, SEM_ERR_ARGS);
+  tcase_add_exit_test(tc, rs_err_forward_parameterless, SEM_ERR_ARGS);
+  tcase_add_test(tc, rs_builtin_forward_args);
+  tcase_add_exit_test(tc, rs_err_builtin_forward_arg, SEM_ERR_ARGS);
+  tcase_add_exit_test(tc, rs_err_bare_return_int, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_return_type, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_body_value, SEM_ERR_COMP);
+  tcase_add_exit_test(tc, rs_err_body_if_no_else, SEM_ERR_COMP);
+  tcase_add_test(tc, rs_unit_drops_values);
+  tcase_add_exit_test(tc, rs_err_zero_step, SEM_ERR_OTHER);
 
   SRunner *sr = srunner_create(s);
   srunner_set_fork_status(sr, CK_FORK);

@@ -1818,6 +1818,27 @@ END_TEST
 /* errors found while the tree is built                                */
 /* ------------------------------------------------------------------ */
 
+/* an unknown name is a call of a function defined later until
+ * ast_resolve() finds no such function (error 3) */
+START_TEST(err_undefined_variable) {
+  parse_only(PROLOG MAIN "  print(nope)\n");
+}
+END_TEST
+
+START_TEST(err_variable_out_of_scope) {
+  parse_only(PROLOG MAIN "  if true then\n"
+                         "    val inner = 1\n"
+                         "    print(inner)\n"
+                         "  print(inner)\n");
+}
+END_TEST
+
+START_TEST(err_loop_var_after_loop) {
+  parse_only(PROLOG MAIN "  for i <- 0 until 2 do print(i)\n"
+                         "  print(i)\n");
+}
+END_TEST
+
 START_TEST(err_redefinition_in_block) {
   parse_only(PROLOG MAIN "  val a = 1\n"
                          "  val a = 2\n");
@@ -2009,6 +2030,9 @@ int main(void) {
   tcase_add_test(tc, destroy_and_parse_again);
 
   tc = new_tcase(s, "errors");
+  tcase_add_exit_test(tc, err_undefined_variable, SEM_ERR_UNDEF);
+  tcase_add_exit_test(tc, err_variable_out_of_scope, SEM_ERR_UNDEF);
+  tcase_add_exit_test(tc, err_loop_var_after_loop, SEM_ERR_UNDEF);
   tcase_add_exit_test(tc, err_redefinition_in_block, SEM_ERR_REDEF);
   tcase_add_exit_test(tc, err_duplicate_param, SEM_ERR_REDEF);
   tcase_add_exit_test(tc, err_function_redefinition, SEM_ERR_REDEF);
