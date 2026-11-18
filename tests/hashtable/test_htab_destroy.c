@@ -1,5 +1,5 @@
 /*
- * Ownership tests for htab_destroy() and for overwrite / delete / slot reuse.
+ * Ownership tests for htab_destroy(), overwrites and table growth.
  * Framework: Check.  Standard: C11.
  *
  * Checks that the table frees every value buffer it allocated itself
@@ -61,8 +61,7 @@ static int get_int(htab_t *t, const char *key) {
 /*
  * Ownership rule these tests check:
  *   - val_size_bytes != 0 -> the table allocates the value, so the table
- *     must free it (also when the entry is overwritten, deleted or its slot
- *     is reused).
+ *     must free it (also when the entry is overwritten).
  *   - val_size_bytes == 0 -> the table stores the caller's pointer as given
  *     and must NEVER free, realloc or modify it.
  *
@@ -147,66 +146,6 @@ START_TEST(test_destroy_borrowed_overwritten_by_owned) {
 }
 END_TEST
 
-/* deleted table-owned entry whose slot is then reused by a caller-owned
- * pointer: the leftover buffer in the deleted slot must be released. */
-START_TEST(test_destroy_deleted_owned_slot_reused_by_borrowed) {
-  borrowed_a = 444;
-  htab_t *t = htab_init(4);
-  ck_assert_ptr_nonnull(t);
-
-  ck_assert(put_int(t, "k", 1));
-  ck_assert(htab_delete(t, "k"));
-  ck_assert(put_borrowed(t, "k", &borrowed_a));
-
-  htab_pair_t *f = htab_find(t, "k");
-  ck_assert_ptr_nonnull(f);
-  ck_assert_ptr_eq(f->value, &borrowed_a);
-
-  htab_destroy(t);
-  ck_assert_int_eq(borrowed_a, 444);
-}
-END_TEST
-
-/* deleted caller-owned entry whose slot is then reused by a sized insert:
- * the table must not realloc/free the caller's pointer left in the slot. */
-START_TEST(test_destroy_deleted_borrowed_slot_reused_by_owned) {
-  borrowed_a = 555;
-  htab_t *t = htab_init(4);
-  ck_assert_ptr_nonnull(t);
-
-  ck_assert(put_borrowed(t, "k", &borrowed_a));
-  ck_assert(htab_delete(t, "k"));
-  ck_assert(put_int(t, "k", 9));
-
-  ck_assert_int_eq(get_int(t, "k"), 9);
-  htab_destroy(t);
-  ck_assert_int_eq(borrowed_a, 555);
-}
-END_TEST
-
-/* deleted caller-owned entries that are never reused: destroy must skip
- * them. Same for deleted table-owned entries (must be freed). */
-START_TEST(test_destroy_deleted_entries_of_both_kinds) {
-  borrowed_a = 666;
-  htab_t *t = htab_init(16);
-  ck_assert_ptr_nonnull(t);
-
-  for (size_t i = 0; i < 10; i++) {
-    if (i % 2 == 0) {
-      ck_assert(put_int(t, key_at(i), (int)i));
-    } else {
-      ck_assert(put_borrowed(t, key_at(i), &borrowed_a));
-    }
-  }
-  for (size_t i = 0; i < 10; i++) {
-    ck_assert(htab_delete(t, key_at(i)));
-  }
-
-  htab_destroy(t);
-  ck_assert_int_eq(borrowed_a, 666);
-}
-END_TEST
-
 /* Same key flipped between the two modes many times. */
 START_TEST(test_destroy_after_alternating_owned_and_borrowed_overwrites) {
   borrowed_a = 777;
@@ -230,31 +169,96 @@ START_TEST(test_destroy_after_alternating_owned_and_borrowed_overwrites) {
 }
 END_TEST
 
-/* Full table with both kinds of entries. */
-START_TEST(test_destroy_full_table_with_both_kinds) {
+/* Growth with both kinds of entries: rehashing must carry the ownership
+ * of every entry over. Borrowed pointers must come out unchanged and never
+ * be freed; owned buffers must be freed by destroy (leak check). */
+START_TEST(test_destroy_after_growth_with_both_kinds) {
   borrowed_a = 888;
-  htab_t *t = htab_init(5);
+  const size_t n = 300;
+  htab_t *t = htab_init(2);
   ck_assert_ptr_nonnull(t);
 
-  size_t n = 0;
-  for (;;) {
-    bool ok = (n % 2 == 0) ? put_int(t, key_at(n), (int)n)
-                           : put_borrowed(t, key_at(n), &borrowed_a);
-    if (!ok || n + 1 >= MAX_KEYS) {
-      break;
-    }
-    n++;
+  for (size_t i = 0; i < n; i++) {
+    bool ok = (i % 2 == 0) ? put_int(t, key_at(i), (int)i)
+                           : put_borrowed(t, key_at(i), &borrowed_a);
+    ck_assert_msg(ok, "insert %zu failed", i);
   }
-  ck_assert_int_ge(n, 5);
-  ck_assert_int_lt(n, MAX_KEYS - 1);
+  for (size_t i = 0; i < n; i++) {
+    htab_pair_t *f = htab_find(t, key_at(i));
+    ck_assert_ptr_nonnull(f);
+    if (i % 2 == 0) {
+      ck_assert_int_eq(*(int *)f->value, (int)i);
+    } else {
+      ck_assert_ptr_eq(f->value, &borrowed_a);
+    }
+  }
 
   htab_destroy(t);
   ck_assert_int_eq(borrowed_a, 888);
 }
 END_TEST
 
-/* Fill, delete everything, refill with the OPPOSITE mode per key, destroy.
- * Every reused slot switches ownership. */
+/* Ownership flipped AFTER growth: the moved entries must still remember
+ * whether the old value belongs to the table. An owned -> borrowed overwrite
+ * must free the old buffer, a borrowed -> owned overwrite must not touch
+ * the caller's pointer. */
+START_TEST(test_destroy_flip_ownership_after_growth) {
+  borrowed_a = 10;
+  borrowed_b = 20;
+  const size_t n = 200;
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < n; i++) {
+    bool ok = (i % 2 == 0) ? put_int(t, key_at(i), (int)i)
+                           : put_borrowed(t, key_at(i), &borrowed_a);
+    ck_assert(ok);
+  }
+  for (size_t i = 0; i < n; i++) {
+    bool ok = (i % 2 == 0) ? put_borrowed(t, key_at(i), &borrowed_b)
+                           : put_int(t, key_at(i), (int)i + 1000);
+    ck_assert(ok);
+  }
+  for (size_t i = 0; i < n; i++) {
+    htab_pair_t *f = htab_find(t, key_at(i));
+    ck_assert_ptr_nonnull(f);
+    if (i % 2 == 0) {
+      ck_assert_ptr_eq(f->value, &borrowed_b);
+    } else {
+      ck_assert_int_eq(*(int *)f->value, (int)i + 1000);
+    }
+  }
+
+  htab_destroy(t);
+  ck_assert_int_eq(borrowed_a, 10);
+  ck_assert_int_eq(borrowed_b, 20);
+}
+END_TEST
+
+/* Growth happening while one key keeps flipping between the two modes. */
+START_TEST(test_destroy_flip_ownership_during_growth) {
+  borrowed_a = 30;
+  htab_t *t = htab_init(1);
+  ck_assert_ptr_nonnull(t);
+
+  for (size_t i = 0; i < 200; i++) {
+    ck_assert(put_int(t, key_at(i), (int)i)); /* forces growth */
+    if (i % 2 == 0) {
+      ck_assert(put_borrowed(t, "flip", &borrowed_a));
+    } else {
+      ck_assert(put_int(t, "flip", (int)i));
+    }
+  }
+  /* last round (199) was owned */
+  ck_assert_int_eq(get_int(t, "flip"), 199);
+
+  htab_destroy(t);
+  ck_assert_int_eq(borrowed_a, 30);
+}
+END_TEST
+
+/* Fill, then overwrite every key with the OPPOSITE mode, destroy.
+ * Every entry switches ownership. */
 START_TEST(test_destroy_refilled_table_with_flipped_ownership) {
   borrowed_a = 1;
   borrowed_b = 2;
@@ -268,9 +272,6 @@ START_TEST(test_destroy_refilled_table_with_flipped_ownership) {
     } else {
       ck_assert(put_borrowed(t, key_at(i), &borrowed_a));
     }
-  }
-  for (size_t i = 0; i < n; i++) {
-    ck_assert(htab_delete(t, key_at(i)));
   }
   for (size_t i = 0; i < n; i++) {
     if (i % 2 == 0) {
@@ -307,12 +308,11 @@ static Suite *destroy_suite(void) {
   tcase_add_test(tc, test_destroy_mixed_owned_and_borrowed_values);
   tcase_add_test(tc, test_destroy_owned_overwritten_by_borrowed);
   tcase_add_test(tc, test_destroy_borrowed_overwritten_by_owned);
-  tcase_add_test(tc, test_destroy_deleted_owned_slot_reused_by_borrowed);
-  tcase_add_test(tc, test_destroy_deleted_borrowed_slot_reused_by_owned);
-  tcase_add_test(tc, test_destroy_deleted_entries_of_both_kinds);
   tcase_add_test(tc,
                  test_destroy_after_alternating_owned_and_borrowed_overwrites);
-  tcase_add_test(tc, test_destroy_full_table_with_both_kinds);
+  tcase_add_test(tc, test_destroy_after_growth_with_both_kinds);
+  tcase_add_test(tc, test_destroy_flip_ownership_after_growth);
+  tcase_add_test(tc, test_destroy_flip_ownership_during_growth);
   tcase_add_test(tc, test_destroy_refilled_table_with_flipped_ownership);
   suite_add_tcase(s, tc);
 
