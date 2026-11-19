@@ -721,6 +721,10 @@ static void parse_comma(token_t *next_token) {
   switch (next_token->type) {
   case TYPE_SEPERATOR:
     TERMINAL(TYPE_SEPERATOR);
+    // trailing comma is allowed only with a line break before ')'
+    if (next_token->type == TYPE_RPAREN && !next_token->nl_before) {
+      syntax_error("Trailing comma requires a line break before ')'");
+    }
     NON_TERMINAL(parameters);
     break;
 
