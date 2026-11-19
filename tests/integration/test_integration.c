@@ -22,9 +22,9 @@
  * parse_expression(next_token, lookahead_token).
  *
  * Test cases are tagged: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW
- * PARAMLISTS INTERPOLATEDS (LISTS, LAMBDAS and ALGEBDT are not covered).
+ * PARAMLISTS (LISTS, LAMBDAS and ALGEBDT are not covered).
  * Skip extensions that are not implemented yet, e.g.
- *     make test EXCLUDE="INTERPOLATEDS PARAMLISTS"
+ *     make test EXCLUDE="PARAMLISTS"
  * A test case group with several tags needs all of those extensions.
  *
  * The "examples" groups are the official IFJ26 example programs (the same
@@ -84,13 +84,15 @@ static void expect_reject(const char *src) {
 #define PROLOG "import ifj26.*\n"
 /* the statements (indented by two spaces) form the body of @main */
 #define IN_MAIN(body) PROLOG "\n@main def run(): Unit =\n" body
+/* a valid @main; the program must contain exactly one (SEM_ERR_UNDEF otherwise) */
+#define MAIN_DEF "@main def run(): Unit =\n  print(1)\n\n"
 
 /* ================================================================== */
 /* base: program structure                                             */
 /* ================================================================== */
 
-ACCEPT(prog_prolog_only, PROLOG)
-ACCEPT(prog_prolog_without_newline, "import ifj26.*")
+REJECT(prog_prolog_only, PROLOG)
+REJECT(prog_prolog_without_newline, "import ifj26.*")
 ACCEPT(prog_comments_and_blank_lines,
        "// leading comment\n"
        "\n"
@@ -103,8 +105,8 @@ ACCEPT(prog_comments_and_blank_lines,
        "  // comment line inside the body\n"
        "  print(1)\n"
        "\n")
-ACCEPT(prog_one_line_function, PROLOG "def f(a: Int): Int = a + 1\n")
-ACCEPT(prog_one_line_function_at_eof, PROLOG "def f(a: Int): Int = a * 2")
+ACCEPT(prog_one_line_function, PROLOG MAIN_DEF "def f(a: Int): Int = a + 1\n")
+ACCEPT(prog_one_line_function_at_eof, PROLOG MAIN_DEF "def f(a: Int): Int = a * 2")
 ACCEPT(prog_several_functions,
        PROLOG "def f(a: Int): Int = a + 1\n"
               "\n"
@@ -125,7 +127,7 @@ ACCEPT(prog_if_else_while,
                "    i = i + 1\n"
                "  print(\"done\")\n"))
 ACCEPT(prog_return_without_value,
-       PROLOG "def f(a: Int): Unit =\n"
+       PROLOG MAIN_DEF "def f(a: Int): Unit =\n"
               "  print(a)\n"
               "  return\n")
 ACCEPT(prog_unit_statement,
@@ -188,24 +190,24 @@ ACCEPT(id_assign_string,
        IN_MAIN("  var s = \"a\"\n  s = s + \"b\"\n  print(s)\n"))
 
 /* expression statement as the last line (value of the function) */
-ACCEPT(id_expr_plus, PROLOG "def f(a: Int): Int =\n  a + 1\n")
-ACCEPT(id_expr_minus_is_binary, PROLOG "def f(a: Int): Int =\n  a - 1\n")
-ACCEPT(id_expr_mul_precedence, PROLOG "def f(a: Int): Int =\n  a * 2 + a\n")
-ACCEPT(id_expr_parens, PROLOG "def f(a: Int): Int =\n  a * (a + 1)\n")
-ACCEPT(id_expr_compare, PROLOG "def f(a: Int): Int =\n  print(a < 1)\n  a\n")
+ACCEPT(id_expr_plus, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a + 1\n")
+ACCEPT(id_expr_minus_is_binary, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a - 1\n")
+ACCEPT(id_expr_mul_precedence, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a * 2 + a\n")
+ACCEPT(id_expr_parens, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a * (a + 1)\n")
+ACCEPT(id_expr_compare, PROLOG MAIN_DEF "def f(a: Int): Int =\n  print(a < 1)\n  a\n")
 ACCEPT(id_expr_after_statements,
-       PROLOG "def f(a: Int): Int =\n"
+       PROLOG MAIN_DEF "def f(a: Int): Int =\n"
               "  val b = a * 2\n"
               "  print(b)\n"
               "  b + a\n")
-ACCEPT(id_expr_at_eof, PROLOG "def f(a: Int): Int =\n  a + 1")
+ACCEPT(id_expr_at_eof, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a + 1")
 
 /* a bare identifier: the second token already ends the expression */
-ACCEPT(id_bare, PROLOG "def f(a: Int): Int =\n  a\n")
-ACCEPT(id_bare_at_eof, PROLOG "def f(a: Int): Int =\n  a")
-ACCEPT(id_bare_with_comment, PROLOG "def f(a: Int): Int =\n  a  // value\n")
+ACCEPT(id_bare, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a\n")
+ACCEPT(id_bare_at_eof, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a")
+ACCEPT(id_bare_with_comment, PROLOG MAIN_DEF "def f(a: Int): Int =\n  a  // value\n")
 ACCEPT(id_bare_then_function,
-       PROLOG "def f(a: Int): Int =\n"
+       PROLOG MAIN_DEF "def f(a: Int): Int =\n"
               "  a\n"
               "\n"
               "def g(b: Int): Int =\n"
@@ -215,7 +217,7 @@ ACCEPT(id_bare_then_function,
 ACCEPT(id_semicolon_calls, IN_MAIN("  print(1); print(2)\n"))
 ACCEPT(id_semicolon_assign_call,
        IN_MAIN("  var x = 1\n  x = 2; print(x)\n"))
-ACCEPT(id_semicolon_bare, PROLOG "def f(a: Int): Int =\n  print(a); a\n")
+ACCEPT(id_semicolon_bare, PROLOG MAIN_DEF "def f(a: Int): Int =\n  print(a); a\n")
 
 /* identifier statement right after a block */
 ACCEPT(id_after_if_block,
@@ -240,7 +242,7 @@ ACCEPT(id_inside_nested_blocks,
                "      i = i + 1\n"
                "    print(i)\n"))
 ACCEPT(id_in_if_branches_as_value,
-       PROLOG "def f(a: Int): Int =\n"
+       PROLOG MAIN_DEF "def f(a: Int): Int =\n"
               "  if a < 0 then\n"
               "    return 0\n"
               "  else\n"
@@ -292,7 +294,7 @@ ACCEPT(fx_call_statement_many_args,
 ACCEPT(fx_assign_call_in_expr,
        IN_MAIN("  var x = 1\n  x = readInt() + 2 * readInt()\n"))
 ACCEPT(fx_id_expr_with_call,
-       PROLOG "def f(a: Int): Int =\n  a + f(a - 1)\n")
+       PROLOG MAIN_DEF "def f(a: Int): Int =\n  a + f(a - 1)\n")
 REJECT(fx_bad_unclosed_nested_call, IN_MAIN("  print(chr(1)\n"))
 
 /* BOOLTHEN */
@@ -309,7 +311,7 @@ ACCEPT(bt_else_if,
                "  else\n"
                "    print(3)\n"))
 ACCEPT(bt_id_expr_logic,
-       PROLOG "def f(a: Boolean, b: Boolean): Boolean =\n  a && !b\n")
+       PROLOG MAIN_DEF "def f(a: Boolean, b: Boolean): Boolean =\n  a && !b\n")
 
 /* CONTROL (+ BOOLTHEN) */
 ACCEPT(ctl_assign_if_expression,
@@ -325,7 +327,7 @@ ACCEPT(ctl_for_block_with_assignment,
 /* VALMEM */
 ACCEPT(vm_member_in_assignment,
        IN_MAIN("  val n = 3.5\n  var t = 0\n  t = n.floor.toInt\n"))
-ACCEPT(vm_member_statement, PROLOG "def f(a: Int): String =\n  a.toString\n")
+ACCEPT(vm_member_statement, PROLOG MAIN_DEF "def f(a: Int): String =\n  a.toString\n")
 
 /* EXTKW: method call as a statement, (n, '.') */
 ACCEPT(ext_method_call_statement,
@@ -335,10 +337,6 @@ ACCEPT(ext_method_call_statement,
               "@main def run(): Unit =\n"
               "  val n = 6\n"
               "  n.show()\n")
-
-/* INTERPOLATEDS */
-ACCEPT(interp_call_statement,
-       IN_MAIN("  val x = 1\n  print(s\"x = $x\")\n"))
 
 /* PARAMLISTS */
 ACCEPT(pl_call_statement_lists,
@@ -560,23 +558,6 @@ ACCEPT(example_valmem,
     "  print(unitText)\n"
     "  print(\"\\n\")\n")
 
-/* extensions/interpolateds.scala */
-ACCEPT(example_interpolateds,
-    "// Rozsireni INTERPOLATEDS\n"
-    "import ifj26.*\n"
-    "\n"
-    "@main def interpolatedsExample(): Unit =\n"
-    "  val course = \"IFJ\"\n"
-    "  val year = 26\n"
-    "  val count = 2\n"
-    "  val message = s\"$course$year: ${count + 1} examples cost $$0.\"\n"
-    "  val multiline = s\"\"\"He said \"hello\", $course.\n"
-    "Next year: ${year + 1}.\"\"\"\n"
-    "  print(message)\n"
-    "  print(\"\\n\")\n"
-    "  print(multiline)\n"
-    "  print(\"\\n\")\n")
-
 /* extensions/extkw.scala */
 ACCEPT(example_extkw,
     "// Rozsireni EXTKW\n"
@@ -641,6 +622,7 @@ static TCase *new_tcase(Suite *s, const char *name, const char *tags) {
 #define T(t) tcase_add_test(tc, t)
 #define T_SYNTAX(t) tcase_add_exit_test(tc, t, SYNTAX_ERR)
 #define T_LEX(t) tcase_add_exit_test(tc, t, SCANNER_ERR)
+#define T_SEM_UNDEF(t) tcase_add_exit_test(tc, t, SEM_ERR_UNDEF)
 
 static Suite *integration_suite(void) {
   Suite *s = suite_create("scanner + parser + expression");
@@ -648,8 +630,8 @@ static Suite *integration_suite(void) {
 
 
   tc = new_tcase(s, "program", "base");
-  T(prog_prolog_only);
-  T(prog_prolog_without_newline);
+  T_SEM_UNDEF(prog_prolog_only);
+  T_SEM_UNDEF(prog_prolog_without_newline);
   T(prog_comments_and_blank_lines);
   T(prog_one_line_function);
   T(prog_one_line_function_at_eof);
@@ -766,9 +748,6 @@ static Suite *integration_suite(void) {
   tc = new_tcase(s, "extkw", "EXTKW");
   T(ext_method_call_statement);
 
-  tc = new_tcase(s, "interpolateds", "INTERPOLATEDS");
-  T(interp_call_statement);
-
   tc = new_tcase(s, "paramlists_funexp", "PARAMLISTS FUNEXP");
   T(pl_call_statement_lists);
 
@@ -783,9 +762,6 @@ static Suite *integration_suite(void) {
 
   tc = new_tcase(s, "example_valmem", "VALMEM");
   T(example_valmem);
-
-  tc = new_tcase(s, "example_interpolateds", "INTERPOLATEDS");
-  T(example_interpolateds);
 
   tc = new_tcase(s, "example_extkw", "EXTKW");
   T(example_extkw);

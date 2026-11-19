@@ -45,8 +45,8 @@ sym_data_t *find_global(symtable_t *symtab_ptr, htab_key_t key) {
   return &any_var;
 }
 
-void add_identifier_buffer(temp_varval_symbol_t *buff, char *identifier) {
-  buff->identifier = identifier;
+void add_identifier_buffer(temp_varval_symbol_t *buff, const char *identifier) {
+  buff->identifier = (char *)identifier;
 }
 
 val_type_t keyword_to_type(token_t *token) {

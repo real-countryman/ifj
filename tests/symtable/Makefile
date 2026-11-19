@@ -33,8 +33,8 @@ LDFLAGS += -fsanitize=address,undefined
 export ASAN_OPTIONS := detect_leaks=0:abort_on_error=0
 endif
 
-UUT   := $(SRC)/symtable/symtable.c $(HT)/src/htab.c $(HT)/src/htab_utils.c \
-         $(SRC)/stack/src/stack.c $(SRC)/global_utils/allocator/allocator.c
+UUT   := $(SRC)/symtable/symtable.c $(SRC)/stack/src/stack.c \
+        $(HT)/src/htab.c $(HT)/src/htab_utils.c
 TESTS := test_symtable.c
 HDRS  := $(wildcard $(SRC)/symtable/*.h)
 

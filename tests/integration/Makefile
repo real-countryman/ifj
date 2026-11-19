@@ -7,9 +7,9 @@
 #   make asan         rebuild with AddressSanitizer/UBSan and run
 #   make clean
 #
-# Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS
+# Tags: base FUNEXP BOOLTHEN CONTROL VALMEM EXTKW PARAMLISTS
 # Skip extensions that are not implemented yet:
-#   make test EXCLUDE="INTERPOLATEDS PARAMLISTS"
+#   make test EXCLUDE="PARAMLISTS"
 # Run only some tags:        make test INCLUDE="base FUNEXP"
 # Run one test case group:   make test CASE=id_statement
 # Verbose output:            make test VERBOSE=1
@@ -48,12 +48,11 @@ UUT_SRCS := $(SRC_DIR)/parser/parser.c \
             $(SRC_DIR)/linked_list/linked_list_params.c \
             $(SRC_DIR)/ast/ast.c \
             $(SRC_DIR)/ast/ast_postfix.c $(SRC_DIR)/ast/ast_resolve.c \
-            $(SRC_DIR)/global_utils/allocator/allocator.c
 # The integration tests judge syntax only. By default a permissive symtable is
 # linked (every name exists), so expression.c does not exit with SEM_ERR_UNDEF
 # for built-ins / functions / parameters. `make test SYMTAB=real` links the
 # real src/symtable/symtable.c instead.
-SYMTAB ?= stub
+SYMTAB ?= real
 ifeq ($(SYMTAB),real)
 UUT_SRCS += $(SRC_DIR)/symtable/symtable.c
 else

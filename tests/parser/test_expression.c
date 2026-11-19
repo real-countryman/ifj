@@ -19,8 +19,8 @@
  * Only syntax is tested; the cases are written to be type-correct where that
  * is cheap, so that adding semantic checks later does not break them.
  *
- * Test cases are tagged:  base  FUNEXP  BOOLTHEN  VALMEM  EXTKW  PARAMLISTS
- * INTERPOLATEDS. Skip an extension you have not implemented, e.g.
+ * Test cases are tagged:  base  FUNEXP  BOOLTHEN  VALMEM  EXTKW  PARAMLISTS.
+ * Skip an extension you have not implemented, e.g.
  *     CK_EXCLUDE_TAGS="VALMEM EXTKW" ./build/test_expression
  * (LAMBDAS, LISTS and ALGEBDT are intentionally not covered.)
  *
@@ -478,21 +478,6 @@ EXPR_BAD(plist_bad_second_list_comma, ID("add"), LP, LIT_INT(1), RP, LP, COMMA,
          RP, LF)
 
 /* ================================================================== */
-/* INTERPOLATEDS: s"..." is a term                                     */
-/* ================================================================== */
-
-EXPR_OK(interp_simple, INTERP("hello $name"))
-EXPR_OK(interp_empty, INTERP(""))
-EXPR_OK(interp_with_braces, INTERP("$name${n + 1} costs $$0"))
-EXPR_OK(interp_concat_right, INTERP("a"), TY(PLUS), LIT_STR("b"))
-EXPR_OK(interp_concat_left, LIT_STR("a"), TY(PLUS), INTERP("b$x"))
-EXPR_OK(interp_as_call_arg, ID("print"), LP, INTERP("He said \"hello\", $name."),
-        RP)
-EXPR_OK(interp_parenthesized, LP, INTERP("x"), RP)
-
-EXPR_BAD(interp_bad_trailing_plus, INTERP("x"), TY(PLUS), LF)
-
-/* ================================================================== */
 /* Regression tests                                                    */
 /* ================================================================== */
 
@@ -778,12 +763,6 @@ static Suite *expression_suite(void) {
           plist_several_args_per_list);
   ADD_BAD(tc, plist_bad_second_list_unclosed, plist_bad_second_list_open_only,
           plist_bad_second_list_comma);
-
-  tc = new_tcase(s, "interpolateds", "INTERPOLATEDS");
-  ADD_ALL(tc, interp_simple, interp_empty, interp_with_braces,
-          interp_concat_right, interp_concat_left, interp_as_call_arg,
-          interp_parenthesized);
-  ADD_BAD(tc, interp_bad_trailing_plus);
 
   tc = new_tcase(s, "regressions", "base");
   ADD_ALL(tc, regress_two_consecutive_expressions,

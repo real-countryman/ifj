@@ -1665,29 +1665,24 @@ TEST(insert, heavily_colliding_keys) {
     }
 }
 
-TEST(insert, table_full_is_reported_not_crashed) {
+TEST(insert, table_grows_when_full) {
+  /* the hashtable rehashes (doubles) instead of refusing inserts, so a scope
+   * holds far more than INITIALCAPACITY symbols */
   symtable_t *st = fresh();
   enter_scope(st);
-  int ok = 0;
-  while (ok < NM_POOL) {
-    sym_data_t d = var_data(VAL_INT, true, ok);
-    if (insert_symbol(st, nm(ok), &d) == NULL)
-      break;
-    ok++;
+  for (int i = 0; i < NM_POOL; i++) {
+    sym_data_t d = var_data(VAL_INT, true, i);
+    ASSERT_NOT_NULL(insert_symbol(st, nm(i), &d));
   }
-  /* the scope must hold at least INITIALCAPACITY symbols and must refuse
-   * (not crash / loop / overwrite) once it is full */
-  ASSERT(ok >= INITIALCAPACITY);
-  ASSERT(ok < NM_POOL);
-  sym_data_t d = var_data(VAL_INT, true, -1);
-  ASSERT_NULL(insert_symbol(st, nm(ok), &d));
-  ASSERT_NULL(insert_symbol(st, "brand_new_key", &d));
-  /* everything inserted before is intact, lookups of missing keys terminate */
-  for (int i = 0; i < ok; i++)
+  /* everything inserted is intact, lookups of missing keys terminate */
+  for (int i = 0; i < NM_POOL; i++)
     ASSERT_EQ(find_local(st, nm(i))->details.var.unique_id, i);
   ASSERT_NULL(find_local(st, "missing"));
   ASSERT_NULL(find_symbol(st, "missing"));
-  /* an outer scope is unaffected by the full inner one */
+  /* a duplicate key is still refused */
+  sym_data_t d = var_data(VAL_INT, true, -1);
+  ASSERT_NULL(insert_symbol(st, nm(0), &d));
+  /* an outer scope is unaffected by the big inner one */
   leave_scope(st);
   ins_var(st, "still_works", VAL_INT, true, 1);
 }

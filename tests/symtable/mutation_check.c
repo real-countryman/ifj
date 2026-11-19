@@ -93,7 +93,7 @@ static const mutant_t MUTANTS[] = {
      "while(stack_get_top(symtab_ptr->stack_ptr) != NULL)\n    {\n        htab_pair_t* find_pair",
      "stack_push(temp_stack, stack_get_top(symtab_ptr->stack_ptr)); stack_pop(symtab_ptr->stack_ptr);\n    while(stack_get_top(symtab_ptr->stack_ptr) != NULL)\n    {\n        htab_pair_t* find_pair"},
     {"add_identifier_buffer: stores caller's pointer (no copy)",
-     "buff->identifier = strdup(identifier);",
+     "buff->identifier = safe_strdup(identifier);",
      "buff->identifier = (char*)identifier;"},
     {"builtin toInt: param Int instead of Double",
      "val_type_t toint_types[] = {VAL_DOUBLE};",
@@ -189,7 +189,6 @@ int main(int argc, char **argv) {
              "%s/tests/symtable/test_symtable.c %s "
              "%s/src/hashtable/src/htab.c %s/src/hashtable/src/htab_utils.c "
              "%s/src/stack/src/stack.c "
-             "%s/src/global_utils/allocator/allocator.c -o %s "
              "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,"
              "--wrap=strdup 2>&1",
              root, root, root, root, root, mut_c, root, root, root, root, bin);

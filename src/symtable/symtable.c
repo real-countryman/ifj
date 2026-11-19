@@ -4,8 +4,6 @@
  * @brief Implementation of symtable
  */
 
-#define _POSIX_C_SOURCE 200809L // strdup under -std=c11
-
 #include "symtable.h"
 
 /**
@@ -118,11 +116,11 @@ void destroy_symtable(symtable_t* symtab_ptr)
     {
         for(size_t i = 0; i < global->bucket_cnt; i++)
         {
-            if(global->item[i].STATE != OCCUPIED)
+            if(global->items[i].STATE != OCCUPIED)
             {
                 continue;
             }
-            sym_data_t* data = global->item[i].key_val.value;
+            sym_data_t* data = global->items[i].key_val.value;
             if(data != NULL && data->kind != SYM_VAR)
             {
                 free_func_params(&data->details.func);
@@ -277,7 +275,7 @@ sym_data_t* find_function(symtable_t* symtab, char* function_name)
     return found_pair->value;
 }
 
-void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier)
+void add_identifier_buffer(temp_varval_symbol_t* buff, const char* identifier)
 {
     if(buff == NULL || identifier == NULL)
     {
@@ -289,7 +287,7 @@ void add_identifier_buffer(temp_varval_symbol_t* buff, char* identifier)
         free(buff->identifier);
     }
 
-    buff->identifier = strdup(identifier);
+    buff->identifier = strdup_safe(identifier);
 
     if(buff->identifier == NULL)
     {
@@ -382,7 +380,7 @@ static void insert_builtin_function(symtable_t* symtable, char* function_name, i
 
         for(int i = 0; i < param_count; i++)
         {
-            params[i].identifier = strdup(param_names[i]);
+            params[i].identifier = strdup_safe(param_names[i]);
             if(params[i].identifier == NULL)
             {
                 exit(INTERN_ERR);

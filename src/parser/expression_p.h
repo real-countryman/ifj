@@ -7,7 +7,6 @@
 #include "../scanner.h"
 #include "../stack/include/stack.h"
 #include "parser_expr_shared.h"
-#include "../global_utils/allocator/allocator.h"
 #include "../linked_list/linked_list_params.h" // parameters_head_t
 #include "expression.h"                        // postfix_t
 #include <stdbool.h>
@@ -85,6 +84,7 @@ typedef struct grammar_symbol {
 
 bool is_terminal(grammar_symbol_t grammar_symbol);
 
+#ifdef EXPRESSION_C
 // ---- postfix output ----
 static postfix_t *init_postfix_tokens(int init_token_cnt);
 static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list);
@@ -102,7 +102,7 @@ static val_type_t function_semantic_check(const char *identifier, parameters_hea
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
 
 // ---- grammar symbols / stack ----
-static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs);
+//static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs);
 static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token);
 static void push_symbol(stack_t *stack, int symbol, bool is_terminal);
 static void push_e(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size);
@@ -135,5 +135,6 @@ static void push_precedence_symbol(stack_t *stack, int prec_symbol);
 static int get_top_terminal_token(stack_t *stack);
 static int parse_check(stack_t *stack);
 static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token, postfix_t *output);
+#endif // EXPRESSION_C
 
 #endif

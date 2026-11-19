@@ -9,7 +9,7 @@
 #   make clean
 #
 # Skip extensions you have not implemented (tags: base FUNEXP BOOLTHEN
-# CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS):
+# CONTROL VALMEM EXTKW PARAMLISTS):
 #   make test EXCLUDE="CONTROL EXTKW"
 # Run a single test case:     CK_RUN_CASE=prolog ./build/test_parser
 # Verbose output:             make test VERBOSE=1
@@ -39,11 +39,15 @@ endif
 SUPPORT_SRCS ?= $(SRC_DIR)/stack/src/stack.c \
                 $(SRC_DIR)/stack_gs/stack_gs.c \
                 $(SRC_DIR)/linked_list/linked_list_params.c \
-                $(SRC_DIR)/global_utils/allocator/allocator.c
+                $(SRC_DIR)/hashtable/src/htab.c \
+                $(SRC_DIR)/hashtable/src/htab_utils.c \
+                $(SRC_DIR)/ast/ast.c \
+                $(SRC_DIR)/ast/ast_postfix.c \
+                $(SRC_DIR)/ast/ast_resolve.c
 EXPR_SRCS    ?= $(SRC_DIR)/parser/expression.c $(SUPPORT_SRCS)
 PARSER_SRCS  ?= $(SRC_DIR)/parser/parser.c $(EXPR_SRCS)
-# permissive symtable (accepts every identifier), shared with tests/integration
-SYMTAB_STUB  := ../integration/syntax_only_symtable.c
+# the real symtable (the parser registers functions, parameters and built-ins)
+SYMTAB_STUB  := $(SRC_DIR)/symtable/symtable.c
 
 obj = $(addprefix $(BUILD)/,$(notdir $(1:.c=.o)))
 vpath %.c $(sort $(dir $(PARSER_SRCS) $(EXPR_SRCS) $(SYMTAB_STUB)))
