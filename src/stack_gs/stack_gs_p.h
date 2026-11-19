@@ -4,7 +4,7 @@
 #define STACK_P_H__
 
 #include "./stack_gs.h"
-#include "expression_p.h"
+#include "../parser/expression_p.h"
 
 struct stack {
   size_t max_capacity;
