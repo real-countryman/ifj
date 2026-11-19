@@ -198,6 +198,10 @@ static void emit_defvars_stmt(ast_stmt_t *stmt) {
             // The loop control variable, plus from/to/step and guards and body.
             if (stmt->as.for_loop.var_id != -1) {
                 fprintf(out, "DEFVAR LF@v%d\n", stmt->as.for_loop.var_id);
+                // Loop-private limit and step. Not GF temps: the body (print,
+                // builtins, nested loops, calls) reuses those and would clobber them.
+                fprintf(out, "DEFVAR LF@$for_to_%d\n", stmt->as.for_loop.var_id);
+                fprintf(out, "DEFVAR LF@$for_step_%d\n", stmt->as.for_loop.var_id);
             }
             defvars_expr(stmt->as.for_loop.from);
             defvars_expr(stmt->as.for_loop.to);
@@ -473,32 +477,30 @@ static void codegen_stmt(ast_stmt_t *stmt) {
 
         case AST_STMT_FOR: {
             // for i <- from (to|until) to [by step] [guards] : loop.
-            // Evaluate bounds/step once, before the loop, into global temps.
+            // Evaluate bounds/step once, before the loop, into loop-private
+            // locals (DEFVARed up-front, see emit_defvars_stmt).
+            int vid = stmt->as.for_loop.var_id;
+
+            // The control variable starts at 'from'. Popping straight into it
+            // also keeps 'from' safe while 'to'/'step' are evaluated (calls).
             codegen_expr(stmt->as.for_loop.from);
-            fprintf(out, "POPS GF@$t1\n"); // t1 = current value / from
+            fprintf(out, "POPS LF@v%d\n", vid);
 
             codegen_expr(stmt->as.for_loop.to);
-            fprintf(out, "POPS GF@$t2\n"); // t2 = limit
+            fprintf(out, "POPS LF@$for_to_%d\n", vid); // limit
 
             if (stmt->as.for_loop.step != NULL) {
                 codegen_expr(stmt->as.for_loop.step);
-                fprintf(out, "POPS GF@$t3\n"); // t3 = step
+                fprintf(out, "POPS LF@$for_step_%d\n", vid); // step
             } else {
-                fprintf(out, "MOVE GF@$t3 int@1\n"); // default step = 1
+                fprintf(out, "MOVE LF@$for_step_%d int@1\n", vid); // default step = 1
             }
 
             // A zero step is illegal: terminate with runtime error 40.
             int step_check_id = label_counter++;
-            fprintf(out, "PUSHS GF@$t3\n");
-            fprintf(out, "PUSHS int@0\n");
-            fprintf(out, "EQS\n");                 // step == 0 ?
-            fprintf(out, "PUSHS bool@false\n");
-            fprintf(out, "JUMPIFEQS $step_ok_%d\n", step_check_id); // not zero -> ok
+            fprintf(out, "JUMPIFNEQ $step_ok_%d LF@$for_step_%d int@0\n", step_check_id, vid);
             fprintf(out, "EXIT int@40\n");
             fprintf(out, "LABEL $step_ok_%d\n", step_check_id);
-
-            // Initialize the loop control variable to 'from'.
-            fprintf(out, "MOVE LF@v%d GF@$t1\n", stmt->as.for_loop.var_id);
 
             // Pre-allocate all labels used by this loop.
             int start_label = label_counter++;
@@ -510,15 +512,15 @@ static void codegen_stmt(ast_stmt_t *stmt) {
             fprintf(out, "LABEL $for_start_%d\n", start_label);
 
             // Branch on the sign of the step (different termination condition).
-            fprintf(out, "PUSHS GF@$t3\n");
+            fprintf(out, "PUSHS LF@$for_step_%d\n", vid);
             fprintf(out, "PUSHS int@0\n");
             fprintf(out, "GTS\n");                 // step > 0 ?
             fprintf(out, "PUSHS bool@true\n");
             fprintf(out, "JUMPIFEQS $for_pos_step_%d\n", check_pos);
 
             // --- Negative step: stop once we go past the lower limit. ---
-            fprintf(out, "PUSHS LF@v%d\n", stmt->as.for_loop.var_id);
-            fprintf(out, "PUSHS GF@$t2\n");
+            fprintf(out, "PUSHS LF@v%d\n", vid);
+            fprintf(out, "PUSHS LF@$for_to_%d\n", vid);
             if (stmt->as.for_loop.inclusive) {
                 fprintf(out, "LTS\n"); // 'to': break when var < limit
             } else {
@@ -531,8 +533,8 @@ static void codegen_stmt(ast_stmt_t *stmt) {
 
             fprintf(out, "LABEL $for_pos_step_%d\n", check_pos);
             // --- Positive step: stop once we go past the upper limit. ---
-            fprintf(out, "PUSHS LF@v%d\n", stmt->as.for_loop.var_id);
-            fprintf(out, "PUSHS GF@$t2\n");
+            fprintf(out, "PUSHS LF@v%d\n", vid);
+            fprintf(out, "PUSHS LF@$for_to_%d\n", vid);
             if (stmt->as.for_loop.inclusive) {
                 fprintf(out, "GTS\n"); // 'to': break when var > limit
             } else {
@@ -558,10 +560,10 @@ static void codegen_stmt(ast_stmt_t *stmt) {
 
             // Increment point: var += step, then re-test.
             fprintf(out, "LABEL $for_next_%d\n", next_label);
-            fprintf(out, "PUSHS LF@v%d\n", stmt->as.for_loop.var_id);
-            fprintf(out, "PUSHS GF@$t3\n");
+            fprintf(out, "PUSHS LF@v%d\n", vid);
+            fprintf(out, "PUSHS LF@$for_step_%d\n", vid);
             fprintf(out, "ADDS\n");
-            fprintf(out, "POPS LF@v%d\n", stmt->as.for_loop.var_id);
+            fprintf(out, "POPS LF@v%d\n", vid);
 
             fprintf(out, "JUMP $for_start_%d\n", start_label);
             fprintf(out, "LABEL $for_end_%d\n", end_label);
