@@ -15,7 +15,7 @@
 #endif
 #include <signal.h>
 #define stack_t proj_stack_t
-#include "ast/ast.h"
+#include "ast.h"
 
 #if AST_STAGE >= 1
 void ast_init(ast_t *ast) {

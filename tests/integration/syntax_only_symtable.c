@@ -12,7 +12,7 @@
  * find_local() never finds anything (no redefinition errors) and storing a
  * variable does nothing. Link the real symtable with `make test SYMTAB=real`.
  */
-#include "symtable/symtable.h"
+#include "symtable.h"
 #include <stdlib.h>
 
 symtable_t *symtable_init(void) { return calloc(1, sizeof(symtable_t)); }

@@ -6,9 +6,9 @@
 #   make asan       rebuild with AddressSanitizer/UBSan and run all
 #   make clean
 #
-# Linked:     src/parser/parser.c       (unit under test)
+# Linked:     src/parser.c       (unit under test)
 #             mock_scanner.c            replaces src/scanner.c
-#             fake_expression.c         replaces src/parser/expression.c
+#             fake_expression.c         replaces src/expression.c
 #
 # Skip extensions you have not implemented (tags: base FUNEXP BOOLTHEN
 # CONTROL VALMEM EXTKW PARAMLISTS INTERPOLATEDS delegation):
@@ -25,7 +25,7 @@ SRC_DIR := ../../src
 BUILD   := build
 
 CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include -I. $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) -I. $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -35,13 +35,13 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # unit under test (overridable, e.g. to point at another implementation)
-PARSER_SRC ?= $(SRC_DIR)/parser/parser.c
+PARSER_SRC ?= $(SRC_DIR)/parser.c
 
 TARGET := $(BUILD)/test_parser
 # parser.c needs the symtable (real one) and what it is built on
-SYM_SRCS := $(SRC_DIR)/symtable/symtable.c $(SRC_DIR)/stack/src/stack.c \
-            $(SRC_DIR)/hashtable/src/htab.c $(SRC_DIR)/hashtable/src/htab_utils.c \
-            $(SRC_DIR)/ast/ast.c $(SRC_DIR)/ast/ast_postfix.c
+SYM_SRCS := $(SRC_DIR)/symtable.c $(SRC_DIR)/stack.c \
+            $(SRC_DIR)/htab.c $(SRC_DIR)/htab_utils.c \
+            $(SRC_DIR)/ast.c $(SRC_DIR)/ast_postfix.c
 vpath %.c $(sort $(dir $(SYM_SRCS)))
 
 OBJS   := $(BUILD)/test_parser.o $(BUILD)/mock_scanner.o \

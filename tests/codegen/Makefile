@@ -39,8 +39,8 @@ BUILD   := build
 # _POSIX_C_SOURCE: strdup() in scanner.c, open_memstream() in cg_harness.c
 # -I src/ast: codegen.c includes "ast.h"
 CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/ast \
-           -I$(SRC_DIR)/hashtable/include $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) \
+           $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -50,21 +50,20 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # everything the compiler needs, nothing replaced
-UUT_SRCS := $(SRC_DIR)/parser/parser.c \
-            $(SRC_DIR)/parser/expression.c \
+UUT_SRCS := $(SRC_DIR)/parser.c \
+            $(SRC_DIR)/expression.c \
             $(SRC_DIR)/scanner.c \
             $(SRC_DIR)/dstring.c \
-            $(SRC_DIR)/hashtable/src/htab.c \
-            $(SRC_DIR)/hashtable/src/htab_utils.c \
-            $(SRC_DIR)/stack/src/stack.c \
-            $(SRC_DIR)/stack_gs/stack_gs.c \
-            $(SRC_DIR)/linked_list/linked_list_params.c \
-            $(SRC_DIR)/ast/ast.c \
-            $(SRC_DIR)/ast/ast_postfix.c \
-            $(SRC_DIR)/ast/ast_resolve.c \
-            $(SRC_DIR)/global_utils/allocator/allocator.c \
-            $(SRC_DIR)/symtable/symtable.c \
-            $(SRC_DIR)/codegen/codegen.c
+            $(SRC_DIR)/htab.c \
+            $(SRC_DIR)/htab_utils.c \
+            $(SRC_DIR)/stack.c \
+            $(SRC_DIR)/stack_gs.c \
+            $(SRC_DIR)/linked_list_params.c \
+            $(SRC_DIR)/ast.c \
+            $(SRC_DIR)/ast_postfix.c \
+            $(SRC_DIR)/ast_resolve.c \
+            $(SRC_DIR)/symtable.c \
+            $(SRC_DIR)/codegen.c
 TEST_SRCS := test_codegen.c cg_harness.c ic26_vm.c
 vpath %.c $(CURDIR) $(sort $(dir $(UUT_SRCS)))
 

@@ -9,7 +9,7 @@
  * in, that one is used instead.
  */
 #include "error.h"
-#include "symtable/symtable.h"
+#include "symtable.h"
 #include <stdio.h>
 #include <stdlib.h>
 

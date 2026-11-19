@@ -26,7 +26,7 @@ BUILD   := build
 
 # _POSIX_C_SOURCE: scanner.c uses strdup()
 CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include \
+           -I$(SRC_DIR) \
            $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
@@ -37,24 +37,24 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # everything parse() needs, nothing replaced
-UUT_SRCS := $(SRC_DIR)/parser/parser.c \
-            $(SRC_DIR)/parser/expression.c \
+UUT_SRCS := $(SRC_DIR)/parser.c \
+            $(SRC_DIR)/expression.c \
             $(SRC_DIR)/scanner.c \
             $(SRC_DIR)/dstring.c \
-            $(SRC_DIR)/hashtable/src/htab.c \
-            $(SRC_DIR)/hashtable/src/htab_utils.c \
-            $(SRC_DIR)/stack/src/stack.c \
-            $(SRC_DIR)/stack_gs/stack_gs.c \
-            $(SRC_DIR)/linked_list/linked_list_params.c \
-            $(SRC_DIR)/ast/ast.c \
-            $(SRC_DIR)/ast/ast_postfix.c $(SRC_DIR)/ast/ast_resolve.c \
+            $(SRC_DIR)/htab.c \
+            $(SRC_DIR)/htab_utils.c \
+            $(SRC_DIR)/stack.c \
+            $(SRC_DIR)/stack_gs.c \
+            $(SRC_DIR)/linked_list_params.c \
+            $(SRC_DIR)/ast.c \
+            $(SRC_DIR)/ast_postfix.c $(SRC_DIR)/ast_resolve.c \
 # The integration tests judge syntax only. By default a permissive symtable is
 # linked (every name exists), so expression.c does not exit with SEM_ERR_UNDEF
 # for built-ins / functions / parameters. `make test SYMTAB=real` links the
-# real src/symtable/symtable.c instead.
+# real src/symtable.c instead.
 SYMTAB ?= real
 ifeq ($(SYMTAB),real)
-UUT_SRCS += $(SRC_DIR)/symtable/symtable.c
+UUT_SRCS += $(SRC_DIR)/symtable.c
 else
 UUT_SRCS += syntax_only_symtable.c
 endif

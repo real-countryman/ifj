@@ -5,7 +5,7 @@
 #include <check.h>
 #include <stdlib.h>
 
-#include "linked_list/linked_list_params.h"
+#include "linked_list_params.h"
 
 /* ---------- helpers ---------- */
 

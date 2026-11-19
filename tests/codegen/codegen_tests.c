@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ast/ast.h"
+#include "ast.h"
 #include "codegen.c"
 #include "codegen.h"
 

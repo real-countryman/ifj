@@ -2,9 +2,9 @@
  * @file tests/parser_expression_mocking/fake_expression.c
  * @brief Permissive fake of parse_expression(), see fake_expression.h.
  */
-#include "ast/ast_resolve.h"
+#include "ast_resolve.h"
 #include "parser_expr_shared.h" /* extern symtable_t *symtable */
-#include "symtable/symtable.h"
+#include "symtable.h"
 #include "fake_expression.h"
 #include "error.h"
 #include <stdlib.h>

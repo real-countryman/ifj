@@ -1,6 +1,6 @@
-#include "./ast/ast.h"
-#include "./codegen/codegen.h"
-#include "./parser/parser.h"
+#include "ast.h"
+#include "codegen.h"
+#include "parser.h"
 
 #include <stdio.h>
 #include <stdlib.h>

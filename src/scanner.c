@@ -6,7 +6,7 @@
 
 #include "scanner.h"
 #include "error.h"
-#include "global_utils/safe_alloc_utils.h"
+#include "safe_alloc_utils.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdbool.h>

@@ -16,23 +16,23 @@
 # fails or does not compile, prints the failed ones and exits non-zero.
 
 CC = gcc
-CFLAGS = -Wall -Wextra -g -O0 -I. -I../../src -I../../src/hashtable/include
+CFLAGS = -Wall -Wextra -g -O0 -I. -I../../src
 
 ifdef SAN
 CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 endif
 
 SRC = ../../src
-HT = ../../src/hashtable
+HT = ../../src
 
 SUITES = scanner dstring
 
 SCANNER_SRCS = $(SRC)/scanner.c $(SRC)/dstring.c \
-	           $(HT)/src/htab.c $(HT)/src/htab_utils.c
+	           $(HT)/htab.c $(HT)/htab_utils.c
 DSTRING_SRCS = $(SRC)/dstring.c
 
 TEST_HDRS = testlib.h lextest.h token_names.h
-PROJ_HDRS = $(wildcard $(SRC)/*.h $(HT)/include/*.h)
+PROJ_HDRS = $(wildcard $(SRC)/*.h)
 BINS = test_scanner test_scanner_todo test_scanner_examples test_dstring
 
 .DEFAULT_GOAL := test

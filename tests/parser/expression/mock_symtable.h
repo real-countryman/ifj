@@ -16,7 +16,7 @@
 #ifndef MOCK_SYMTABLE_H
 #define MOCK_SYMTABLE_H
 
-#include "symtable/symtable.h"
+#include "symtable.h"
 #include <stdbool.h>
 #include <stddef.h>
 

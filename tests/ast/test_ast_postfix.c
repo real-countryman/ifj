@@ -12,8 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ast/ast.h"
-#include "ast/ast_postfix.h"
+#include "ast.h"
+#include "ast_postfix.h"
 
 // ---- fixture ----
 

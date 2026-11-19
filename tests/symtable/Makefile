@@ -17,12 +17,12 @@
 CC      ?= gcc
 ROOT    := ../..
 SRC     := $(ROOT)/src
-HT      := $(SRC)/hashtable
+HT      := $(SRC)
 BIN     := build/test_symtable
 
 # symtable.c itself does not compile under -std=c11 -Werror (see strict-compile),
 # so the tests build it as gnu11 and only warn.
-CFLAGS  := -std=gnu11 -Wall -Wextra -g -O0 -I. -I$(SRC) -I$(HT)/include
+CFLAGS  := -std=gnu11 -Wall -Wextra -g -O0 -I. -I$(SRC)
 LDFLAGS := -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup
 
 ifdef SAN
@@ -33,10 +33,10 @@ LDFLAGS += -fsanitize=address,undefined
 export ASAN_OPTIONS := detect_leaks=0:abort_on_error=0
 endif
 
-UUT   := $(SRC)/symtable/symtable.c $(SRC)/stack/src/stack.c \
-        $(HT)/src/htab.c $(HT)/src/htab_utils.c
+UUT   := $(SRC)/symtable.c $(SRC)/stack.c \
+        $(HT)/htab.c $(HT)/htab_utils.c
 TESTS := test_symtable.c
-HDRS  := $(wildcard $(SRC)/symtable/*.h)
+HDRS  := $(wildcard $(SRC)/*.h)
 
 .PHONY: all test run list verbose strict-compile mutate clean
 all: test
@@ -58,8 +58,8 @@ list: $(BIN)
 	./$(BIN) -l
 
 strict-compile:
-	$(CC) -g -std=c11 -Wall -Wextra -Werror -I$(SRC) -I$(HT)/include \
-	      -c $(SRC)/symtable/symtable.c -o /dev/null
+	$(CC) -g -std=c11 -Wall -Wextra -Werror -I$(SRC) \
+	      -c $(SRC)/symtable.c -o /dev/null
 
 mutate: build/mutation_check
 	./build/mutation_check $(ROOT)

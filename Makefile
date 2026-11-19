@@ -1,13 +1,14 @@
 CC = gcc
-CFLAGS = -g -std=c11 -Wall -Wextra -Werror -Isrc
+CFLAGS = -g -std=c11 -Wall -Wextra -Werror
 LDFLAGS =
+
+SRC_DIR = src
 BUILD = build
 TARGET = $(BUILD)/main
 
-# every .c file under src/, at any depth
-SRC = $(shell find src -name '*.c')
-HDR = $(shell find src -name '*.h')
-OBJ = $(SRC:src/%.c=$(BUILD)/obj/%.o)
+SRC = $(wildcard $(SRC_DIR)/*.c)
+HDR = $(wildcard $(SRC_DIR)/*.h)
+OBJ = $(SRC:$(SRC_DIR)/%.c=$(BUILD)/obj/%.o)
 DEP = $(OBJ:.o=.d)
 
 .PHONY: all run clean sanitize format format-check
@@ -15,11 +16,14 @@ DEP = $(OBJ:.o=.d)
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) $(LDFLAGS) -o $@
+	$(CC) $(CFLAGS) $^ $(LDFLAGS) -o $@
 
-$(BUILD)/obj/%.o: src/%.c
-	@mkdir -p $(dir $@)
+# -MMD -MP: write .d files so a header change rebuilds the files that use it
+$(BUILD)/obj/%.o: $(SRC_DIR)/%.c | $(BUILD)/obj
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/obj:
+	mkdir -p $@
 
 -include $(DEP)
 
