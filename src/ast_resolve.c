@@ -2,7 +2,7 @@
  * @file src/ast/ast_resolve.c
  * @brief Second pass over the AST
  * @author Michal Holeša <xholesm00>
-*/
+ */
 
 #include "ast_resolve.h"
 
@@ -31,9 +31,7 @@ static void fail(resolver_t *rs, int code) {
   }
 }
 
-static bool is_num(val_type_t t) {
-  return t == VAL_INT || t == VAL_DOUBLE;
-}
+static bool is_num(val_type_t t) { return t == VAL_INT || t == VAL_DOUBLE; }
 
 // variables
 // Sets the type of the variable with var_id
@@ -78,7 +76,8 @@ static size_t func_index(resolver_t *rs, const ast_func_t *f) {
 
 static ast_func_t *find_func(resolver_t *rs, const char *name) {
   for (size_t i = 0; i < rs->nfuncs; i++) {
-    if (rs->funcs[i]->receiver == NULL && strcmp(rs->funcs[i]->name, name) == 0) {
+    if (rs->funcs[i]->receiver == NULL &&
+        strcmp(rs->funcs[i]->name, name) == 0) {
       return rs->funcs[i];
     }
   }
@@ -88,7 +87,8 @@ static ast_func_t *find_func(resolver_t *rs, const char *name) {
 static ast_func_t *find_ext(resolver_t *rs, val_type_t recv, const char *name) {
   for (size_t i = 0; i < rs->nfuncs; i++) {
     ast_func_t *f = rs->funcs[i];
-    if (f->receiver != NULL && f->receiver->type == recv && strcmp(f->name, name) == 0) {
+    if (f->receiver != NULL && f->receiver->type == recv &&
+        strcmp(f->name, name) == 0) {
       return f;
     }
   }
@@ -120,7 +120,7 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e);
 static void resolve_block(resolver_t *rs, ast_block_t *b);
 
 static bool expr_falls(const ast_expr_t *e);
- 
+
 static bool block_falls(const ast_block_t *b) {
   // empty block or no else
   if (b == NULL || b->last == NULL) {
@@ -138,19 +138,21 @@ static bool block_falls(const ast_block_t *b) {
   // decl, assign, while, fors
   return true;
 }
- 
+
 static bool expr_falls(const ast_expr_t *e) {
   // only an if can contain a return
   if (e->kind != AST_EXPR_IF) {
     return true;
   }
   // an if falls when at least one branch falls
-  return block_falls(e->as.if_expr.then_blk) || block_falls(e->as.if_expr.else_blk); // missing else falls (())
+  return block_falls(e->as.if_expr.then_blk) ||
+         block_falls(e->as.if_expr.else_blk); // missing else falls (())
 }
- 
+
 static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code);
 
-static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want, int code) {
+static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want,
+                            int code) {
   // empty block or no else
   if (b == NULL || b->last == NULL) {
     if (want != VAL_UNIT && want != VAL_ANY) {
@@ -159,8 +161,11 @@ static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want, int
     return;
   }
   switch (b->last->kind) {
-  case AST_STMT_RETURN: return; // never falls out
-  case AST_STMT_EXPR: use_value(rs, b->last->as.expr, want, code); return;
+  case AST_STMT_RETURN:
+    return; // never falls out
+  case AST_STMT_EXPR:
+    use_value(rs, b->last->as.expr, want, code);
+    return;
   default: // val / var / assignment / loop: ()
     if (want != VAL_UNIT && want != VAL_ANY) {
       fail(rs, code);
@@ -169,10 +174,10 @@ static void use_block_value(resolver_t *rs, ast_block_t *b, val_type_t want, int
   }
 }
 
-
 // The value of e is used where 'want' is expected
 // Int for Double sets int2float
-static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want, int code) {
+static void use_value(resolver_t *rs, ast_expr_t *e, val_type_t want,
+                      int code) {
   // an if is checked branch by branch
   if (e->kind == AST_EXPR_IF) {
     use_block_value(rs, e->as.if_expr.then_blk, want, code);
@@ -203,14 +208,15 @@ static val_type_t block_type(const ast_block_t *b) {
   // the type of the last expression
   return b->last->as.expr->type;
 }
- 
+
 // Type of an if-expression from its branches
 static val_type_t if_type(resolver_t *rs, ast_expr_t *e) {
   ast_block_t *th = e->as.if_expr.then_blk;
   ast_block_t *el = e->as.if_expr.else_blk;
-  bool tf = block_falls(th), ef = block_falls(el); // then / else reaches its end
+  bool tf = block_falls(th),
+       ef = block_falls(el); // then / else reaches its end
   val_type_t tt = block_type(th), et = block_type(el);
- 
+
   // both branches return
   if (!tf && !ef) {
     return VAL_UNIT; // the value is never used
@@ -256,41 +262,42 @@ static val_type_t resolve_binary(resolver_t *rs, ast_expr_t *e) {
   val_type_t num = mixed ? VAL_DOUBLE : lt;
 
   switch (e->as.binary.op) {
-    case AST_BIN_ADD:
-      if (lt == VAL_STRING && rt == VAL_STRING) {
-        return VAL_STRING;
-      }
-      // fall through
-    case AST_BIN_SUB:
-    case AST_BIN_MUL:
-    case AST_BIN_DIV:
-      // arithmetic only on numbers
-      if (!is_num(lt) || !is_num(rt)) {
-        fail(rs, SEM_ERR_COMP);
-        return VAL_UNKNOWN;
-      }
-      return num;
-    case AST_BIN_LT:
-    case AST_BIN_LEQ:
-    case AST_BIN_GT:
-    case AST_BIN_GEQ:
-      // relations on numbers or two Strings
-      if (!(is_num(lt) && is_num(rt)) && !(lt == VAL_STRING && rt == VAL_STRING)) {
-        fail(rs, SEM_ERR_COMP);
-      }
-      return VAL_BOOLEAN;
-    case AST_BIN_EQ:
-    case AST_BIN_NEQ:
-      // same types or two numbers
-      if (lt != rt && !mixed)
-        fail(rs, SEM_ERR_COMP);
-      return VAL_BOOLEAN;
-    case AST_BIN_AND:
-    case AST_BIN_OR:
-      // logic only on Booleans
-      if (lt != VAL_BOOLEAN || rt != VAL_BOOLEAN)
-        fail(rs, SEM_ERR_COMP);
-      return VAL_BOOLEAN;
+  case AST_BIN_ADD:
+    if (lt == VAL_STRING && rt == VAL_STRING) {
+      return VAL_STRING;
+    }
+    // fall through
+  case AST_BIN_SUB:
+  case AST_BIN_MUL:
+  case AST_BIN_DIV:
+    // arithmetic only on numbers
+    if (!is_num(lt) || !is_num(rt)) {
+      fail(rs, SEM_ERR_COMP);
+      return VAL_UNKNOWN;
+    }
+    return num;
+  case AST_BIN_LT:
+  case AST_BIN_LEQ:
+  case AST_BIN_GT:
+  case AST_BIN_GEQ:
+    // relations on numbers or two Strings
+    if (!(is_num(lt) && is_num(rt)) &&
+        !(lt == VAL_STRING && rt == VAL_STRING)) {
+      fail(rs, SEM_ERR_COMP);
+    }
+    return VAL_BOOLEAN;
+  case AST_BIN_EQ:
+  case AST_BIN_NEQ:
+    // same types or two numbers
+    if (lt != rt && !mixed)
+      fail(rs, SEM_ERR_COMP);
+    return VAL_BOOLEAN;
+  case AST_BIN_AND:
+  case AST_BIN_OR:
+    // logic only on Booleans
+    if (lt != VAL_BOOLEAN || rt != VAL_BOOLEAN)
+      fail(rs, SEM_ERR_COMP);
+    return VAL_BOOLEAN;
   }
   return VAL_UNKNOWN;
 }
@@ -344,11 +351,12 @@ static val_type_t resolve_call(resolver_t *rs, ast_expr_t *e) {
   func_info_t *fi = &sd->details.func;
   ast_arglist_t *al = e->as.call.arglists;
   // exactly one list with the right number of arguments
-  if (al == NULL || al->next != NULL || al->args.cnt != (size_t)fi->param_count) {
+  if (al == NULL || al->next != NULL ||
+      al->args.cnt != (size_t)fi->param_count) {
     fail(rs, SEM_ERR_ARGS);
     return fi->ret_type;
   }
-  // types of the arguments, 
+  // types of the arguments,
   // Int for Double sets int2float
   size_t i = 0;
   for (ast_expr_t *a = al->args.first; a != NULL; a = a->next, i++) {
@@ -409,45 +417,52 @@ static val_type_t resolve_expr(resolver_t *rs, ast_expr_t *e) {
   }
   val_type_t t = e->type;
   switch (e->kind) {
-    case AST_EXPR_INT:
-    case AST_EXPR_DOUBLE:
-    case AST_EXPR_STRING:
-    case AST_EXPR_BOOL:
-    case AST_EXPR_UNIT: break;
-    case AST_EXPR_VAR:
-      // the parser does not know it yet
-      if (t == VAL_UNKNOWN) {
-        t = vt_get(rs, e->as.var.var_id);
-      }
-      break;
-    case AST_EXPR_UNARY: {
-      val_type_t o = resolve_expr(rs, e->as.unary.operand);
-      if (e->as.unary.op == AST_UN_NOT) {
-        // ! only on Boolean
-        if (o != VAL_BOOLEAN) {
-          fail(rs, SEM_ERR_COMP);
-        }
-        t = VAL_BOOLEAN;
-      } else {
-        // unary - and + only on numbers
-        if (!is_num(o)) {
-          fail(rs, SEM_ERR_COMP);
-        }
-        t = o;
-      }
-      break;
+  case AST_EXPR_INT:
+  case AST_EXPR_DOUBLE:
+  case AST_EXPR_STRING:
+  case AST_EXPR_BOOL:
+  case AST_EXPR_UNIT:
+    break;
+  case AST_EXPR_VAR:
+    // the parser does not know it yet
+    if (t == VAL_UNKNOWN) {
+      t = vt_get(rs, e->as.var.var_id);
     }
-    case AST_EXPR_BINARY: t = resolve_binary(rs, e); break;
-    case AST_EXPR_CALL: t = resolve_call(rs, e); break;
-    case AST_EXPR_MEMBER: t = resolve_member(rs, e); break;
-    case AST_EXPR_IF:
-      if (resolve_expr(rs, e->as.if_expr.cond) != VAL_BOOLEAN) {
+    break;
+  case AST_EXPR_UNARY: {
+    val_type_t o = resolve_expr(rs, e->as.unary.operand);
+    if (e->as.unary.op == AST_UN_NOT) {
+      // ! only on Boolean
+      if (o != VAL_BOOLEAN) {
         fail(rs, SEM_ERR_COMP);
       }
-      resolve_block(rs, e->as.if_expr.then_blk);
-      resolve_block(rs, e->as.if_expr.else_blk);
-      t = rs->err ? VAL_UNKNOWN : if_type(rs, e);
-      break;
+      t = VAL_BOOLEAN;
+    } else {
+      // unary - and + only on numbers
+      if (!is_num(o)) {
+        fail(rs, SEM_ERR_COMP);
+      }
+      t = o;
+    }
+    break;
+  }
+  case AST_EXPR_BINARY:
+    t = resolve_binary(rs, e);
+    break;
+  case AST_EXPR_CALL:
+    t = resolve_call(rs, e);
+    break;
+  case AST_EXPR_MEMBER:
+    t = resolve_member(rs, e);
+    break;
+  case AST_EXPR_IF:
+    if (resolve_expr(rs, e->as.if_expr.cond) != VAL_BOOLEAN) {
+      fail(rs, SEM_ERR_COMP);
+    }
+    resolve_block(rs, e->as.if_expr.then_blk);
+    resolve_block(rs, e->as.if_expr.else_blk);
+    t = rs->err ? VAL_UNKNOWN : if_type(rs, e);
+    break;
   }
   e->type = t;
   return t;
@@ -472,7 +487,7 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
     if (s->as.decl.type == VAL_UNKNOWN) {
       // type comes from init
       if (it == VAL_UNKNOWN || it == VAL_ANY) {
-        fail(rs, SEM_ERR_COMP); 
+        fail(rs, SEM_ERR_COMP);
         return;
       }
       s->as.decl.type = it;
@@ -486,7 +501,8 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
   case AST_STMT_ASSIGN:
     resolve_expr(rs, s->as.assign.value);
     // value must fit type
-    use_value(rs, s->as.assign.value, vt_get(rs, s->as.assign.var_id), SEM_ERR_COMP);
+    use_value(rs, s->as.assign.value, vt_get(rs, s->as.assign.var_id),
+              SEM_ERR_COMP);
     break;
   case AST_STMT_WHILE:
     if (resolve_expr(rs, s->as.while_loop.cond) != VAL_BOOLEAN) {
@@ -495,7 +511,8 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
     resolve_block(rs, s->as.while_loop.body);
     break;
   case AST_STMT_FOR: {
-    ast_expr_t *range[3] = {s->as.for_loop.from, s->as.for_loop.to, s->as.for_loop.step};
+    ast_expr_t *range[3] = {s->as.for_loop.from, s->as.for_loop.to,
+                            s->as.for_loop.step};
     for (int i = 0; i < 3; i++) {
       if (range[i] != NULL && resolve_expr(rs, range[i]) != VAL_INT) {
         fail(rs, SEM_ERR_COMP);
@@ -531,7 +548,9 @@ static void resolve_stmt(resolver_t *rs, ast_stmt_t *s) {
     }
     break;
   }
-  case AST_STMT_EXPR: resolve_expr(rs, s->as.expr); break;
+  case AST_STMT_EXPR:
+    resolve_expr(rs, s->as.expr);
+    break;
   }
 }
 

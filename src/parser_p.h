@@ -2,10 +2,10 @@
 #define PARSER_P_H__
 
 #include "ast.h"
-#include "scanner.h"
 #include "expression.h" // int parse_expression(void), defined in expression.c
 #include "parser.h"
 #include "parser_expr_shared.h"
+#include "scanner.h"
 
 extern token_t next_token;
 

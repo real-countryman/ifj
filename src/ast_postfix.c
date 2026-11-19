@@ -15,32 +15,56 @@
 // Initial capacity of the stack of finished subtrees
 #define NODE_STACK_INIT 16
 
-// stack holds ast_expr_t * 
-static ast_expr_t *node_pop(stack_t *s) {
-  return (ast_expr_t *)stack_pop(s);
-}
+// stack holds ast_expr_t *
+static ast_expr_t *node_pop(stack_t *s) { return (ast_expr_t *)stack_pop(s); }
 
 // Operator token -> AST binary op
 static bool binop_of(TokenTypeKeyword t, ast_binop_t *op) {
   switch (t) {
-  case TYPE_PLUS: *op = AST_BIN_ADD; return true;
-  case TYPE_MINUS: *op = AST_BIN_SUB; return true;
-  case TYPE_MUL: *op = AST_BIN_MUL; return true;
-  case TYPE_DIV: *op = AST_BIN_DIV; return true;
-  case TYPE_LT: *op = AST_BIN_LT; return true;
-  case TYPE_LEQ: *op = AST_BIN_LEQ; return true;
-  case TYPE_GT: *op = AST_BIN_GT; return true;
-  case TYPE_GEQ: *op = AST_BIN_GEQ; return true;
-  case TYPE_EQ: *op = AST_BIN_EQ; return true;
-  case TYPE_NEQ: *op = AST_BIN_NEQ; return true;
-  case TYPE_AND: *op = AST_BIN_AND; return true;
-  case TYPE_OR: *op = AST_BIN_OR; return true;
-  default: return false;
+  case TYPE_PLUS:
+    *op = AST_BIN_ADD;
+    return true;
+  case TYPE_MINUS:
+    *op = AST_BIN_SUB;
+    return true;
+  case TYPE_MUL:
+    *op = AST_BIN_MUL;
+    return true;
+  case TYPE_DIV:
+    *op = AST_BIN_DIV;
+    return true;
+  case TYPE_LT:
+    *op = AST_BIN_LT;
+    return true;
+  case TYPE_LEQ:
+    *op = AST_BIN_LEQ;
+    return true;
+  case TYPE_GT:
+    *op = AST_BIN_GT;
+    return true;
+  case TYPE_GEQ:
+    *op = AST_BIN_GEQ;
+    return true;
+  case TYPE_EQ:
+    *op = AST_BIN_EQ;
+    return true;
+  case TYPE_NEQ:
+    *op = AST_BIN_NEQ;
+    return true;
+  case TYPE_AND:
+    *op = AST_BIN_AND;
+    return true;
+  case TYPE_OR:
+    *op = AST_BIN_OR;
+    return true;
+  default:
+    return false;
   }
 }
 
 // Pops the arguments of a FUNC / EXTKW item and splits them to argument lists
-static bool pop_arglists(ast_t *ast, stack_t *s, const symtable_token_t *it, ast_arglist_t **out) {
+static bool pop_arglists(ast_t *ast, stack_t *s, const symtable_token_t *it,
+                         ast_arglist_t **out) {
   *out = NULL;
   if (it->braces_cnt == 0) {
     return true;
@@ -82,15 +106,28 @@ static bool pop_arglists(ast_t *ast, stack_t *s, const symtable_token_t *it, ast
 
 // Leaf
 // literal or variable
-static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it, symtable_t *st) {
+static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it,
+                                symtable_t *st) {
   ast_expr_t *e = NULL;
   switch (it->token.type) {
-  case TYPE_INT: e = ast_int_lit(ast, it->token.att.integer); break;
-  case TYPE_DOUBLE: e = ast_double_lit(ast, it->token.att.decimal); break;
-  case TYPE_STRING: e = ast_string_lit(ast, it->token.att.string); break;
-  case KEYWORD_TRUE: e = ast_bool_lit(ast, true); break;
-  case KEYWORD_FALSE: e = ast_bool_lit(ast, false); break;
-  case TYPE_UNIT: e = ast_unit_lit(ast); break;
+  case TYPE_INT:
+    e = ast_int_lit(ast, it->token.att.integer);
+    break;
+  case TYPE_DOUBLE:
+    e = ast_double_lit(ast, it->token.att.decimal);
+    break;
+  case TYPE_STRING:
+    e = ast_string_lit(ast, it->token.att.string);
+    break;
+  case KEYWORD_TRUE:
+    e = ast_bool_lit(ast, true);
+    break;
+  case KEYWORD_FALSE:
+    e = ast_bool_lit(ast, false);
+    break;
+  case TYPE_UNIT:
+    e = ast_unit_lit(ast);
+    break;
   case TYPE_IDENTIFIER: {
     sym_data_t *sd = find_symbol(st, it->token.att.string);
     if (sd == NULL || sd->kind != SYM_VAR) {
@@ -101,14 +138,16 @@ static ast_expr_t *convert_leaf(ast_t *ast, const symtable_token_t *it, symtable
     e->type = sd->details.var.type;
     return e;
   }
-  default: return NULL;
+  default:
+    return NULL;
   }
   return e; // literals already have their type
 }
 
 // Function call
 // foo, foo(), foo(a, b), foo(a)(b)
-static ast_expr_t *convert_call(ast_t *ast, stack_t *s, const symtable_token_t *it) {
+static ast_expr_t *convert_call(ast_t *ast, stack_t *s,
+                                const symtable_token_t *it) {
   ast_arglist_t *args;
   if (!pop_arglists(ast, s, it, &args)) {
     return NULL;
@@ -118,10 +157,11 @@ static ast_expr_t *convert_call(ast_t *ast, stack_t *s, const symtable_token_t *
   return e;
 }
 
-// Member: 
+// Member:
 // x.length (VALMEM)
 // x.twice, x.plus(1) (EXTKW)
-static ast_expr_t *convert_member(ast_t *ast, stack_t *s, const symtable_token_t *it) {
+static ast_expr_t *convert_member(ast_t *ast, stack_t *s,
+                                  const symtable_token_t *it) {
   ast_arglist_t *args = NULL;
   if (it->identifier_type == EXTKW && !pop_arglists(ast, s, it, &args)) {
     return NULL;
@@ -138,7 +178,8 @@ static ast_expr_t *convert_member(ast_t *ast, stack_t *s, const symtable_token_t
 }
 
 // Operator: !x, -x, a op b
-static ast_expr_t *convert_op(ast_t *ast, stack_t *s, const symtable_token_t *it) {
+static ast_expr_t *convert_op(ast_t *ast, stack_t *s,
+                              const symtable_token_t *it) {
   ast_binop_t bop;
   ast_expr_t *e;
 
@@ -180,15 +221,21 @@ static bool is_leaf_token(TokenTypeKeyword t) {
          t == TYPE_UNIT;
 }
 
-static ast_expr_t *convert_item(ast_t *ast, stack_t *s, const symtable_token_t *it, symtable_t *st) {
+static ast_expr_t *convert_item(ast_t *ast, stack_t *s,
+                                const symtable_token_t *it, symtable_t *st) {
   ast_expr_t *e;
   switch (it->identifier_type) {
-  case FUNC: e = convert_call(ast, s, it); break;
+  case FUNC:
+    e = convert_call(ast, s, it);
+    break;
   case VALMEM:
-  case EXTKW: e = convert_member(ast, s, it); break;
+  case EXTKW:
+    e = convert_member(ast, s, it);
+    break;
   case LITERAL:
   default:
-    e = is_leaf_token(it->token.type) ? convert_leaf(ast, it, st) : convert_op(ast, s, it);
+    e = is_leaf_token(it->token.type) ? convert_leaf(ast, it, st)
+                                      : convert_op(ast, s, it);
     break;
   }
 

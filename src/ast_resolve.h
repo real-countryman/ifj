@@ -36,8 +36,8 @@
 #ifndef _AST_RESOLVE_H
 #define _AST_RESOLVE_H
 
-#include "symtable.h"
 #include "ast.h"
+#include "symtable.h"
 
 /**
  * @brief Completes and checks the AST of the whole program

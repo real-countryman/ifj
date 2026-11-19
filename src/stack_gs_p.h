@@ -3,8 +3,8 @@
 #ifndef STACK_P_H__
 #define STACK_P_H__
 
-#include "stack_gs.h"
 #include "expression_p.h"
+#include "stack_gs.h"
 
 struct stack {
   size_t max_capacity;

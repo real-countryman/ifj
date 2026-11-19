@@ -144,16 +144,16 @@
  *                     | TYPE_DEDENT block
  */
 
-#include "error.h"
-#include "scanner.h"
-#include "symtable.h"
 #include "ast.h"
 #include "ast_postfix.h"
 #include "ast_resolve.h"
-#include "safe_alloc_utils.h"
+#include "error.h"
 #include "expression.h"
 #include "parser_p.h"
 #include "parser_utils.h"
+#include "safe_alloc_utils.h"
+#include "scanner.h"
+#include "symtable.h"
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -178,9 +178,9 @@ typedef struct ast_builder {
   ast_func_t *func;
   ast_paramlist_t *paramlist;
   int param_lists;
-  int *list_sizes; // parameters in each list
+  int *list_sizes;    // parameters in each list
   char *ext_receiver; // extension (name: type)
-  int **sym_sizes; // param_list_sizes given to the symtable
+  int **sym_sizes;    // param_list_sizes given to the symtable
   size_t sym_sizes_cnt;
   val_type_t ext_type;
 } ast_builder_t;
@@ -231,11 +231,14 @@ static ast_block_t *expr_block(ast_expr_t *expr) {
 }
 
 // Int / Double mix to Double
-static ast_expr_t *if_value(ast_expr_t *cond, ast_expr_t *then_e, ast_expr_t *else_e) {
-  ast_expr_t *e = ast_if_expr(parser_get_ast(), cond, expr_block(then_e), expr_block(else_e));
+static ast_expr_t *if_value(ast_expr_t *cond, ast_expr_t *then_e,
+                            ast_expr_t *else_e) {
+  ast_expr_t *e = ast_if_expr(parser_get_ast(), cond, expr_block(then_e),
+                              expr_block(else_e));
   if (then_e->type == else_e->type)
     e->type = then_e->type;
-  else if ((then_e->type == VAL_INT && else_e->type == VAL_DOUBLE) || (then_e->type == VAL_DOUBLE && else_e->type == VAL_INT)) {
+  else if ((then_e->type == VAL_INT && else_e->type == VAL_DOUBLE) ||
+           (then_e->type == VAL_DOUBLE && else_e->type == VAL_INT)) {
     e->type = VAL_DOUBLE;
   }
   return e;
@@ -465,7 +468,7 @@ static void register_current_function(bool is_main, bool is_ext) {
   func_buffer.parameters = NULL;
 
   // PARAMLISTS
-  // 'def f' parameterless, 
+  // 'def f' parameterless,
   // f(..) one list (count 0)
   // f(..)(..) list sizes
   added_symbol.details.func.parameterless = b->param_lists == 0;
@@ -484,7 +487,7 @@ static void register_current_function(bool is_main, bool is_ext) {
   b->list_sizes = NULL;
 
   // stored as <Type>.<name>
-  if (is_ext) { 
+  if (is_ext) {
     char key[256];
     ext_method_key(key, sizeof(key), b->ext_type, func_buffer.identifier);
     free(func_buffer.identifier);
@@ -701,7 +704,8 @@ static void parse_parameters(token_t *next_token) {
     if (func_buffer.parameters == NULL) {
       exit(INTERN_ERR);
     }
-    func_buffer.parameters[func_buffer.param_count].identifier = strdup_safe(name);
+    func_buffer.parameters[func_buffer.param_count].identifier =
+        strdup_safe(name);
     func_buffer.parameters[func_buffer.param_count].type = param_type;
     if (func_buffer.parameters[func_buffer.param_count].identifier == NULL) {
       exit(INTERN_ERR);
@@ -737,18 +741,16 @@ static void parse_comma(token_t *next_token) {
 
 // returns the unique_id of the loop variable
 static int declare_loop_var(char *name) {
-    sym_data_t inserted_var = {
-        .kind = SYM_VAR,
-        .details.var.type = VAL_INT, 
-        .details.var.is_modifiable = false,
-        .details.var.is_param = false,
-        .details.var.unique_id = get_unique_id()
-    };
+  sym_data_t inserted_var = {.kind = SYM_VAR,
+                             .details.var.type = VAL_INT,
+                             .details.var.is_modifiable = false,
+                             .details.var.is_param = false,
+                             .details.var.unique_id = get_unique_id()};
 
-    if (insert_symbol(symtable, name, &inserted_var) == NULL) {
-        exit(INTERN_ERR);
-    }
-    return inserted_var.details.var.unique_id;
+  if (insert_symbol(symtable, name, &inserted_var) == NULL) {
+    exit(INTERN_ERR);
+  }
+  return inserted_var.details.var.unique_id;
 }
 
 // body of for: block or one-line expression
@@ -786,7 +788,8 @@ static void parse_for_rest(token_t *next_token) {
   ast_expr_t *from = parse_expr(next_token, NULL);
   expect_type(VAL_INT); // range start must be Int
 
-  bool inclusive = next_token->type == TYPE_IDENTIFIER && strcmp(next_token->att.string, "to") == 0;
+  bool inclusive = next_token->type == TYPE_IDENTIFIER &&
+                   strcmp(next_token->att.string, "to") == 0;
   if (inclusive) {
     TERMINAL_IDENTIFIER("to");
   } else {
@@ -976,7 +979,8 @@ static void parse_identifier_statement(token_t *next_token) {
     assign->as.assign.var_id = var_id;
     emit(assign);
   } else {
-    emit(ast_expr_stmt(parser_get_ast(), parse_expr(next_token, &lookahead_token)));
+    emit(ast_expr_stmt(parser_get_ast(),
+                       parse_expr(next_token, &lookahead_token)));
   }
 }
 
@@ -1020,7 +1024,8 @@ static ast_block_t *parse_if_body(token_t *next_token) {
 
 // Stores the variable from varval_buffer and emits its declaration
 static void emit_declaration(bool is_var, val_type_t type, ast_expr_t *init) {
-  ast_stmt_t *decl = ast_var_decl(parser_get_ast(), varval_buffer.identifier, is_var, type, init);
+  ast_stmt_t *decl = ast_var_decl(parser_get_ast(), varval_buffer.identifier,
+                                  is_var, type, init);
   store_varval_buffer(symtable, &varval_buffer, type);
   sym_data_t *sym = find_local(symtable, (char *)decl->as.decl.name);
   decl->as.decl.var_id = sym != NULL ? sym->details.var.unique_id : -1;
@@ -1047,10 +1052,13 @@ static void parse_var_definition(token_t *next_token) {
     // declared type wins
     // without one the type of the init
     // UNKNOWN until ast_resolve()
-    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN && varval_buffer.type != last_expr_type && !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN &&
+        varval_buffer.type != last_expr_type &&
+        !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
       exit(SEM_ERR_COMP);
     }
-    val_type_t final_type = varval_buffer.has_type ? varval_buffer.type : last_expr_type;
+    val_type_t final_type =
+        varval_buffer.has_type ? varval_buffer.type : last_expr_type;
 
     emit_declaration(true, final_type, init);
     break;
@@ -1079,10 +1087,13 @@ static void parse_val_definition(token_t *next_token) {
     // declared type wins
     // without one the type of the init
     // UNKNOWN until ast_resolve()
-    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN && varval_buffer.type != last_expr_type && !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
+    if (varval_buffer.has_type && last_expr_type != VAL_UNKNOWN &&
+        varval_buffer.type != last_expr_type &&
+        !(varval_buffer.type == VAL_DOUBLE && last_expr_type == VAL_INT)) {
       exit(SEM_ERR_COMP);
     }
-    val_type_t final_type = varval_buffer.has_type ? varval_buffer.type : last_expr_type;
+    val_type_t final_type =
+        varval_buffer.has_type ? varval_buffer.type : last_expr_type;
 
     emit_declaration(false, final_type, init);
     break;
@@ -1219,7 +1230,7 @@ static void parse_else_end_on_indent(token_t *next_token) {
 
 // todo: don't exit right away!
 int parse() {
-    
+
   symtable = symtable_init();
   insert_builtin_functions(symtable);
   ast_init(parser_get_ast()); // freed by the caller with ast_destroy()

@@ -4,10 +4,10 @@
 #define EXPRESSION_C // enables the static prototypes in expression_p.h
 
 #include "expression.h"
-#include "safe_alloc_utils.h"
-#include "stack_gs.h"
 #include "expression_p.h"
 #include "linked_list_params.h"
+#include "safe_alloc_utils.h"
+#include "stack_gs.h"
 
 #define INIT_POSTFIX_TOKEN_COUNT 100
 
@@ -19,7 +19,8 @@ static int precedence_table[PTAB_SIZE][PTAB_SIZE];
 /**
  * @brief Allocates an empty postfix output.
  *
- * @param init_token_cnt Initial capacity of the tokens array (items are zeroed).
+ * @param init_token_cnt Initial capacity of the tokens array (items are
+ * zeroed).
  * @return New postfix with token_cnt 0 and expr_type UNKNOWN. The caller frees
  *         both ->tokens and the struct itself.
  */
@@ -49,8 +50,10 @@ static void output_increment_cnt_realloc_tokens(postfix_t *output) {
 
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
-    SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
-    memset(realloc_ptr + output->token_cap, 0, output->token_cap * sizeof(symtable_token_t)); // zero the new memory
+    SAFE_REALLOC(realloc_ptr, output->tokens,
+                 output->token_cap * 2 * sizeof(symtable_token_t));
+    memset(realloc_ptr + output->token_cap, 0,
+           output->token_cap * sizeof(symtable_token_t)); // zero the new memory
 
     output->tokens = realloc_ptr;
 
@@ -59,17 +62,18 @@ static void output_increment_cnt_realloc_tokens(postfix_t *output) {
 }
 
 // Remembers amount of args lists a call had and how many args each list has
-static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list){
+static void set_arg_lists(symtable_token_t *item,
+                          parameters_head_t *param_list) {
   item->braces_cnt = 0;
   item->brace_sizes = NULL;
 
   if (param_list == NULL || param_list->braces_cnt == 0)
     return;
-  
+
   item->braces_cnt = param_list->braces_cnt;
-  SAFE_MALLOC(item->brace_sizes, item->braces_cnt*sizeof(size_t));
+  SAFE_MALLOC(item->brace_sizes, item->braces_cnt * sizeof(size_t));
   param_brace_t *brace = param_list->first;
-  for (size_t i=0; i<item->braces_cnt; i++){
+  for (size_t i = 0; i < item->braces_cnt; i++) {
     item->brace_sizes[i] = brace->param_cnt;
     brace = brace->next;
   }
@@ -90,18 +94,19 @@ static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list)
  * @param gs         Shifted terminal symbol whose token is written.
  * @param param_list Argument lists of the call returned by run_i_parser().
  */
-static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list) {
+static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs,
+                                parameters_head_t *param_list) {
   if (output->token_cnt == output->token_cap) {
     symtable_token_t *realloc_ptr;
-    SAFE_REALLOC(realloc_ptr, output->tokens, output->token_cap * 2 * sizeof(symtable_token_t));
+    SAFE_REALLOC(realloc_ptr, output->tokens,
+                 output->token_cap * 2 * sizeof(symtable_token_t));
     output->tokens = realloc_ptr;
 
     output->token_cap *= 2;
   }
 
   output->tokens[output->token_cnt].token = gs->token;
-  switch (gs->token.type)
-  {
+  switch (gs->token.type) {
   case TYPE_INT:
     output->expr_type = VAL_INT;
     output->tokens[output->token_cnt].identifier_type = LITERAL;
@@ -159,8 +164,7 @@ static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, paramet
       break;
     }
 
-    switch (sd->kind)
-    {
+    switch (sd->kind) {
     case SYM_VAR:
       val_type_t var_ret_type = sd->details.var.type;
       output->expr_type = var_ret_type;
@@ -278,32 +282,31 @@ static bool types_neq(val_type_t type_1, val_type_t type_2) {
  * @param subexpr_e_2 Right operand E.
  * @return true if the comparison is allowed.
  */
-static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2) {
+static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1,
+                               grammar_symbol_t *subexpr_e_2) {
   val_type_t e1_type = subexpr_e_1->subexpr_type;
   val_type_t e2_type = subexpr_e_2->subexpr_type;
 
   // check if type is ineq comparable on its own
-  switch (e1_type)
-  {
+  switch (e1_type) {
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
   case UNKNOWN:
     break;
-  
+
   default:
     return false;
     break;
   }
 
-  switch (e2_type)
-  {
+  switch (e2_type) {
   case VAL_INT:
   case VAL_DOUBLE:
   case VAL_STRING:
   case UNKNOWN:
     break;
-  
+
   default:
     return false;
     break;
@@ -313,18 +316,17 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
   if (e1_type == e2_type) {
     return true;
   } else if ( // int double mix
-    (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+      (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
+      (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
 
-    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+      (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_INT) ||
 
-    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+      (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
 
-    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_STRING)
-  ) {
+      (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_STRING)) {
     return true;
   }
 
@@ -341,36 +343,36 @@ static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *
  * @param subexpr_e_2 Right operand E.
  * @return true if the comparison is allowed.
  */
-static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2) {
+static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1,
+                             grammar_symbol_t *subexpr_e_2) {
   val_type_t e1_type = subexpr_e_1->subexpr_type;
   val_type_t e2_type = subexpr_e_2->subexpr_type;
 
   if (e1_type == e2_type) {
     return true;
   } else if (
-    // ipl. int conversion
-    (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
-    (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
+      // ipl. int conversion
+      (e1_type == VAL_INT && e2_type == VAL_DOUBLE) ||
+      (e1_type == VAL_DOUBLE && e2_type == VAL_INT) ||
 
-    // comparisons with UNKNOWN
-    (e1_type == VAL_INT && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_INT) ||
+      // comparisons with UNKNOWN
+      (e1_type == VAL_INT && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_INT) ||
 
-    (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
+      (e1_type == VAL_DOUBLE && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_DOUBLE) ||
 
-    (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_STRING) ||
+      (e1_type == VAL_STRING && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_STRING) ||
 
-    (e1_type == VAL_BOOLEAN && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_BOOLEAN) ||
+      (e1_type == VAL_BOOLEAN && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_BOOLEAN) ||
 
-    (e1_type == VAL_UNIT && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == VAL_UNIT) ||
+      (e1_type == VAL_UNIT && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == VAL_UNIT) ||
 
-    (e1_type == UNKNOWN && e2_type == UNKNOWN) ||
-    (e1_type == UNKNOWN && e2_type == UNKNOWN)
-  ) {
+      (e1_type == UNKNOWN && e2_type == UNKNOWN) ||
+      (e1_type == UNKNOWN && e2_type == UNKNOWN)) {
     return true;
   }
 
@@ -406,7 +408,8 @@ static bool arg_type_ok(val_type_t param, val_type_t arg) {
  * @param output     Postfix output for the conversion flags, or NULL.
  * @note Exits with SEM_ERR_ARGS (5) on a mismatch.
  */
-static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier, postfix_t *output) {
+static void check_args(func_info_t *func, parameters_head_t *param_list,
+                       const char *identifier, postfix_t *output) {
   size_t expected_braces;
   if (func->parameterless) { // answer
     expected_braces = 0;
@@ -416,7 +419,8 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
     expected_braces = (size_t)func->param_list_count;
   }
   if (param_list->braces_cnt != expected_braces) {
-    fprintf(stderr, "Wrong number of argument lists in call of '%s'\n", identifier);
+    fprintf(stderr, "Wrong number of argument lists in call of '%s'\n",
+            identifier);
     exit(SEM_ERR_ARGS);
   }
 
@@ -430,7 +434,8 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
       expected_size = (size_t)func->param_list_sizes[i];
     }
     if (cur_brace->param_cnt != expected_size) {
-      fprintf(stderr, "Wrong number of arguments in call of '%s'\n", identifier);
+      fprintf(stderr, "Wrong number of arguments in call of '%s'\n",
+              identifier);
       exit(SEM_ERR_ARGS);
     }
 
@@ -442,7 +447,8 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
       }
 
       if (output != NULL) {
-        if (cur_param->param_type == VAL_INT && func->param_types[param_idx] == VAL_DOUBLE) {
+        if (cur_param->param_type == VAL_INT &&
+            func->param_types[param_idx] == VAL_DOUBLE) {
           output->tokens[cur_param->last_item_idx].impl_int_conversion = true;
         }
       }
@@ -465,7 +471,8 @@ static void check_args(func_info_t *func, parameters_head_t *param_list, const c
  * @note Exits with SEM_ERR_UNDEF (3) when a variable is called (x(1)) and with
  *       SEM_ERR_ARGS (5) on wrong arguments (check_args()).
  */
-static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list) {
+static val_type_t function_semantic_check(const char *identifier,
+                                          parameters_head_t *param_list) {
   sym_data_t *symbol = find_global(symtable, identifier);
   if (symbol == NULL) {
     return UNKNOWN;
@@ -494,8 +501,7 @@ static val_type_t function_semantic_check(const char *identifier, parameters_hea
  *         only after the symtable lookup).
  */
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type) {
-  switch (token_type)
-  {
+  switch (token_type) {
   case TYPE_INT:
     return VAL_INT;
   case TYPE_STRING:
@@ -535,27 +541,28 @@ bool is_terminal(grammar_symbol_t grammar_symbol) {
  * @param is_terminal Whether symbol is a terminal.
  * @param token       Token to keep in the symbol (copied), or NULL.
  */
-static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token) {
+static void push_symbol_stack_and_token(stack_t *stack, int symbol,
+                                        bool is_terminal, token_t *token) {
   grammar_symbol_t gs = {0};
-    if ((is_terminal)) {
-      gs.grammar_symbol.token_kw = (TokenTypeKeyword)symbol;
+  if ((is_terminal)) {
+    gs.grammar_symbol.token_kw = (TokenTypeKeyword)symbol;
+  } else {
+    if (symbol < (int)EXTRA_UMINUS) {
+      gs.grammar_symbol.non_terminal = (NON_TERMINAL_T)symbol;
     } else {
-      if (symbol < (int)EXTRA_UMINUS) {
-        gs.grammar_symbol.non_terminal = (NON_TERMINAL_T)symbol;
-      } else {
-        gs.grammar_symbol.extra_token = (EXTRA_TOKENS_T)symbol;
-      }
+      gs.grammar_symbol.extra_token = (EXTRA_TOKENS_T)symbol;
     }
-    gs.terminal = is_terminal;
+  }
+  gs.terminal = is_terminal;
 
-    if (token != NULL) {
-      gs.token = *token;
-      gs.has_token = true;
-    } else {
-      gs.has_token = false;
-    }
+  if (token != NULL) {
+    gs.token = *token;
+    gs.has_token = true;
+  } else {
+    gs.has_token = false;
+  }
 
-    gs_stack_push(stack, gs);
+  gs_stack_push(stack, gs);
 }
 
 /**
@@ -575,7 +582,8 @@ static void push_symbol(stack_t *stack, int symbol, bool is_terminal) {
  *                     consists of (used to find the last item of a left
  *                     operand for implicit conversion).
  */
-static void push_e(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size) {
+static void push_e(stack_t *stack, val_type_t subexpr_type,
+                   size_t subexpr_size) {
   grammar_symbol_t gs = {0};
   gs.grammar_symbol.extra_token = EXTRA_E;
   gs.has_token = false;
@@ -745,7 +753,8 @@ static void init_parse_table() {
  * @param param_list Argument lists of the parsed call.
  * @note Calls syntax_error() for an unknown production number.
  */
-static void apply_production(stack_t *stack, int production, parameters_head_t *param_list) {
+static void apply_production(stack_t *stack, int production,
+                             parameters_head_t *param_list) {
   switch (production) {
   case 1: // i -> ID func_call_or_id
     push_symbol(stack, NT_FUNC_CALL_OR_ID, false);
@@ -818,7 +827,8 @@ static void apply_production(stack_t *stack, int production, parameters_head_t *
  *                        consumed (set to NULL) when used.
  * @return EXIT_SUCCESS, or the error code of get_next_token().
  */
-static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_token) {
+static int get_next_token_lookahead(token_t *next_token,
+                                    token_t **lookahead_token) {
   int rc;
   if (*lookahead_token == NULL) {
     if ((rc = get_next_token(next_token)) != EXIT_SUCCESS) {
@@ -863,11 +873,13 @@ static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_tok
  * @note Calls syntax_error() on a syntax error, a trailing comma without a
  *       line break before ')' included.
  */
-static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
-                                       val_type_t *subexpr_type, size_t *subexpr_size) {
+static parameters_head_t *
+run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
+             val_type_t *subexpr_type, size_t *subexpr_size) {
   size_t start_cnt = output->token_cnt; // output items before this i
   stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
-  parameters_head_t *param_list = init_parameters_list(); // create list of params in foo(...)...
+  parameters_head_t *param_list =
+      init_parameters_list(); // create list of params in foo(...)...
 
   push_symbol(stack, NT_FUNC_CALL_OR_ID, false);
   push_symbol(stack, next_token->type, true); // ID
@@ -880,11 +892,13 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
     grammar_symbol_t *symbol = &symbol_val;
 
     if (!symbol->terminal && symbol->grammar_symbol.non_terminal == NT_ARG) {
-      parse_expression(next_token, *lookahead_token, output); // foo(goo(expression)) - recursively
+      parse_expression(next_token, *lookahead_token,
+                       output); // foo(goo(expression)) - recursively
       *lookahead_token = NULL;
 
       // the argument's items were just appended; its last one is at the end
-      insert_parameter_last_braces_idx(param_list, output->expr_type, output->token_cnt - 1);
+      insert_parameter_last_braces_idx(param_list, output->expr_type,
+                                       output->token_cnt - 1);
       continue;
     }
 
@@ -898,7 +912,8 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
         exit(rc);
       }
       // trailing comma needs a LF before ')'
-      if (was_comma && next_token->type == TYPE_RPAREN && !next_token->nl_before) {
+      if (was_comma && next_token->type == TYPE_RPAREN &&
+          !next_token->nl_before) {
         syntax_error("Trailing comma requires a line break before ')'");
       }
     } else if (!symbol->terminal) {
@@ -938,7 +953,9 @@ static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_
  * @param right_e Right operand E.
  * @note Calls syntax_error() if '<' is missing.
  */
-static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *right_e) {
+static void reduction_push_new_e_increment_token_cnt_helper(
+    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    grammar_symbol_t *right_e) {
   val_type_t res_type = output->tokens[output->token_cnt].type;
   output->expr_type = res_type;
   output_increment_cnt_realloc_tokens(output);
@@ -968,7 +985,10 @@ static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, s
  * @note Exits with SEM_ERR_COMP (6) for String - * /, a Boolean or Unit
  *       operand, or otherwise incompatible types.
  */
-static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+static void binary_reduction_to_output(postfix_t *output, stack_t *stack,
+                                       grammar_symbol_t *left_e,
+                                       grammar_symbol_t *op,
+                                       grammar_symbol_t *right_e) {
   bool op_known = true;
   // assume non UNKNOWN side by borrowing known side's type
   if (left_e->subexpr_type == UNKNOWN || right_e->subexpr_type == UNKNOWN) {
@@ -983,34 +1003,43 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   // TODO: if both are UNKNOWN
 
   // add op if both sides compatible
-  if (int_or_double(left_e->subexpr_type) && int_or_double(right_e->subexpr_type)) {
+  if (int_or_double(left_e->subexpr_type) &&
+      int_or_double(right_e->subexpr_type)) {
     output->tokens[output->token_cnt].token = op->token;
 
-    if (left_e->subexpr_type == VAL_INT && right_e->subexpr_type == VAL_DOUBLE) {
+    if (left_e->subexpr_type == VAL_INT &&
+        right_e->subexpr_type == VAL_DOUBLE) {
       // Int: E op Double: E left position calculation
-      output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
-    } else if (left_e->subexpr_type == VAL_DOUBLE && right_e->subexpr_type == VAL_INT) {
+      output->tokens[output->token_cnt - right_e->subexpr_size - 1]
+          .impl_int_conversion = true;
+    } else if (left_e->subexpr_type == VAL_DOUBLE &&
+               right_e->subexpr_type == VAL_INT) {
       // Double: E op Int: E right position -> just pushed, so at the end
       output->tokens[output->token_cnt - 1].impl_int_conversion = true;
     }
-    output->tokens[output->token_cnt].impl_int_conversion = false; // never on the operator
+    output->tokens[output->token_cnt].impl_int_conversion =
+        false; // never on the operator
 
     bool mixed = types_neq(left_e->subexpr_type, right_e->subexpr_type);
     if (op_known) {
-      output->tokens[output->token_cnt].type = mixed ? VAL_DOUBLE : left_e->subexpr_type;
+      output->tokens[output->token_cnt].type =
+          mixed ? VAL_DOUBLE : left_e->subexpr_type;
     } else {
       output->tokens[output->token_cnt].type = UNKNOWN;
     }
 
   } else if (left_e->subexpr_type == right_e->subexpr_type) {
     if (left_e->subexpr_type == VAL_STRING) {
-      if (op->grammar_symbol.token_kw == TYPE_MINUS || op->grammar_symbol.token_kw == TYPE_DIV || op->grammar_symbol.token_kw == TYPE_MUL) {
+      if (op->grammar_symbol.token_kw == TYPE_MINUS ||
+          op->grammar_symbol.token_kw == TYPE_DIV ||
+          op->grammar_symbol.token_kw == TYPE_MUL) {
         fprintf(stderr, "Expression wrong operator");
         exit(SEM_ERR_COMP);
       }
     }
 
-    if (left_e->subexpr_type == VAL_UNIT || left_e->subexpr_type == VAL_BOOLEAN) {
+    if (left_e->subexpr_type == VAL_UNIT ||
+        left_e->subexpr_type == VAL_BOOLEAN) {
       fprintf(stderr, "Cant do UNIT op UNIT\n");
       exit(SEM_ERR_COMP);
     }
@@ -1022,12 +1051,13 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
     } else {
       output->tokens[output->token_cnt].type = UNKNOWN;
     }
-    } else {
+  } else {
     fprintf(stderr, "Not compatible types at reduction\n");
     exit(SEM_ERR_COMP);
   }
 
-  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
+  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e,
+                                                  right_e);
 }
 
 /**
@@ -1043,8 +1073,12 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack, gramma
  * @param right_e     Operand E.
  * @note Exits with SEM_ERR_COMP (6) for a String, Unit or Boolean operand.
  */
-static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus, grammar_symbol_t *right_e) {
-  if (right_e->subexpr_type == VAL_STRING || right_e->subexpr_type == VAL_UNIT || right_e->subexpr_type == VAL_BOOLEAN) {
+static void uminus_reduction_to_output(postfix_t *output, stack_t *stack,
+                                       grammar_symbol_t *left_uminus,
+                                       grammar_symbol_t *right_e) {
+  if (right_e->subexpr_type == VAL_STRING ||
+      right_e->subexpr_type == VAL_UNIT ||
+      right_e->subexpr_type == VAL_BOOLEAN) {
     fprintf(stderr, "Expression wrong operator");
     exit(SEM_ERR_COMP);
   }
@@ -1055,7 +1089,8 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
   output_write->uminus = true;
 
   output_increment_cnt_realloc_tokens(output);
-  push_e(stack, right_e->subexpr_type, right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
+  push_e(stack, right_e->subexpr_type,
+         right_e->subexpr_size + 1); // < UMINUS E -> E, operand items + -u
 }
 
 /**
@@ -1072,7 +1107,9 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, gramma
  * @param right_e Right operand E.
  * @note Exits with SEM_ERR_COMP (6) when the operands are not comparable.
  */
-static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+static void arith_logical_binary_reduction_to_output(
+    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    grammar_symbol_t *op, grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
   // E = E | E != E
@@ -1095,12 +1132,15 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
 
   // implicit INT conversion
   if (left_e->subexpr_type == VAL_INT && right_e->subexpr_type == VAL_DOUBLE) {
-    output->tokens[output->token_cnt - right_e->subexpr_size - 1].impl_int_conversion = true;
-  } else if (left_e->subexpr_type == VAL_DOUBLE && right_e->subexpr_type == VAL_INT) {
+    output->tokens[output->token_cnt - right_e->subexpr_size - 1]
+        .impl_int_conversion = true;
+  } else if (left_e->subexpr_type == VAL_DOUBLE &&
+             right_e->subexpr_type == VAL_INT) {
     output->tokens[output->token_cnt - 1].impl_int_conversion = true;
   }
 
-  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e, right_e);
+  reduction_push_new_e_increment_token_cnt_helper(output, stack, left_e,
+                                                  right_e);
 }
 
 /**
@@ -1113,7 +1153,9 @@ static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t 
  * @param right_e  Operand E (Boolean or UNKNOWN).
  * @note Exits with SEM_ERR_COMP (6) for any other operand type.
  */
-static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t *left_not, grammar_symbol_t *right_e) {
+static void logical_not_reduction_to_output(postfix_t *output,
+                                            grammar_symbol_t *left_not,
+                                            grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
   // semantic check
   if (right_e->subexpr_type != VAL_BOOLEAN) {
@@ -1152,14 +1194,17 @@ static void logical_not_reduction_to_output(postfix_t *output, grammar_symbol_t 
  * @param right_e Right operand E.
  * @note Exits with SEM_ERR_COMP (6) for a known non-Boolean operand.
  */
-static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *op, grammar_symbol_t *right_e) {
+static void logical_binary_reduction_to_output(postfix_t *output,
+                                               grammar_symbol_t *left_e,
+                                               grammar_symbol_t *op,
+                                               grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
-  if (
-    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == VAL_BOOLEAN) ||
-    (left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == UNKNOWN) ||
-    (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == UNKNOWN)
-  ) {
+  if ((left_e->subexpr_type == UNKNOWN &&
+       right_e->subexpr_type == VAL_BOOLEAN) ||
+      (left_e->subexpr_type == VAL_BOOLEAN &&
+       right_e->subexpr_type == UNKNOWN) ||
+      (left_e->subexpr_type == UNKNOWN && right_e->subexpr_type == UNKNOWN)) {
     output_token->identifier_type = LITERAL;
     output_token->impl_int_conversion = false;
     output_token->token = op->token;
@@ -1172,7 +1217,8 @@ static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol
     return;
   }
 
-  if (!(left_e->subexpr_type == VAL_BOOLEAN && right_e->subexpr_type == VAL_BOOLEAN)) {
+  if (!(left_e->subexpr_type == VAL_BOOLEAN &&
+        right_e->subexpr_type == VAL_BOOLEAN)) {
     fprintf(stderr, "Subexpression not boolean with use of logical AND/OR\n");
     exit(SEM_ERR_COMP);
   }
@@ -1191,13 +1237,9 @@ static void logical_binary_reduction_to_output(postfix_t *output, grammar_symbol
  * @param identifier Member name.
  * @return true for toString, toInt, floor and length.
  */
-static bool valmem_member(const char* identifier) {
-  if (
-    strcmp(identifier, "toString") == 0 ||
-    strcmp(identifier, "toInt") == 0 ||
-    strcmp(identifier, "floor") == 0 ||
-    strcmp(identifier, "length") == 0
-  ) {
+static bool valmem_member(const char *identifier) {
+  if (strcmp(identifier, "toString") == 0 || strcmp(identifier, "toInt") == 0 ||
+      strcmp(identifier, "floor") == 0 || strcmp(identifier, "length") == 0) {
     return true;
   }
   return false;
@@ -1228,7 +1270,11 @@ static bool valmem_member(const char* identifier) {
  * @note Exits with SEM_ERR_ARGS (5) on wrong arguments of a known extension
  *       method.
  */
-static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t *left_e, grammar_symbol_t *dot_id, const char *identifier, parameters_head_t *param_list) {
+static val_type_t dot_id_reduction_to_output(postfix_t *output,
+                                             grammar_symbol_t *left_e,
+                                             grammar_symbol_t *dot_id,
+                                             const char *identifier,
+                                             parameters_head_t *param_list) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
   /// compute extkw key -> possible clash with func name
@@ -1242,11 +1288,11 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
     // arguments are already in output -> recursion of expressions
     val_type_t ext_type = sd->details.func.ret_type;
 
-    output_token->token = dot_id->token;          // member name, e.g. "twice"
+    output_token->token = dot_id->token; // member name, e.g. "twice"
     output_token->identifier_type = EXTKW;
     set_arg_lists(output_token, param_list);
     output_token->type = ext_type;
-    output_token->impl_int_conversion = false;    // an outer reduction may set it
+    output_token->impl_int_conversion = false; // an outer reduction may set it
     output_token->uminus = false;
 
     output_increment_cnt_realloc_tokens(output);
@@ -1260,7 +1306,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
     if (param_list->braces_cnt == 0) { // in fact a valmem, no braces after
       output_token->identifier_type = VALMEM;
       output_token->token = dot_id->token;
-      
+
       // set output val_type
       if (strcmp(identifier, "toString") == 0) {
         output_token->type = VAL_STRING;
@@ -1333,10 +1379,9 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
   valmem_type = UNKNOWN;
 
   output_increment_cnt_realloc_tokens(output);
-  
+
   return UNKNOWN;
 }
-
 
 /**
  * @brief Reduces "< ( E )" to E (same type and size; parentheses are not
@@ -1351,12 +1396,13 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output, grammar_symbol_t
 static void parens_pop_and_push_helper(stack_t *stack) {
   grammar_symbol_t tmp_val;
   grammar_symbol_t *tmp = &tmp_val; // every pop overwrites tmp_val
-  gs_stack_pop(stack, tmp); // pop
+  gs_stack_pop(stack, tmp);         // pop
 
   // ( E ) // tmp == E
   if (!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_E) {
     val_type_t inner_type = tmp->subexpr_type; // (E) has the type of E
-    size_t inner_size = tmp->subexpr_size;     // ... and the size of E (parens are not output)
+    size_t inner_size =
+        tmp->subexpr_size; // ... and the size of E (parens are not output)
     gs_stack_pop(stack, tmp);
     // tmp != (
     if (!(tmp->terminal && tmp->grammar_symbol.token_kw == TYPE_LPAREN)) {
@@ -1850,11 +1896,13 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  * @param param_list       Argument lists of the last 'i' / '.id'.
  *                         The last three are used only by E -> i and
  *                         E -> E .id ('i' and '.id' are reduced right after
- *                         they are shifted, so "the last one" is always theirs).
+ *                         they are shifted, so "the last one" is always
+ * theirs).
  * @note Calls syntax_error() when no rule matches; semantic errors exit with
  *       their code (see the *_reduction_to_output() functions).
  */
-static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add,
+static void apply_parsing_rule(stack_t *stack, postfix_t *output,
+                               val_type_t subexpr_type, size_t subexpr_size_add,
                                parameters_head_t *param_list) {
   // each popped symbol gets its own local, the pointers below point to them
   grammar_symbol_t symbol_val, tmp_val, left_e_val, lstop;
@@ -1870,8 +1918,10 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       if (!(!tmp->terminal && tmp->grammar_symbol.extra_token == EXTRA_LSTOP)) {
         syntax_error("Expression wrong format");
       }
-      if (symbol->token.type == TYPE_IDENTIFIER) { // variable / call, literal type is already known
-        subexpr_type = function_semantic_check(symbol->token.att.string, param_list);
+      if (symbol->token.type ==
+          TYPE_IDENTIFIER) { // variable / call, literal type is already known
+        subexpr_type =
+            function_semantic_check(symbol->token.att.string, param_list);
       }
       push_e(stack, subexpr_type, subexpr_size_add);
 
@@ -1890,7 +1940,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
       grammar_symbol_t *left_e = &left_e_val;
       gs_stack_pop(stack, left_e);
 
-      if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+      if (!(!left_e->terminal &&
+            left_e->grammar_symbol.extra_token == EXTRA_E)) {
         syntax_error("Expression wrong format");
       }
 
@@ -1899,7 +1950,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         syntax_error("Expression wrong format");
       }
 
-      val_type_t valmem_type = dot_id_reduction_to_output(output, left_e, dot_id, dot_id->token.att.string, param_list);
+      val_type_t valmem_type = dot_id_reduction_to_output(
+          output, left_e, dot_id, dot_id->token.att.string, param_list);
 
       push_e(stack, valmem_type, left_e->subexpr_size + subexpr_size_add);
       break;
@@ -1912,7 +1964,7 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
     // if E op 'E' not on the top, error
     if (!((int)symbol->grammar_symbol.non_terminal == EXTRA_E)) {
       syntax_error("Expression wrong format");
-    } else {                      // E on the top
+    } else {                    // E on the top
       gs_stack_pop(stack, tmp); // get op: E 'op' E
 
       if (!tmp->terminal) {
@@ -1929,7 +1981,8 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         logical_not_reduction_to_output(output, left_not, right_e);
 
         gs_stack_pop(stack, &lstop);
-        if (!(!lstop.terminal && lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        if (!(!lstop.terminal &&
+              lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
 
@@ -1937,42 +1990,47 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         break;
       // LOGICAL BINARY
       case TYPE_AND: // E && E
-      case TYPE_OR: // E || E
+      case TYPE_OR:  // E || E
         grammar_symbol_t *left_e = &left_e_val;
         gs_stack_pop(stack, left_e);
         grammar_symbol_t *op = tmp;
-        right_e = symbol;  
+        right_e = symbol;
 
-        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+        if (!(!left_e->terminal &&
+              left_e->grammar_symbol.extra_token == EXTRA_E)) {
           syntax_error("Expression wrong format");
         }
         logical_binary_reduction_to_output(output, left_e, op, right_e);
 
         gs_stack_pop(stack, &lstop);
-        if (!(!lstop.terminal && lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
+        if (!(!lstop.terminal &&
+              lstop.grammar_symbol.extra_token == EXTRA_LSTOP)) {
           syntax_error("Expression wrong format");
         }
 
-        push_e(stack, VAL_BOOLEAN, left_e->subexpr_size + right_e->subexpr_size + 1);
+        push_e(stack, VAL_BOOLEAN,
+               left_e->subexpr_size + right_e->subexpr_size + 1);
         break;
 
       // ARITHMETIC LOGICAL
-      case TYPE_LT: // E < E
-      case TYPE_GT: // E > E
+      case TYPE_LT:  // E < E
+      case TYPE_GT:  // E > E
       case TYPE_LEQ: // E <= E
       case TYPE_GEQ: // E >= E
-      case TYPE_EQ: // E == E
+      case TYPE_EQ:  // E == E
       case TYPE_NEQ: // E != E
         left_e = &left_e_val;
         gs_stack_pop(stack, left_e);
         op = tmp;
         right_e = symbol;
 
-        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+        if (!(!left_e->terminal &&
+              left_e->grammar_symbol.extra_token == EXTRA_E)) {
           syntax_error("Expression wrong format");
         }
 
-        arith_logical_binary_reduction_to_output(output, stack, left_e, op, right_e);
+        arith_logical_binary_reduction_to_output(output, stack, left_e, op,
+                                                 right_e);
         break;
 
       // ARITHMETIC
@@ -1985,13 +2043,14 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t sub
         op = tmp;
         right_e = symbol;
 
-        if (!(!left_e->terminal && left_e->grammar_symbol.extra_token == EXTRA_E)) {
+        if (!(!left_e->terminal &&
+              left_e->grammar_symbol.extra_token == EXTRA_E)) {
           syntax_error("Expression wrong format");
         }
 
         binary_reduction_to_output(output, stack, left_e, op, right_e);
         break;
-      case EXTRA_UMINUS:        // UMINUS E
+      case EXTRA_UMINUS: // UMINUS E
         right_e = symbol;
         grammar_symbol_t *left_uminus = tmp; // pop UMINUS
         // left_uminus != UMINUS
@@ -2116,7 +2175,8 @@ static int parse_check(stack_t *stack) {
  * @return EXIT_SUCCESS.
  * @note Calls syntax_error() for an incomplete expression.
  */
-static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token, postfix_t *output) {
+static int run_precedence_parser(stack_t *stack, token_t *next_token,
+                                 token_t **lookahead_token, postfix_t *output) {
   grammar_symbol_t prev_symbol = {
       // used for determining UMINUS / MINUS
       .terminal = true, // UMINUS if prev_symbol == $ | ) |
@@ -2127,27 +2187,31 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
       precedence_table[get_top_terminal_token(stack)]
                       [remap_next_token(&prev_symbol, next_token)];
 
-  
   // while Parsing Rule exists ('<' || '=' || '>')
   val_type_t subexpr_type = UNKNOWN;
-  size_t subexpr_size_add = 0;          // E size of the last i (run_i_parser)
-  parameters_head_t *param_list = NULL; // argument lists of the last i (run_i_parser)
+  size_t subexpr_size_add = 0; // E size of the last i (run_i_parser)
+  parameters_head_t *param_list =
+      NULL; // argument lists of the last i (run_i_parser)
   while (precedence_symbol != 0) {
     if (precedence_symbol == '<' || precedence_symbol == '=') {
       push_precedence_symbol(stack, precedence_symbol);
-      push_symbol_stack_and_token(stack, remap_next_token(&prev_symbol, next_token), true, next_token);
+      push_symbol_stack_and_token(
+          stack, remap_next_token(&prev_symbol, next_token), true, next_token);
 
       // next token == foo() || id &&
       // next token != "to" | "until" | "by"
       if (remap_next_token(&prev_symbol, next_token) == EXTRA_I) {
         free_all(param_list); // previous i is already reduced
-        param_list = run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add); // LL parsing for id
+        param_list =
+            run_i_parser(next_token, lookahead_token, output, &subexpr_type,
+                         &subexpr_size_add); // LL parsing for id
 
         prev_symbol.terminal = true; // save prev_symbol after run_i_parser()
         prev_symbol.grammar_symbol.extra_token = EXTRA_I;
       } else if (remap_next_token(&prev_symbol, next_token) == EXTRA_DOT_ID) {
         int rc;
-        if ((rc = get_next_token_lookahead(next_token, lookahead_token)) != EXIT_SUCCESS) {
+        if ((rc = get_next_token_lookahead(next_token, lookahead_token)) !=
+            EXIT_SUCCESS) {
           exit(rc);
         } // next token loaded, check if it is ID
         if (next_token->type != TYPE_IDENTIFIER) {
@@ -2159,12 +2223,14 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         dot.token = *next_token;
         gs_stack_push(stack, dot);
         free_all(param_list); // previous i is already reduced
-        param_list = run_i_parser(next_token, lookahead_token, output, &subexpr_type, &subexpr_size_add);
+        param_list = run_i_parser(next_token, lookahead_token, output,
+                                  &subexpr_type, &subexpr_size_add);
 
         prev_symbol.terminal = true;
         prev_symbol.grammar_symbol.extra_token = EXTRA_DOT_ID;
-      } else {                       // get next token without LL parsing for id
-        prev_symbol.terminal = true; // save prev_symbol before get_next_token_lookahead()
+      } else { // get next token without LL parsing for id
+        prev_symbol.terminal =
+            true; // save prev_symbol before get_next_token_lookahead()
         prev_symbol.grammar_symbol.token_kw =
             remap_next_token(&prev_symbol, next_token);
 
@@ -2177,7 +2243,8 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
         }
       }
     } else { // '>'
-      apply_parsing_rule(stack, output, subexpr_type, subexpr_size_add, param_list);
+      apply_parsing_rule(stack, output, subexpr_type, subexpr_size_add,
+                         param_list);
 
       prev_symbol.terminal = false; // prev_symbol must be E - reduction
       prev_symbol.grammar_symbol.extra_token = EXTRA_E;
@@ -2205,14 +2272,16 @@ static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **
  * output, so a recursive call for a call argument adds exactly the
  * argument's items.
  */
-int parse_expression(token_t *next_token, token_t *lookahead_token, postfix_t *output) {
+int parse_expression(token_t *next_token, token_t *lookahead_token,
+                     postfix_t *output) {
   init_parse_table();
   init_precedence_table();
   stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
 
   postfix_t *tokens_postfix = init_postfix_tokens(INIT_POSTFIX_TOKEN_COUNT);
 
-  int rc = run_precedence_parser(stack, next_token, &lookahead_token, tokens_postfix);
+  int rc = run_precedence_parser(stack, next_token, &lookahead_token,
+                                 tokens_postfix);
 
   add_tokens_to_output(tokens_postfix, output);
 

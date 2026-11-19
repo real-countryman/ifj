@@ -32,13 +32,15 @@ void insert_braces_last(parameters_head_t *param_list) {
 }
 
 // Appends an argument without a postfix position (last_item_idx 0).
-void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptype) {
+void insert_parameter_last_braces(parameters_head_t *param_list,
+                                  val_type_t ptype) {
   insert_parameter_last_braces_idx(param_list, ptype, 0);
 }
 
 // Appends an argument to the last braces in O(1) (braces->last); ignored when
 // there are no braces yet.
-void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t ptype, size_t last_item_idx) {
+void insert_parameter_last_braces_idx(parameters_head_t *param_list,
+                                      val_type_t ptype, size_t last_item_idx) {
   if (param_list == NULL || param_list->last == NULL) {
     return;
   }
@@ -60,7 +62,8 @@ void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t 
 
 // Walks to braces pbraces_idx and then to argument pidx; both indexes are
 // bounds-checked against the counters, so a missing one sets *exists = false.
-val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx, size_t pidx, bool *exists) {
+val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx,
+                             size_t pidx, bool *exists) {
   if (param_list == NULL) {
     *exists = false;
     return UNKNOWN;
@@ -99,7 +102,8 @@ int get_all_params_count(parameters_head_t *param_list) {
   }
 
   int count = 0;
-  for (param_brace_t *brace_cur = param_list->first; brace_cur != NULL; brace_cur = brace_cur->next) {
+  for (param_brace_t *brace_cur = param_list->first; brace_cur != NULL;
+       brace_cur = brace_cur->next) {
     count += (int)brace_cur->param_cnt;
   }
 

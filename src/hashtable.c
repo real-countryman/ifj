@@ -1,9 +1,9 @@
 // Author: Dávid Novák
 
 #include "error.h"
-#include "safe_alloc_utils.h"
 #include "hashtable_p.h"
 #include "hashtable_utils.h"
+#include "safe_alloc_utils.h"
 
 #include <stdint.h>
 #include <stdio.h>

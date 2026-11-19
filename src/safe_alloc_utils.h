@@ -1,10 +1,10 @@
 #ifndef SAFE_ALLOC_UTILS_H__
 #define SAFE_ALLOC_UTILS_H__
 
-#include <stdio.h> // fprintf
+#include "error.h"
+#include <stdio.h>  // fprintf
 #include <stdlib.h> // malloc, calloc, etc.
 #include <string.h> // strlen
-#include "error.h"
 
 /**
  * @brief Safe version of malloc function with automatic NULL check
@@ -56,26 +56,24 @@
 
 /**
  * @brief Strdup from C23 standard
- * 
+ *
  * @param str String to be duplicated
- * @return char* Pointer to new string on heap, NULL if NULL is passed, exit on failed allocation
+ * @return char* Pointer to new string on heap, NULL if NULL is passed, exit on
+ * failed allocation
  */
-static inline char* strdup_safe(const char* str)
-{
-    if(str == NULL)
-    {
-        return NULL;
-    }
+static inline char *strdup_safe(const char *str) {
+  if (str == NULL) {
+    return NULL;
+  }
 
-    size_t string_len = strlen(str);
+  size_t string_len = strlen(str);
 
-    char* ret_str = (char*)malloc(string_len + 1);
-    if(ret_str == NULL)
-    {
-        exit(INTERN_ERR);
-    }
-    memcpy(ret_str, str, string_len + 1);
-    return ret_str;
+  char *ret_str = (char *)malloc(string_len + 1);
+  if (ret_str == NULL) {
+    exit(INTERN_ERR);
+  }
+  memcpy(ret_str, str, string_len + 1);
+  return ret_str;
 }
 
 #endif

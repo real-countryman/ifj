@@ -4,11 +4,11 @@
 #ifndef EXPRESSION_P_H__
 #define EXPRESSION_P_H__
 
+#include "expression.h"         // postfix_t
+#include "linked_list_params.h" // parameters_head_t
+#include "parser_expr_shared.h"
 #include "scanner.h"
 #include "stack.h"
-#include "parser_expr_shared.h"
-#include "linked_list_params.h" // parameters_head_t
-#include "expression.h"                        // postfix_t
 #include <stdbool.h>
 
 #define STACK_INIT_CAPACITY 100 // initial capacity of the parser stacks
@@ -72,7 +72,7 @@ typedef struct grammar_symbol {
   token_or_nonterminal_t grammar_symbol;
   token_t token;
   bool has_token;
-  bool terminal; // true = terminal, false = nonterminal
+  bool terminal;           // true = terminal, false = nonterminal
   val_type_t subexpr_type; // only for subexpr E
   size_t subexpr_size;
 } grammar_symbol_t;
@@ -87,54 +87,74 @@ bool is_terminal(grammar_symbol_t grammar_symbol);
 #ifdef EXPRESSION_C
 // ---- postfix output ----
 static postfix_t *init_postfix_tokens(int init_token_cnt);
-static void set_arg_lists(symtable_token_t *item, parameters_head_t *param_list);
-static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs, parameters_head_t *param_list);
+static void set_arg_lists(symtable_token_t *item,
+                          parameters_head_t *param_list);
+static void add_token_to_output(postfix_t *output, grammar_symbol_t *gs,
+                                parameters_head_t *param_list);
 static void add_tokens_to_output(postfix_t *tokens_postfix, postfix_t *output);
 
 // ---- types / semantic checks ----
 static bool int_or_double(val_type_t type);
 static bool types_neq(val_type_t type_1, val_type_t type_2);
-static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
-static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1, grammar_symbol_t *subexpr_e_2);
+static bool is_ineq_comparable(grammar_symbol_t *subexpr_e_1,
+                               grammar_symbol_t *subexpr_e_2);
+static bool is_eq_comparable(grammar_symbol_t *subexpr_e_1,
+                             grammar_symbol_t *subexpr_e_2);
 static bool arg_type_ok(val_type_t param, val_type_t arg);
-static void check_args(func_info_t *func, parameters_head_t *param_list, const char *identifier, postfix_t *output);
-static val_type_t function_semantic_check(const char *identifier, parameters_head_t *param_list);
+static void check_args(func_info_t *func, parameters_head_t *param_list,
+                       const char *identifier, postfix_t *output);
+static val_type_t function_semantic_check(const char *identifier,
+                                          parameters_head_t *param_list);
 static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
 
 // ---- grammar symbols / stack ----
-//static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs);
-static void push_symbol_stack_and_token(stack_t *stack, int symbol, bool is_terminal, token_t *token);
+// static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs);
+static void push_symbol_stack_and_token(stack_t *stack, int symbol,
+                                        bool is_terminal, token_t *token);
 static void push_symbol(stack_t *stack, int symbol, bool is_terminal);
-static void push_e(stack_t *stack, val_type_t subexpr_type, size_t subexpr_size);
+static void push_e(stack_t *stack, val_type_t subexpr_type,
+                   size_t subexpr_size);
 static bool symbol_eq(grammar_symbol_t *symbol, token_t *token);
 
 // ---- LL parser for 'i' (identifiers, calls) ----
 static void init_parse_table(void);
-static void apply_production(stack_t *stack, int production, parameters_head_t *param_list);
-static int get_next_token_lookahead(token_t *next_token, token_t **lookahead_token);
-static parameters_head_t *run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
-                                       val_type_t *subexpr_type, size_t *subexpr_size);
+static void apply_production(stack_t *stack, int production,
+                             parameters_head_t *param_list);
+static int get_next_token_lookahead(token_t *next_token,
+                                    token_t **lookahead_token);
+static parameters_head_t *
+run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
+             val_type_t *subexpr_type, size_t *subexpr_size);
 
 // ---- reductions (semantic checks + postfix output + new E) ----
-static void reduction_push_new_e_increment_token_cnt_helper(postfix_t *output, stack_t *stack,
-                                                            grammar_symbol_t *left_e, grammar_symbol_t *right_e);
-static void binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
-                                       grammar_symbol_t *op, grammar_symbol_t *right_e);
-static void uminus_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_uminus,
+static void reduction_push_new_e_increment_token_cnt_helper(
+    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    grammar_symbol_t *right_e);
+static void binary_reduction_to_output(postfix_t *output, stack_t *stack,
+                                       grammar_symbol_t *left_e,
+                                       grammar_symbol_t *op,
                                        grammar_symbol_t *right_e);
-static void arith_logical_binary_reduction_to_output(postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
-                                                     grammar_symbol_t *op, grammar_symbol_t *right_e);
+static void uminus_reduction_to_output(postfix_t *output, stack_t *stack,
+                                       grammar_symbol_t *left_uminus,
+                                       grammar_symbol_t *right_e);
+static void arith_logical_binary_reduction_to_output(postfix_t *output,
+                                                     stack_t *stack,
+                                                     grammar_symbol_t *left_e,
+                                                     grammar_symbol_t *op,
+                                                     grammar_symbol_t *right_e);
 static void parens_pop_and_push_helper(stack_t *stack);
 
 // ---- precedence parser ----
 static void init_precedence_table(void);
 static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
-static void apply_parsing_rule(stack_t *stack, postfix_t *output, val_type_t subexpr_type, size_t subexpr_size_add,
+static void apply_parsing_rule(stack_t *stack, postfix_t *output,
+                               val_type_t subexpr_type, size_t subexpr_size_add,
                                parameters_head_t *param_list);
 static void push_precedence_symbol(stack_t *stack, int prec_symbol);
 static int get_top_terminal_token(stack_t *stack);
 static int parse_check(stack_t *stack);
-static int run_precedence_parser(stack_t *stack, token_t *next_token, token_t **lookahead_token, postfix_t *output);
+static int run_precedence_parser(stack_t *stack, token_t *next_token,
+                                 token_t **lookahead_token, postfix_t *output);
 #endif // EXPRESSION_C
 
 #endif

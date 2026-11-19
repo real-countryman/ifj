@@ -6,7 +6,7 @@
 #include <stdbool.h> // bool
 #include <string.h>  // size_t
 
-#include "expression_p.h" 
+#include "expression_p.h"
 
 typedef struct stack stack_t; // stack_t type
 

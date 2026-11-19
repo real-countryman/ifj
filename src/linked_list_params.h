@@ -4,9 +4,9 @@
 #ifndef LINKED_LIST_PARAMS_H__
 #define LINKED_LIST_PARAMS_H__
 
+#include "symtable.h" // val_type_t
 #include <stdbool.h>
 #include <stddef.h>
-#include "symtable.h" // val_type_t
 
 /**
  * Argument lists of one call, e.g. for 'f(a, b)()(c)':
@@ -85,7 +85,8 @@ void insert_braces_last(parameters_head_t *param_list);
  * @param param_list List to append to.
  * @param ptype      Type of the argument.
  */
-void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptype);
+void insert_parameter_last_braces(parameters_head_t *param_list,
+                                  val_type_t ptype);
 
 /**
  * @brief Appends an argument to the last pair of braces and remembers where
@@ -99,7 +100,8 @@ void insert_parameter_last_braces(parameters_head_t *param_list, val_type_t ptyp
  *                      (the item that gets impl_int_conversion when the
  *                      parameter is Double).
  */
-void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t ptype, size_t last_item_idx);
+void insert_parameter_last_braces_idx(parameters_head_t *param_list,
+                                      val_type_t ptype, size_t last_item_idx);
 
 /**
  * @brief Returns the type of one argument.
@@ -111,7 +113,8 @@ void insert_parameter_last_braces_idx(parameters_head_t *param_list, val_type_t 
  *                    is NULL or an index is out of bounds. Cannot be NULL.
  * @return Type of the argument, UNKNOWN when it does not exist.
  */
-val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx, size_t pidx, bool *exists);
+val_type_t get_param_at_idxs(parameters_head_t *param_list, size_t pbraces_idx,
+                             size_t pidx, bool *exists);
 
 /**
  * @brief Counts the arguments in all braces together.

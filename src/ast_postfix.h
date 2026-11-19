@@ -17,23 +17,24 @@
  *
  * Node fields for codegen:
  *   type        result type from the postfix item
- *               UNKNOWN for a call of a function / extension method that was not defined yet
- *   int2float   impl_int_conversion of the item
+ *               UNKNOWN for a call of a function / extension method that was
+ * not defined yet int2float   impl_int_conversion of the item
  */
 
 #ifndef _AST_POSTFIX_H
 #define _AST_POSTFIX_H
 
+#include "ast.h"
 #include "expression.h"
 #include "symtable.h"
-#include "ast.h"
 
 /**
  * @brief Builds an expression tree from a postfix
  * @param ast [IN/OUT] tree that owns the new nodes
  * @param pf [IN] postfix from parse_expression()
  * @param st [IN] symtable with the current scopes
- * @return ast_expr_t* root of the expression, NULL if the postfix is empty or error
+ * @return ast_expr_t* root of the expression, NULL if the postfix is empty or
+ * error
  */
 ast_expr_t *ast_from_postfix(ast_t *ast, const postfix_t *pf, symtable_t *st);
 
