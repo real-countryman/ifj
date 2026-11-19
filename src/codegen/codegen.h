@@ -1,4 +1,4 @@
-
+//Author: Marek Ivan
 
 #ifndef CODEGEN_H__
 #define CODEGEN_H__
@@ -13,6 +13,6 @@
  * @param output 
  * @return 
  */
-int codegen(ast_t *ast, FILE *output);
+int codegen_generate(ast_t *ast, FILE *output);
 
 #endif
