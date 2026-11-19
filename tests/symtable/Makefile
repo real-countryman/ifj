@@ -34,7 +34,7 @@ export ASAN_OPTIONS := detect_leaks=0:abort_on_error=0
 endif
 
 UUT   := $(SRC)/symtable.c $(SRC)/stack.c \
-        $(HT)/htab.c $(HT)/htab_utils.c
+        $(HT)/hashtable.c $(HT)/hashtable_utils.c
 TESTS := test_symtable.c
 HDRS  := $(wildcard $(SRC)/*.h)
 

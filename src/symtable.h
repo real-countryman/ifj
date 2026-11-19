@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "htab_p.h"
+#include "hashtable_p.h"
 #include "stack_p.h"
 #include "scanner.h"
 #include "error.h"

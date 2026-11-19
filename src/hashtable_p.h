@@ -1,9 +1,9 @@
 // Author: Dávid Novák
 
-#ifndef HTAB_P__
-#define HTAB_P__
+#ifndef HASHTABLE_P_H__
+#define HASHTABLE_P_H__
 
-#include "htab.h"
+#include "hashtable.h"
 
 typedef enum state_flag { EMPTY, OCCUPIED } H_ITEM_STATE;
 

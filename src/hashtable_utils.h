@@ -1,8 +1,8 @@
-#ifndef HTAB_UTILS_H__
-#define HTAB_UTILS_H__
+#ifndef HASHTABLE_UTILS_H__
+#define HASHTABLE_UTILS_H__
 
 #include "error.h"
-#include "htab_p.h"
+#include "hashtable_p.h"
 #include <stdbool.h> // bool
 #include <string.h>  // size_t
 

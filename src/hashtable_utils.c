@@ -1,4 +1,4 @@
-#include "htab_utils.h"
+#include "hashtable_utils.h"
 
 bool is_prime(size_t n) {
   if (n <= 1)

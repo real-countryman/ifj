@@ -39,8 +39,8 @@ endif
 SUPPORT_SRCS ?= $(SRC_DIR)/stack.c \
                 $(SRC_DIR)/stack_gs.c \
                 $(SRC_DIR)/linked_list_params.c \
-                $(SRC_DIR)/htab.c \
-                $(SRC_DIR)/htab_utils.c \
+                $(SRC_DIR)/hashtable.c \
+                $(SRC_DIR)/hashtable_utils.c \
                 $(SRC_DIR)/ast.c \
                 $(SRC_DIR)/ast_postfix.c \
                 $(SRC_DIR)/ast_resolve.c

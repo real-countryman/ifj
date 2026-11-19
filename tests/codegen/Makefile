@@ -54,8 +54,8 @@ UUT_SRCS := $(SRC_DIR)/parser.c \
             $(SRC_DIR)/expression.c \
             $(SRC_DIR)/scanner.c \
             $(SRC_DIR)/dstring.c \
-            $(SRC_DIR)/htab.c \
-            $(SRC_DIR)/htab_utils.c \
+            $(SRC_DIR)/hashtable.c \
+            $(SRC_DIR)/hashtable_utils.c \
             $(SRC_DIR)/stack.c \
             $(SRC_DIR)/stack_gs.c \
             $(SRC_DIR)/linked_list_params.c \

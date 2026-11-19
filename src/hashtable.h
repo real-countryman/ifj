@@ -1,8 +1,8 @@
 // Author: Dávid Novák
 // Some parts of the documentation written by Claude AI
 
-#ifndef HTAB_H__
-#define HTAB_H__
+#ifndef HASHTABLE_H__
+#define HASHTABLE_H__
 
 #include <stdbool.h> // bool
 #include <string.h>  // size_t

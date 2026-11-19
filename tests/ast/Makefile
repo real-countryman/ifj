@@ -118,8 +118,8 @@ tdd:
 # symtable.c needs gnu11 (see tests/symtable)
 POSTFIX_CFLAGS = -std=gnu11 -Wall -Wextra -g -O0 -I$(SRC) $(SAN_FLAGS)
 POSTFIX_SRCS = $(SRC)/ast_postfix.c $(SRC)/ast.c \
-               $(SRC)/symtable.c $(SRC)/htab.c \
-               $(SRC)/htab_utils.c $(SRC)/stack.c
+               $(SRC)/symtable.c $(SRC)/hashtable.c \
+               $(SRC)/hashtable_utils.c $(SRC)/stack.c
 POSTFIX_HDRS = $(wildcard $(SRC)/*.h)
 POSTFIX_BIN  = $(BUILD)/test_ast_postfix
 
@@ -142,8 +142,8 @@ PARSER_SRCS = $(SRC)/parser.c \
               $(SRC)/expression.c \
               $(SRC)/scanner.c \
               $(SRC)/dstring.c \
-              $(SRC)/htab.c \
-              $(SRC)/htab_utils.c \
+              $(SRC)/hashtable.c \
+              $(SRC)/hashtable_utils.c \
               $(SRC)/stack.c \
               $(SRC)/stack_gs.c \
               $(SRC)/linked_list_params.c \

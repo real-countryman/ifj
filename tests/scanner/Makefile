@@ -28,7 +28,7 @@ HT = ../../src
 SUITES = scanner dstring
 
 SCANNER_SRCS = $(SRC)/scanner.c $(SRC)/dstring.c \
-	           $(HT)/htab.c $(HT)/htab_utils.c
+	           $(HT)/hashtable.c $(HT)/hashtable_utils.c
 DSTRING_SRCS = $(SRC)/dstring.c
 
 TEST_HDRS = testlib.h lextest.h token_names.h
