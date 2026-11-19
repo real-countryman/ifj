@@ -1,12 +1,12 @@
 // Authors: Dávid Novák, Marek Ivan
 
-#ifndef STACK_P_H__
-#define STACK_P_H__
+#ifndef STACK_GS_P_H__
+#define STACK_GS_P_H__
 
 #include "expression_p.h"
 #include "stack_gs.h"
 
-struct stack {
+struct gs_stack {
   size_t max_capacity;
   size_t top;
   grammar_symbol_t *val; // pole hodnôt
@@ -17,6 +17,6 @@ struct stack {
  *
  * @param stack Pointer to stack
  */
-void gs_stack_double_capacity(stack_t *stack);
+void gs_stack_double_capacity(gs_stack_t *stack);
 
 #endif

@@ -8,8 +8,10 @@
 #include "linked_list_params.h" // parameters_head_t
 #include "parser_expr_shared.h"
 #include "scanner.h"
-#include "stack.h"
 #include <stdbool.h>
+
+// grammar symbol stack (stack_gs.h includes this file, so only forward-declared)
+typedef struct gs_stack gs_stack_t;
 
 #define STACK_INIT_CAPACITY 100 // initial capacity of the parser stacks
 #define NON_TERMINAL_CNT 8      // rows of parse_table (NON_TERMINAL_T values)
@@ -109,16 +111,16 @@ static val_type_t token_to_val_type_remap(TokenTypeKeyword token_type);
 
 // ---- grammar symbols / stack ----
 // static grammar_symbol_t *allocate_grammar_symbol(grammar_symbol_t gs);
-static void push_symbol_stack_and_token(stack_t *stack, int symbol,
+static void push_symbol_stack_and_token(gs_stack_t *stack, int symbol,
                                         bool is_terminal, token_t *token);
-static void push_symbol(stack_t *stack, int symbol, bool is_terminal);
-static void push_e(stack_t *stack, val_type_t subexpr_type,
+static void push_symbol(gs_stack_t *stack, int symbol, bool is_terminal);
+static void push_e(gs_stack_t *stack, val_type_t subexpr_type,
                    size_t subexpr_size);
 static bool symbol_eq(grammar_symbol_t *symbol, token_t *token);
 
 // ---- LL parser for 'i' (identifiers, calls) ----
 static void init_parse_table(void);
-static void apply_production(stack_t *stack, int production,
+static void apply_production(gs_stack_t *stack, int production,
                              parameters_head_t *param_list);
 static int get_next_token_lookahead(token_t *next_token,
                                     token_t **lookahead_token);
@@ -128,32 +130,32 @@ run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
 
 // ---- reductions (semantic checks + postfix output + new E) ----
 static void reduction_push_new_e_increment_token_cnt_helper(
-    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    postfix_t *output, gs_stack_t *stack, grammar_symbol_t *left_e,
     grammar_symbol_t *right_e);
-static void binary_reduction_to_output(postfix_t *output, stack_t *stack,
+static void binary_reduction_to_output(postfix_t *output, gs_stack_t *stack,
                                        grammar_symbol_t *left_e,
                                        grammar_symbol_t *op,
                                        grammar_symbol_t *right_e);
-static void uminus_reduction_to_output(postfix_t *output, stack_t *stack,
+static void uminus_reduction_to_output(postfix_t *output, gs_stack_t *stack,
                                        grammar_symbol_t *left_uminus,
                                        grammar_symbol_t *right_e);
 static void arith_logical_binary_reduction_to_output(postfix_t *output,
-                                                     stack_t *stack,
+                                                     gs_stack_t *stack,
                                                      grammar_symbol_t *left_e,
                                                      grammar_symbol_t *op,
                                                      grammar_symbol_t *right_e);
-static void parens_pop_and_push_helper(stack_t *stack);
+static void parens_pop_and_push_helper(gs_stack_t *stack);
 
 // ---- precedence parser ----
 static void init_precedence_table(void);
 static int remap_next_token(grammar_symbol_t *prev_symbol, token_t *next_token);
-static void apply_parsing_rule(stack_t *stack, postfix_t *output,
+static void apply_parsing_rule(gs_stack_t *stack, postfix_t *output,
                                val_type_t subexpr_type, size_t subexpr_size_add,
                                parameters_head_t *param_list);
-static void push_precedence_symbol(stack_t *stack, int prec_symbol);
-static int get_top_terminal_token(stack_t *stack);
-static int parse_check(stack_t *stack);
-static int run_precedence_parser(stack_t *stack, token_t *next_token,
+static void push_precedence_symbol(gs_stack_t *stack, int prec_symbol);
+static int get_top_terminal_token(gs_stack_t *stack);
+static int parse_check(gs_stack_t *stack);
+static int run_precedence_parser(gs_stack_t *stack, token_t *next_token,
                                  token_t **lookahead_token, postfix_t *output);
 #endif // EXPRESSION_C
 

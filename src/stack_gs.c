@@ -3,13 +3,13 @@
 #include "safe_alloc_utils.h"
 #include "stack_gs_p.h"
 
-stack_t *gs_stack_init(size_t max_capacity) {
+gs_stack_t *gs_stack_init(size_t max_capacity) {
   if (max_capacity == 0) {
     return NULL;
   }
 
-  stack_t *s;
-  SAFE_CALLOC(s, 1, sizeof(stack_t));
+  gs_stack_t *s;
+  SAFE_CALLOC(s, 1, sizeof(gs_stack_t));
   SAFE_CALLOC(s->val, max_capacity, sizeof(grammar_symbol_t));
 
   s->max_capacity = max_capacity;
@@ -17,7 +17,7 @@ stack_t *gs_stack_init(size_t max_capacity) {
   return s;
 }
 
-void gs_stack_push(stack_t *stack, grammar_symbol_t symbol) {
+void gs_stack_push(gs_stack_t *stack, grammar_symbol_t symbol) {
   if (stack == NULL) {
     return;
   }
@@ -30,7 +30,7 @@ void gs_stack_push(stack_t *stack, grammar_symbol_t symbol) {
   stack->top++;
 }
 
-bool gs_stack_get_top(stack_t *stack, grammar_symbol_t *out) {
+bool gs_stack_get_top(gs_stack_t *stack, grammar_symbol_t *out) {
   if (stack == NULL || out == NULL || stack->top == 0) {
     return false;
   }
@@ -39,7 +39,7 @@ bool gs_stack_get_top(stack_t *stack, grammar_symbol_t *out) {
   return true;
 }
 
-bool gs_stack_pop(stack_t *stack, grammar_symbol_t *out) {
+bool gs_stack_pop(gs_stack_t *stack, grammar_symbol_t *out) {
   if (stack == NULL || stack->top == 0) {
     return false;
   }
@@ -51,7 +51,7 @@ bool gs_stack_pop(stack_t *stack, grammar_symbol_t *out) {
   return true;
 }
 
-void gs_stack_double_capacity(stack_t *stack) {
+void gs_stack_double_capacity(gs_stack_t *stack) {
   grammar_symbol_t *new_val;
   SAFE_REALLOC(new_val, stack->val,
                stack->max_capacity * 2 * sizeof(grammar_symbol_t));
@@ -60,7 +60,7 @@ void gs_stack_double_capacity(stack_t *stack) {
   stack->max_capacity = stack->max_capacity * 2;
 }
 
-size_t gs_stack_stored_cnt(stack_t *stack) {
+size_t gs_stack_stored_cnt(gs_stack_t *stack) {
   if (stack == NULL) {
     return 0;
   }
@@ -68,7 +68,7 @@ size_t gs_stack_stored_cnt(stack_t *stack) {
   return stack->top;
 }
 
-void gs_stack_destroy(stack_t *stack) {
+void gs_stack_destroy(gs_stack_t *stack) {
   if (stack == NULL) {
     return;
   }

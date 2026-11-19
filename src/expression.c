@@ -541,7 +541,7 @@ bool is_terminal(grammar_symbol_t grammar_symbol) {
  * @param is_terminal Whether symbol is a terminal.
  * @param token       Token to keep in the symbol (copied), or NULL.
  */
-static void push_symbol_stack_and_token(stack_t *stack, int symbol,
+static void push_symbol_stack_and_token(gs_stack_t *stack, int symbol,
                                         bool is_terminal, token_t *token) {
   grammar_symbol_t gs = {0};
   if ((is_terminal)) {
@@ -569,7 +569,7 @@ static void push_symbol_stack_and_token(stack_t *stack, int symbol,
  * @brief Pushes a grammar symbol without a token
  *        (push_symbol_stack_and_token() with token NULL).
  */
-static void push_symbol(stack_t *stack, int symbol, bool is_terminal) {
+static void push_symbol(gs_stack_t *stack, int symbol, bool is_terminal) {
   push_symbol_stack_and_token(stack, symbol, is_terminal, NULL);
 }
 
@@ -582,7 +582,7 @@ static void push_symbol(stack_t *stack, int symbol, bool is_terminal) {
  *                     consists of (used to find the last item of a left
  *                     operand for implicit conversion).
  */
-static void push_e(stack_t *stack, val_type_t subexpr_type,
+static void push_e(gs_stack_t *stack, val_type_t subexpr_type,
                    size_t subexpr_size) {
   grammar_symbol_t gs = {0};
   gs.grammar_symbol.extra_token = EXTRA_E;
@@ -753,7 +753,7 @@ static void init_parse_table() {
  * @param param_list Argument lists of the parsed call.
  * @note Calls syntax_error() for an unknown production number.
  */
-static void apply_production(stack_t *stack, int production,
+static void apply_production(gs_stack_t *stack, int production,
                              parameters_head_t *param_list) {
   switch (production) {
   case 1: // i -> ID func_call_or_id
@@ -877,7 +877,7 @@ static parameters_head_t *
 run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
              val_type_t *subexpr_type, size_t *subexpr_size) {
   size_t start_cnt = output->token_cnt; // output items before this i
-  stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
+  gs_stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
   parameters_head_t *param_list =
       init_parameters_list(); // create list of params in foo(...)...
 
@@ -954,7 +954,7 @@ run_i_parser(token_t *next_token, token_t **lookahead_token, postfix_t *output,
  * @note Calls syntax_error() if '<' is missing.
  */
 static void reduction_push_new_e_increment_token_cnt_helper(
-    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    postfix_t *output, gs_stack_t *stack, grammar_symbol_t *left_e,
     grammar_symbol_t *right_e) {
   val_type_t res_type = output->tokens[output->token_cnt].type;
   output->expr_type = res_type;
@@ -985,7 +985,7 @@ static void reduction_push_new_e_increment_token_cnt_helper(
  * @note Exits with SEM_ERR_COMP (6) for String - * /, a Boolean or Unit
  *       operand, or otherwise incompatible types.
  */
-static void binary_reduction_to_output(postfix_t *output, stack_t *stack,
+static void binary_reduction_to_output(postfix_t *output, gs_stack_t *stack,
                                        grammar_symbol_t *left_e,
                                        grammar_symbol_t *op,
                                        grammar_symbol_t *right_e) {
@@ -1073,7 +1073,7 @@ static void binary_reduction_to_output(postfix_t *output, stack_t *stack,
  * @param right_e     Operand E.
  * @note Exits with SEM_ERR_COMP (6) for a String, Unit or Boolean operand.
  */
-static void uminus_reduction_to_output(postfix_t *output, stack_t *stack,
+static void uminus_reduction_to_output(postfix_t *output, gs_stack_t *stack,
                                        grammar_symbol_t *left_uminus,
                                        grammar_symbol_t *right_e) {
   if (right_e->subexpr_type == VAL_STRING ||
@@ -1108,7 +1108,7 @@ static void uminus_reduction_to_output(postfix_t *output, stack_t *stack,
  * @note Exits with SEM_ERR_COMP (6) when the operands are not comparable.
  */
 static void arith_logical_binary_reduction_to_output(
-    postfix_t *output, stack_t *stack, grammar_symbol_t *left_e,
+    postfix_t *output, gs_stack_t *stack, grammar_symbol_t *left_e,
     grammar_symbol_t *op, grammar_symbol_t *right_e) {
   symtable_token_t *output_token = &output->tokens[output->token_cnt];
 
@@ -1393,7 +1393,7 @@ static val_type_t dot_id_reduction_to_output(postfix_t *output,
  * @param stack Precedence stack.
  * @note Calls syntax_error() when the stack does not match.
  */
-static void parens_pop_and_push_helper(stack_t *stack) {
+static void parens_pop_and_push_helper(gs_stack_t *stack) {
   grammar_symbol_t tmp_val;
   grammar_symbol_t *tmp = &tmp_val; // every pop overwrites tmp_val
   gs_stack_pop(stack, tmp);         // pop
@@ -1901,7 +1901,7 @@ static int remap_next_token(grammar_symbol_t *prev_symbol,
  * @note Calls syntax_error() when no rule matches; semantic errors exit with
  *       their code (see the *_reduction_to_output() functions).
  */
-static void apply_parsing_rule(stack_t *stack, postfix_t *output,
+static void apply_parsing_rule(gs_stack_t *stack, postfix_t *output,
                                val_type_t subexpr_type, size_t subexpr_size_add,
                                parameters_head_t *param_list) {
   // each popped symbol gets its own local, the pointers below point to them
@@ -2084,11 +2084,11 @@ static void apply_parsing_rule(stack_t *stack, postfix_t *output,
  * @param stack       Precedence stack.
  * @param prec_symbol '<' or '=' from the precedence table.
  */
-static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
+static void push_precedence_symbol(gs_stack_t *stack, int prec_symbol) {
   if (prec_symbol == '=') { // we don't push '<' on stack
     return;
   } else if (prec_symbol == '<') { // push '<' after last terminal
-    stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
+    gs_stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
     grammar_symbol_t cur_symbol = {0};
     gs_stack_get_top(stack, &cur_symbol);
     // push until terminal or $ on top
@@ -2114,8 +2114,8 @@ static void push_precedence_symbol(stack_t *stack, int prec_symbol) {
  * @param stack Precedence stack (left unchanged).
  * @return Its precedence-table index, EXTRA_DOLLAR when there is none.
  */
-static int get_top_terminal_token(stack_t *stack) {
-  stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
+static int get_top_terminal_token(gs_stack_t *stack) {
+  gs_stack_t *tmp_stack = gs_stack_init(STACK_INIT_CAPACITY);
   int to_return = EXTRA_DOLLAR;
 
   while (gs_stack_stored_cnt(stack) != 0) {
@@ -2145,7 +2145,7 @@ static int get_top_terminal_token(stack_t *stack) {
  * @param stack Precedence stack.
  * @return EXIT_SUCCESS, or EXIT_FAILURE for an incomplete expression.
  */
-static int parse_check(stack_t *stack) {
+static int parse_check(gs_stack_t *stack) {
   if (gs_stack_stored_cnt(stack) != 1) {
     return EXIT_FAILURE;
   }
@@ -2175,7 +2175,7 @@ static int parse_check(stack_t *stack) {
  * @return EXIT_SUCCESS.
  * @note Calls syntax_error() for an incomplete expression.
  */
-static int run_precedence_parser(stack_t *stack, token_t *next_token,
+static int run_precedence_parser(gs_stack_t *stack, token_t *next_token,
                                  token_t **lookahead_token, postfix_t *output) {
   grammar_symbol_t prev_symbol = {
       // used for determining UMINUS / MINUS
@@ -2276,7 +2276,7 @@ int parse_expression(token_t *next_token, token_t *lookahead_token,
                      postfix_t *output) {
   init_parse_table();
   init_precedence_table();
-  stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
+  gs_stack_t *stack = gs_stack_init(STACK_INIT_CAPACITY);
 
   postfix_t *tokens_postfix = init_postfix_tokens(INIT_POSTFIX_TOKEN_COUNT);
 

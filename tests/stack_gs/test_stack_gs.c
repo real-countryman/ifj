@@ -30,14 +30,14 @@ static bool sym_eq(grammar_symbol_t a, grammar_symbol_t b) {
 }
 
 /* pop must succeed and return sym(i) */
-static void assert_pop_eq(stack_t *st, size_t i) {
+static void assert_pop_eq(gs_stack_t *st, size_t i) {
   grammar_symbol_t out = sym(0);
   ck_assert(gs_stack_pop(st, &out));
   ck_assert(sym_eq(out, sym(i)));
 }
 
 /* get_top must succeed and return sym(i) */
-static void assert_top_eq(stack_t *st, size_t i) {
+static void assert_top_eq(gs_stack_t *st, size_t i) {
   grammar_symbol_t out = sym(0);
   ck_assert(gs_stack_get_top(st, &out));
   ck_assert(sym_eq(out, sym(i)));
@@ -49,7 +49,7 @@ static void assert_top_eq(stack_t *st, size_t i) {
 
 #define INIT_CAP 4
 
-static stack_t *s;
+static gs_stack_t *s;
 
 static void setup(void) {
   s = gs_stack_init(INIT_CAP);
@@ -66,7 +66,7 @@ static void teardown(void) {
 /* ================================================================== */
 
 START_TEST(test_init_returns_non_null) {
-  stack_t *tmp = gs_stack_init(8);
+  gs_stack_t *tmp = gs_stack_init(8);
   ck_assert_ptr_nonnull(tmp);
   gs_stack_destroy(tmp);
 }
@@ -86,7 +86,7 @@ START_TEST(test_init_is_empty) {
 END_TEST
 
 START_TEST(test_init_capacity_one) {
-  stack_t *tmp = gs_stack_init(1);
+  gs_stack_t *tmp = gs_stack_init(1);
   ck_assert_ptr_nonnull(tmp);
   ck_assert_uint_eq(gs_stack_stored_cnt(tmp), 0);
   gs_stack_destroy(tmp);
@@ -94,7 +94,7 @@ START_TEST(test_init_capacity_one) {
 END_TEST
 
 START_TEST(test_two_stacks_are_independent) {
-  stack_t *other = gs_stack_init(INIT_CAP);
+  gs_stack_t *other = gs_stack_init(INIT_CAP);
   ck_assert_ptr_nonnull(other);
 
   gs_stack_push(s, sym(1));
@@ -318,7 +318,7 @@ START_TEST(test_growth_preserves_all_elements_in_order) {
 END_TEST
 
 START_TEST(test_growth_from_capacity_one) {
-  stack_t *tmp = gs_stack_init(1);
+  gs_stack_t *tmp = gs_stack_init(1);
   ck_assert_ptr_nonnull(tmp);
   for (size_t i = 0; i < 50; i++) {
     gs_stack_push(tmp, sym(i));
