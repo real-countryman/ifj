@@ -252,25 +252,75 @@ void codegen_expr(ast_expr_t *expr) {
         }
 
         case AST_EXPR_CALL: {
-            // 1. Postupne vyhodnotíme a nahádžeme argumenty funkcie na zásobník
+            // --- 1. HANDLE BUILT-IN FUNCTION: print ---
+            if (strcmp(expr->as.call.name, "print") == 0) {
+                ast_arglist_t *al = expr->as.call.arglists;
+                while (al != NULL) {
+                    ast_expr_t *arg = al->args.first;
+                    while (arg != NULL) {
+                        // Evaluate expression and push value to stack, then write it
+                        codegen_expr(arg);
+                        printf("WRITES\n"); 
+                        arg = arg->next;
+                    }
+                    al = al->next;
+                }
+                // Print returns nil/unit by default
+                printf("PUSHS nil@nil\n");
+                break;
+            }
+
+            // --- 2. HANDLE BUILT-IN FUNCTION: readInt ---
+            if (strcmp(expr->as.call.name, "readInt") == 0) {
+                int id = label_counter++;
+                // Create temp variable, read integer from input, and push to stack
+                printf("DEFVAR LF@_read_tmp_%d\n", id);
+                printf("READ LF@_read_tmp_%d int\n", id);
+                printf("PUSHS LF@_read_tmp_%d\n", id);
+                break;
+            }
+
+            // --- 3. HANDLE BUILT-IN FUNCTION: readDouble / readFloat ---
+            if (strcmp(expr->as.call.name, "readDouble") == 0 || strcmp(expr->as.call.name, "readFloat") == 0) {
+                int id = label_counter++;
+                // Create temp variable, read float from input, and push to stack
+                printf("DEFVAR LF@_read_tmp_%d\n", id);
+                printf("READ LF@_read_tmp_%d float\n", id);
+                printf("PUSHS LF@_read_tmp_%d\n", id);
+                break;
+            }
+
+            // --- 4. HANDLE BUILT-IN FUNCTION: readString ---
+            if (strcmp(expr->as.call.name, "readString") == 0) {
+                int id = label_counter++;
+                // Create temp variable, read string from input, and push to stack
+                printf("DEFVAR LF@_read_tmp_%d\n", id);
+                printf("READ LF@_read_tmp_%d string\n", id);
+                printf("PUSHS LF@_read_tmp_%d\n", id);
+                break;
+            }
+
+            // --- 5. HANDLE USER-DEFINED FUNCTIONS (Arguments) ---
             ast_arglist_t *al = expr->as.call.arglists;
             while (al != NULL) {
                 ast_expr_t *arg = al->args.first;
                 while (arg != NULL) {
+                    // Evaluate and push all arguments onto the data stack
                     codegen_expr(arg);
                     arg = arg->next;
                 }
                 al = al->next;
             }
 
-            // 2. Pripravíme nový rámec pre volanú funkciu
+            // --- 6. FRAME CREATION & FUNCTION CALL ---
+            // Create and push a new local frame for the function
             printf("CREATEFRAME\n");
             printf("PUSHFRAME\n");
 
-            // 3. Zavoláme funkciu pomocou CALL
+            // Jump to the user-defined function label
             printf("CALL $%s\n", expr->as.call.name);
 
-            // 4. Vyzdvihneme návratovú hodnotu (%retval) z lokálneho rámca na zásobník
+            // Retrieve the return value from %retval and push it to the stack
             printf("PUSHS LF@%%retval\n");
             break;
         }
