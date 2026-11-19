@@ -22,5 +22,6 @@ build/
 /tests/parser/expression/build
 /tests/integration/build
 /tests/symtable/build
+/tests/codegen/build
 tests/ast/build
 /.vscode
