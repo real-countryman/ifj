@@ -727,19 +727,19 @@ static void init_parse_table() {
   // call parse_expression(), no NT to push
 
   // literal -> INT
-  parse_table[NT_LITERAL][TYPE_INT] = 13;
+  parse_table[NT_LITERAL][TYPE_INT] = 10;
 
   // literal -> DOUBLE
-  parse_table[NT_LITERAL][TYPE_DOUBLE] = 14;
+  parse_table[NT_LITERAL][TYPE_DOUBLE] = 11;
 
   // literal -> STRING
-  parse_table[NT_LITERAL][TYPE_STRING] = 15;
+  parse_table[NT_LITERAL][TYPE_STRING] = 12;
 
   // literal -> TRUE
-  parse_table[NT_LITERAL][KEYWORD_TRUE] = 16;
+  parse_table[NT_LITERAL][KEYWORD_TRUE] = 13;
 
   // literal -> FALSE
-  parse_table[NT_LITERAL][KEYWORD_FALSE] = 17;
+  parse_table[NT_LITERAL][KEYWORD_FALSE] = 14;
 }
 
 /**
@@ -788,29 +788,20 @@ static void apply_production(gs_stack_t *stack, int production,
     break;
   case 9: // args_tail -> eps
     break;
-  case 10: // arg -> ID
-    push_symbol(stack, TYPE_IDENTIFIER, true);
-    break;
-  case 11: // arg -> literal
-    push_symbol(stack, NT_LITERAL, false);
-    break;
-  case 12: // arg -> ( ) // Unit
-    push_symbol(stack, TYPE_RPAREN, true);
-    push_symbol(stack, TYPE_LPAREN, true);
-    break;
-  case 13: // literal -> INT
+  // arg calls parse_expression()
+  case 10: // literal -> INT
     push_symbol(stack, TYPE_INT, true);
     break;
-  case 14: // literal -> DOUBLE
+  case 11: // literal -> DOUBLE
     push_symbol(stack, TYPE_DOUBLE, true);
     break;
-  case 15: // literal -> STRING
+  case 12: // literal -> STRING
     push_symbol(stack, TYPE_STRING, true);
     break;
-  case 16: // literal -> TRUE
+  case 13: // literal -> TRUE
     push_symbol(stack, KEYWORD_TRUE, true);
     break;
-  case 17: // literal -> FALSE
+  case 14: // literal -> FALSE
     push_symbol(stack, KEYWORD_FALSE, true);
     break;
   default:
