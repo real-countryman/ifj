@@ -7,8 +7,8 @@
 #ifndef _SCANNER_H
 #define _SCANNER_H
 #include "dstring.h"
+#include "hashtable.h"
 #include <stdbool.h>
-#include "hashtable/include/htab.h"
 
 #define MAX_INDENTS 100
 

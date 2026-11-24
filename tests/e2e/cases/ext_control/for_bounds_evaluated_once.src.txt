@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  var n = 3
+  for i <- 1 to n do
+    n = n + 1
+    print(i)
+  print("|")
+  print(n)

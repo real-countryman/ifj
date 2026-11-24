@@ -1,0 +1,17 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val f = 7 / 2
+  val g = -7 / 2
+  val h = 7 / -2
+  val i = 7.0 / 2
+  val j = 1 / 2 * 2.0
+  print(f)
+  print(" ")
+  print(g)
+  print(" ")
+  print(h)
+  print(" ")
+  print(i)
+  print(" ")
+  print(j)

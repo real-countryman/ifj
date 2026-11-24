@@ -1,0 +1,25 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print("abc".length)
+  print(" ")
+  print((3.7).floor)
+  print(" ")
+  print((3.7).floor.toInt)
+  print(" ")
+  print((-2.5).floor)
+  print(" ")
+  val d = 2.5
+  print(d.toInt)
+  print(" ")
+  print(d.toString)
+  print(" ")
+  val n = 42
+  print(n.toString + "!")
+  print(" ")
+  print((1.2345).toString)
+  print(" ")
+  val b = true
+  print(b.toString)
+  print(" ")
+  print("hello".length.toString)

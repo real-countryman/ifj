@@ -1,0 +1,17 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val a = 2 + 3 * 4
+  val b = (2 + 3) * 4
+  val c = 10 - 4 - 3
+  val d = 100 / 10 / 5
+  val e = -2 * -3
+  print(a)
+  print(" ")
+  print(b)
+  print(" ")
+  print(c)
+  print(" ")
+  print(d)
+  print(" ")
+  print(e)

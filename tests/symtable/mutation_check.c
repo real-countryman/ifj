@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
              "gcc -std=gnu11 -g -O0 -w -I%s/tests/symtable -I%s/src "
              "-I%s/src/hashtable/include -I%s/src/symtable "
              "%s/tests/symtable/test_symtable.c %s "
-             "%s/src/hashtable/src/htab.c %s/src/hashtable/src/htab_utils.c "
+             "%s/src/hashtable/src/hashtable.c %s/src/hashtable/src/hashtable_utils.c "
              "%s/src/stack/src/stack.c "
              "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,"
              "--wrap=strdup 2>&1",

@@ -1,0 +1,12 @@
+import ifj26.*
+
+def bump(x: Int): Int =
+  var y = x
+  y = y + 1
+  y
+
+@main def main(): Unit =
+  val a = 5
+  val b = bump(a)
+  print(a)
+  print(b)

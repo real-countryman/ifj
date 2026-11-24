@@ -28,7 +28,7 @@ SRC_DIR := ../../../src
 BUILD   := build
 
 CFLAGS  := -std=c11 -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -38,8 +38,8 @@ CHECK_LIBS := -lcheck -lm -lpthread -lrt -lsubunit
 endif
 
 # unit under test + the project code it needs
-UUT_SRCS := $(SRC_DIR)/parser/expression.c $(SRC_DIR)/stack_gs/stack_gs.c \
-            $(SRC_DIR)/linked_list/linked_list_params.c
+UUT_SRCS := $(SRC_DIR)/expression.c $(SRC_DIR)/stack_gs.c \
+            $(SRC_DIR)/linked_list_params.c
 vpath %.c $(sort $(dir $(UUT_SRCS)))
 
 PF_BIN  := $(BUILD)/test_postfix

@@ -25,7 +25,7 @@ SRC_DIR := ../../src
 BUILD   := build
 
 CFLAGS  := -std=c11 -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) -I$(SRC_DIR)/parser -I$(SRC_DIR)/hashtable/include $(EXTRA_CFLAGS)
+           -I$(SRC_DIR) $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
 CHECK_CFLAGS := $(shell pkg-config --cflags check 2>/dev/null)
@@ -36,18 +36,18 @@ endif
 
 # modules under test and the project code they depend on
 # (can be overridden, e.g. to run the tests against another implementation)
-SUPPORT_SRCS ?= $(SRC_DIR)/stack/src/stack.c \
-                $(SRC_DIR)/stack_gs/stack_gs.c \
-                $(SRC_DIR)/linked_list/linked_list_params.c \
-                $(SRC_DIR)/hashtable/src/htab.c \
-                $(SRC_DIR)/hashtable/src/htab_utils.c \
-                $(SRC_DIR)/ast/ast.c \
-                $(SRC_DIR)/ast/ast_postfix.c \
-                $(SRC_DIR)/ast/ast_resolve.c
-EXPR_SRCS    ?= $(SRC_DIR)/parser/expression.c $(SUPPORT_SRCS)
-PARSER_SRCS  ?= $(SRC_DIR)/parser/parser.c $(EXPR_SRCS)
+SUPPORT_SRCS ?= $(SRC_DIR)/stack.c \
+                $(SRC_DIR)/stack_gs.c \
+                $(SRC_DIR)/linked_list_params.c \
+                $(SRC_DIR)/hashtable.c \
+                $(SRC_DIR)/hashtable_utils.c \
+                $(SRC_DIR)/ast.c \
+                $(SRC_DIR)/ast_postfix.c \
+                $(SRC_DIR)/ast_resolve.c
+EXPR_SRCS    ?= $(SRC_DIR)/expression.c $(SUPPORT_SRCS)
+PARSER_SRCS  ?= $(SRC_DIR)/parser.c $(EXPR_SRCS)
 # the real symtable (the parser registers functions, parameters and built-ins)
-SYMTAB_STUB  := $(SRC_DIR)/symtable/symtable.c
+SYMTAB_STUB  := $(SRC_DIR)/symtable.c
 
 obj = $(addprefix $(BUILD)/,$(notdir $(1:.c=.o)))
 vpath %.c $(sort $(dir $(PARSER_SRCS) $(EXPR_SRCS) $(SYMTAB_STUB)))

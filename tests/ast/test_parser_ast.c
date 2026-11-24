@@ -12,7 +12,7 @@
  * Fork mode is required (the scanner keeps static state).
  */
 
-#include "ast/ast.h"
+#include "ast.h"
 #include "error.h"
 #include "parser.h"
 

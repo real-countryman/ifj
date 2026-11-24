@@ -1,0 +1,20 @@
+import ifj26.*
+
+@main def main(): Unit =
+  for i <- 1 to 5 do
+    print(i)
+  print("|")
+  for i <- 0 until 3 do
+    print(i)
+  print("|")
+  for i <- 1 to 10 by 2 do
+    print(i)
+  print("|")
+  for i <- 10 to 1 by -3 do
+    print(i)
+  print("|")
+  for i <- 5 to 1 do
+    print(i)
+  print("|")
+  for i <- 3 until 3 do
+    print(i)

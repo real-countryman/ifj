@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def main(): Unit =
+  greet("IFJ")
+
+def greet(name: String): Unit =
+  print("Hello " + name)

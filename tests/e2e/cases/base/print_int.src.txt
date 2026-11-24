@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print(42)
+  print(" ")
+  print(-7)
+  print(" ")
+  print(0)
+  print(" ")
+  print(1_000_000)

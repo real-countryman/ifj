@@ -14,8 +14,8 @@
 
 #include "cg_harness.h"
 
-#include "ast/ast.h"
-#include "codegen/codegen.h"
+#include "ast.h"
+#include "codegen.h"
 #include "ic26_vm.h"
 #include "parser.h"
 

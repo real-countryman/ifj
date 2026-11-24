@@ -1,0 +1,15 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val t = true
+  val f: Boolean = false
+  print(t)
+  print(" ")
+  print(f)
+  print(" ")
+  print(toStr(1 < 2))
+  print(" ")
+  print(!t)
+  print(" ")
+  print(t == f)
+  print(t != f)

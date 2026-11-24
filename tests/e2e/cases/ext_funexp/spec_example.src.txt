@@ -1,0 +1,11 @@
+import ifj26.*
+
+def factorial(n: Int): Int =
+  if n <= 1 then
+    return 1
+  else
+    return n * factorial(n - 1)
+
+@main def main(): Unit =
+  val result = 2 * factorial(readInt() + 1)
+  print(toStr(result + strLength(subStr("abcd", 1, 3))))

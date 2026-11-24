@@ -1,0 +1,9 @@
+import ifj26.*
+
+def tag(s: String, v: Int): Int =
+  print(s)
+  v
+
+@main def main(): Unit =
+  val x = tag("x", 1) + tag("y", 2) * tag("z", 3)
+  print(x)

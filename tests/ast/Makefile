@@ -1,7 +1,7 @@
 # All AST tests of IFJ26. Lives in <root>/tests/ast/.
 #
 # Three groups:
-#   unit     ast-tests.c          src/ast/ast.c alone (constructors, lists,
+#   unit     ast-tests.c          src/ast.c alone (constructors, lists,
 #                                 freeing), split into TDD stages, own testlib
 #   postfix  test_ast_postfix.c   ast_from_postfix() with hand-written postfixes
 #                                 and the real symtable (Check)
@@ -72,9 +72,9 @@ UNIT_CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -O0
 # allocation tracking in ast-tests.c (live_allocs, track_sweep)
 UNIT_CFLAGS += -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
 
-AST_SRCS  = $(SRC)/ast/ast.c
+AST_SRCS  = $(SRC)/ast.c
 TEST_HDRS = ../scanner/testlib.h
-PROJ_HDRS = $(wildcard $(SRC)/ast/*.h $(SRC)/parser/*.h $(SRC)/symtable/*.h $(SRC)/global_utils/*.h) $(SRC)/error.h
+PROJ_HDRS = $(wildcard $(SRC)/*.h)
 TDD_DIR   = $(BUILD)/tdd
 
 unit: $(BUILD)/test_ast_s$(STAGE)
@@ -116,11 +116,11 @@ tdd:
 # --------------------------------------------------------------- postfix ---
 
 # symtable.c needs gnu11 (see tests/symtable)
-POSTFIX_CFLAGS = -std=gnu11 -Wall -Wextra -g -O0 -I$(SRC) -I$(SRC)/hashtable/include $(SAN_FLAGS)
-POSTFIX_SRCS = $(SRC)/ast/ast_postfix.c $(SRC)/ast/ast.c \
-               $(SRC)/symtable/symtable.c $(SRC)/hashtable/src/htab.c \
-               $(SRC)/hashtable/src/htab_utils.c $(SRC)/stack/src/stack.c
-POSTFIX_HDRS = $(wildcard $(SRC)/ast/*.h $(SRC)/symtable/*.h $(SRC)/parser/expression.h)
+POSTFIX_CFLAGS = -std=gnu11 -Wall -Wextra -g -O0 -I$(SRC) $(SAN_FLAGS)
+POSTFIX_SRCS = $(SRC)/ast_postfix.c $(SRC)/ast.c \
+               $(SRC)/symtable.c $(SRC)/hashtable.c \
+               $(SRC)/hashtable_utils.c $(SRC)/stack.c
+POSTFIX_HDRS = $(wildcard $(SRC)/*.h)
 POSTFIX_BIN  = $(BUILD)/test_ast_postfix
 
 postfix: $(POSTFIX_BIN)
@@ -135,22 +135,22 @@ $(POSTFIX_BIN): test_ast_postfix.c $(POSTFIX_SRCS) $(POSTFIX_HDRS)
 PARSER_BUILD = $(BUILD)/parser
 # _POSIX_C_SOURCE: scanner.c uses strdup()
 PARSER_CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
-                -I$(SRC) -I$(SRC)/parser -I$(SRC)/hashtable/include $(SAN_FLAGS)
+                -I$(SRC) $(SAN_FLAGS)
 
 # everything parse() needs, nothing replaced
-PARSER_SRCS = $(SRC)/parser/parser.c \
-              $(SRC)/parser/expression.c \
+PARSER_SRCS = $(SRC)/parser.c \
+              $(SRC)/expression.c \
               $(SRC)/scanner.c \
               $(SRC)/dstring.c \
-              $(SRC)/hashtable/src/htab.c \
-              $(SRC)/hashtable/src/htab_utils.c \
-              $(SRC)/stack/src/stack.c \
-              $(SRC)/stack_gs/stack_gs.c \
-              $(SRC)/linked_list/linked_list_params.c \
-              $(SRC)/ast/ast.c \
-              $(SRC)/ast/ast_postfix.c \
-              $(SRC)/ast/ast_resolve.c \
-              $(SRC)/symtable/symtable.c
+              $(SRC)/hashtable.c \
+              $(SRC)/hashtable_utils.c \
+              $(SRC)/stack.c \
+              $(SRC)/stack_gs.c \
+              $(SRC)/linked_list_params.c \
+              $(SRC)/ast.c \
+              $(SRC)/ast_postfix.c \
+              $(SRC)/ast_resolve.c \
+              $(SRC)/symtable.c
 PARSER_OBJS  = $(addprefix $(PARSER_BUILD)/,$(notdir $(PARSER_SRCS:.c=.o)))
 PARSER_TESTS = test_parser_ast test_ast_tree
 PARSER_BINS  = $(addprefix $(BUILD)/,$(PARSER_TESTS))

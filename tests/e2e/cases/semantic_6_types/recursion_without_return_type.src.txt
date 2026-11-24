@@ -1,0 +1,10 @@
+import ifj26.*
+
+def f(n: Int) =
+  if n > 0 then
+    f(n - 1)
+  else
+    0
+
+@main def main(): Unit =
+  print("x")

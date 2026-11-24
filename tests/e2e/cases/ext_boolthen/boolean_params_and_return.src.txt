@@ -1,0 +1,15 @@
+import ifj26.*
+
+def negate(b: Boolean): Boolean = !b
+
+def isSmall(x: Int): Boolean =
+  return x < 10
+
+@main def main(): Unit =
+  var go = true
+  var n = 0
+  while go do
+    n = n + 3
+    go = isSmall(n)
+  print(n)
+  print(negate(go))

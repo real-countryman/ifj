@@ -1,0 +1,6 @@
+import ifj26.*
+
+def say(s: String): Unit = print(s)
+
+@main def main(): Unit =
+  say("one-liner")

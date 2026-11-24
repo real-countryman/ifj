@@ -19,8 +19,8 @@ endif
 
 BUILD := build
 BIN   := $(BUILD)/test_linked_list_params
-SRCS  := test_linked_list_params.c $(SRC_DIR)/linked_list/linked_list_params.c
-DEPS  := $(SRCS) $(SRC_DIR)/linked_list/linked_list_params.h
+SRCS  := test_linked_list_params.c $(SRC_DIR)/linked_list_params.c
+DEPS  := $(SRCS) $(SRC_DIR)/linked_list_params.h
 
 .PHONY: all test memcheck clean
 all: $(BIN)

@@ -1,0 +1,8 @@
+import ifj26.*
+
+extension (v: Int)
+  def twice: Int = v * 2
+  def twice: Int = v + v
+
+@main def main(): Unit =
+  print("x")

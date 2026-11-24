@@ -6,7 +6,7 @@
 
 #include "scanner.h"
 #include "error.h"
-#include "global_utils/safe_alloc_utils.h"
+#include "safe_alloc_utils.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdbool.h>
@@ -977,7 +977,7 @@ int get_next_token(token_t *token_ptr) {
       if (loaded_symbol == '\n' || loaded_symbol == EOF) {
         position_ptr->col = 0;
         position_ptr->row++;
-        
+
         if (paren_depth > 0)
           token_ptr->nl_before = true;
         if (at_line_start || paren_depth > 0) {

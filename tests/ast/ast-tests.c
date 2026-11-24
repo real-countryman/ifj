@@ -54,7 +54,7 @@
 
 /* POSIX stack_t (signal.h) collides with the project stack_t used by symtable.h */
 #define stack_t proj_stack_t
-#include "ast/ast.h"
+#include "ast.h"
 #include "../scanner/testlib.h"
 
 #define SETUP                                                                 \

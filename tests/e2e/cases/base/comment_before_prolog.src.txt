@@ -1,0 +1,7 @@
+// comment before the prolog
+/* and a
+   multi-line block one */
+import    ifj26.*
+
+@main def main(): Unit =
+  print("ok")

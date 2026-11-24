@@ -11,7 +11,7 @@
  * without a sanitizer. Leaks of table-owned buffers are only visible under
  * ASan / valgrind - run with CK_FORK=no.
  *
- * Only the public API from htab.h is used.
+ * Only the public API from hashtable.h is used.
  */
 
 #include <check.h>
@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "htab.h"
+#include "hashtable.h"
 
 #define MAX_KEYS 512
 #define TEST_TIMEOUT_S 10

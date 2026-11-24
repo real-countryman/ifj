@@ -2,8 +2,8 @@
  * Unit tests for the open-addressing hash table (htab).
  * Framework: Check.  Standard: C11.
  *
- * Only the public API from htab.h is exercised, plus is_prime() from
- * htab_utils.h (declared locally so the tests don't need error.h).
+ * Only the public API from hashtable.h is exercised, plus is_prime() from
+ * hashtable_utils.h (declared locally so the tests don't need error.h).
  *
  * NOTE: htab_insert() stores the key POINTER, not a copy of the string, so
  * every key used below lives in static storage for the whole test run.
@@ -18,9 +18,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "htab.h"
+#include "hashtable.h"
 
-bool is_prime(size_t n); /* from htab_utils.c */
+bool is_prime(size_t n); /* from hashtable_utils.c */
 
 #define MAX_KEYS 512
 #define TEST_TIMEOUT_S 10 /* guards against accidental infinite loops */

@@ -463,7 +463,7 @@ char *__wrap_strdup(const char *s) {
 #include <stdlib.h>
 #include <string.h>
 #undef stack_t
-#include "symtable/symtable.h"
+#include "symtable.h"
 /* Globals the production code expects from parser.c (see ENTERSCOPE() etc.) */
 extern symtable_t *symtable;
 extern int main_count;
