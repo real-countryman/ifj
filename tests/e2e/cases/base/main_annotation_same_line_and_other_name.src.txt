@@ -1,0 +1,5 @@
+import ifj26.*
+
+def helper(): Unit = print("h")
+@main def entry(): Unit =
+  helper()

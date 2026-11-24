@@ -1,0 +1,15 @@
+import ifj26.*
+
+def side(s: String, v: Boolean): Boolean =
+  print(s)
+  v
+
+@main def main(): Unit =
+  if side("a", false) && side("b", true) then
+    print("X")
+  else
+    print("Y")
+  if side("c", true) || side("d", false) then
+    print("X")
+  else
+    print("Y")

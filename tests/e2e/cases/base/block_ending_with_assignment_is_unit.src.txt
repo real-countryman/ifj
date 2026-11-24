@@ -1,0 +1,9 @@
+import ifj26.*
+
+def h() =
+  var x = 1
+  x = 2
+
+@main def main(): Unit =
+  val r = h()
+  print(r)

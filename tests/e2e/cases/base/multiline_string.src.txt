@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val x = """line1
+second \n "quoted"
+"""
+  print(x)

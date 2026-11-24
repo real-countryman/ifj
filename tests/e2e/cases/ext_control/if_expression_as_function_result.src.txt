@@ -1,0 +1,7 @@
+import ifj26.*
+
+def max(a: Int, b: Int): Int = if a > b then a else b
+
+@main def main(): Unit =
+  print(max(3, 9))
+  print(max(7, 2))

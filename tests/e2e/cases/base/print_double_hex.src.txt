@@ -1,0 +1,20 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print(1.5)
+  print("\n")
+  print(0.1)
+  print("\n")
+  print(2.0)
+  print("\n")
+  print(0.0)
+  print("\n")
+  print(1e3)
+  print("\n")
+  print(.5)
+  print("\n")
+  print(2.5d)
+  print("\n")
+  print(3E-1)
+  print("\n")
+  print(1_0.0)

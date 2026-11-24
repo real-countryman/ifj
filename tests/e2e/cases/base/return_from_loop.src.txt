@@ -1,0 +1,15 @@
+import ifj26.*
+
+def firstSquareOver(limit: Int): Int =
+  var i = 0
+  while i < 1000 do
+    if i * i > limit then
+      return i
+    else
+      ()
+    i = i + 1
+  return -1
+
+@main def main(): Unit =
+  val a = firstSquareOver(50)
+  print(a)

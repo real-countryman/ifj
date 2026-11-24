@@ -1,0 +1,10 @@
+import ifj26.*
+
+// comment after the prolog
+/* block comment
+   /* nested */ still a comment
+*/
+@main def main(): Unit = // trailing comment
+  val /* inline */ x = 1
+  // a whole-line comment
+  print(x) /* comment at the end */

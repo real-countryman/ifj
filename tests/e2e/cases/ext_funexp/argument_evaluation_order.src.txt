@@ -1,0 +1,10 @@
+import ifj26.*
+
+def tag(s: String, v: Int): Int =
+  print(s)
+  v
+
+def sum3(a: Int, b: Int, c: Int): Int = a + b + c
+
+@main def main(): Unit =
+  print(sum3(tag("a", 1), tag("b", 2), tag("c", 3)))

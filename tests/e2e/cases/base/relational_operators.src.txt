@@ -1,0 +1,47 @@
+import ifj26.*
+
+@main def main(): Unit =
+  if 1 < 2 then
+    print("T")
+  else
+    print("F")
+  if 2 <= 2 then
+    print("T")
+  else
+    print("F")
+  if 3 > 4 then
+    print("T")
+  else
+    print("F")
+  if 3 >= 4 then
+    print("T")
+  else
+    print("F")
+  if 1 == 1.0 then
+    print("T")
+  else
+    print("F")
+  if "abc" < "abd" then
+    print("T")
+  else
+    print("F")
+  if "b" > "abc" then
+    print("T")
+  else
+    print("F")
+  if "x" == "x" then
+    print("T")
+  else
+    print("F")
+  if "x" != "y" then
+    print("T")
+  else
+    print("F")
+  if 2 != 2 then
+    print("T")
+  else
+    print("F")
+  if 2.5 > 2 then
+    print("T")
+  else
+    print("F")

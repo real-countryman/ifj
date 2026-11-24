@@ -1,0 +1,16 @@
+import ifj26.*
+
+@main def main(): Unit =
+  var sum = 0
+  var i = 1
+  while i <= 10 do
+    sum = sum + i
+    i = i + 1
+  print(sum)
+  print(" ")
+  var k = 3
+  while k > 0 do
+    print(k)
+    k = k - 1
+  while k > 100 do
+    print("never")

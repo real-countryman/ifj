@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val s = "foo" + "bar" + ""
+  val n = toStr(42)
+  val r = s + "-" + n
+  print(r)

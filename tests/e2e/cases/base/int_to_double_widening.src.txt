@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val d: Double = 3
+  print(d)
+  print(" ")
+  var e = 1.0
+  e = 2
+  print(e)
+  print(" ")
+  val s = 1 + 0.5
+  print(s)

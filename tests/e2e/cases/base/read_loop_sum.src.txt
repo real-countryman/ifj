@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  var n = readInt()
+  var sum = 0
+  while n != 0 do
+    sum = sum + n
+    n = readInt()
+  print(sum)

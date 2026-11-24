@@ -1,0 +1,12 @@
+import ifj26.*
+
+def sq(x: Int): Int = x * x
+
+@main def main(): Unit =
+  var i = 0
+  while sq(i) < 20 do
+    i = i + 1
+  if sq(i) == 25 then
+    print(i)
+  else
+    print("no")

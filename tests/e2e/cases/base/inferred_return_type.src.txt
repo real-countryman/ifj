@@ -1,0 +1,19 @@
+import ifj26.*
+
+def add(a: Int, b: Int) = a + b
+
+def greet(name: String) =
+  val prefix = "Hi "
+  prefix + name
+
+def half(x: Double) = x / 2
+
+@main def main(): Unit =
+  val s = add(2, 3)
+  print(s)
+  print(" ")
+  val g = greet("there")
+  print(g)
+  print(" ")
+  val h = half(5)
+  print(h)

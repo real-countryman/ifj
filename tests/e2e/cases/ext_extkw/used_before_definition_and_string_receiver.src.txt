@@ -1,0 +1,16 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val s = "hi"
+  print(s.shout)
+  print(s.repeat(3))
+
+extension (s: String)
+  def shout: String = s + "!"
+  def repeat(n: Int): String =
+    var r = ""
+    var i = 0
+    while i < n do
+      r = r + s
+      i = i + 1
+    r

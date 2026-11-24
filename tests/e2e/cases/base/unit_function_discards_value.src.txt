@@ -1,0 +1,14 @@
+import ifj26.*
+
+def f(): Unit =
+  5
+
+def g(): Unit =
+  print("g")
+  return 7
+
+@main def main(): Unit =
+  val r = f()
+  print(r)
+  val r2 = g()
+  print(r2)

@@ -1,0 +1,4 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print(chr(ord("a", 0) + 1) + toStr(strLength("abc") * 2))
