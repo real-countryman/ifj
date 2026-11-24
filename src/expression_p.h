@@ -10,7 +10,8 @@
 #include "scanner.h"
 #include <stdbool.h>
 
-// grammar symbol stack (stack_gs.h includes this file, so only forward-declared)
+// grammar symbol stack (stack_gs.h includes this file, so only
+// forward-declared)
 typedef struct gs_stack gs_stack_t;
 
 #define STACK_INIT_CAPACITY 100 // initial capacity of the parser stacks
