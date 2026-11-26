@@ -32,14 +32,14 @@
 .RECIPEPREFIX := >
 
 CC      := gcc
-# absolute paths: the debugger maps /mnt/c/... back to C:\... (launch.json)
-SRC_DIR := $(abspath ../../src)
+SRC_DIR := ../../src
+SRC_ABS := $(abspath $(SRC_DIR))
 BUILD   := build
 
 # _POSIX_C_SOURCE: strdup() in scanner.c, open_memstream() in cg_harness.c
 # -I src/ast: codegen.c includes "ast.h"
 CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -g -O0 -MMD -MP \
-           -I$(SRC_DIR) \
+           -I"$(SRC_ABS)" \
            $(EXTRA_CFLAGS)
 LDFLAGS := $(EXTRA_LDFLAGS)
 
@@ -65,7 +65,7 @@ UUT_SRCS := $(SRC_DIR)/parser.c \
             $(SRC_DIR)/symtable.c \
             $(SRC_DIR)/codegen.c
 TEST_SRCS := test_codegen.c cg_harness.c ic26_vm.c
-vpath %.c $(CURDIR) $(sort $(dir $(UUT_SRCS)))
+vpath %.c . $(sort $(dir $(UUT_SRCS)))
 
 BIN  := $(BUILD)/test_codegen
 OBJS := $(addprefix $(BUILD)/,$(notdir $(TEST_SRCS:.c=.o) $(UUT_SRCS:.c=.o)))
@@ -103,7 +103,7 @@ selftest: $(VM_BIN)
 $(BUILD)/test_codegen.o $(BUILD)/cg_harness.o $(BUILD)/test_ic26_vm.o: CFLAGS += $(CHECK_CFLAGS)
 
 $(BUILD)/%.o: %.c | $(BUILD)
-> $(CC) $(CFLAGS) -c $(abspath $<) -o $@
+> $(CC) $(CFLAGS) -c "$(abspath $<)" -o $@
 
 $(BUILD):
 > mkdir -p $(BUILD)/out
